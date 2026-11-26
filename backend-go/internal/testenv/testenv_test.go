@@ -3,7 +3,9 @@ package testenv_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -86,5 +88,31 @@ func TestCatalogSeeded(t *testing.T) {
 	}
 	if n == 0 {
 		t.Fatal("catalog_items is empty; template DB was not seeded")
+	}
+}
+
+func TestRedisIndexExclusive(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	// More parallel subtests than Redis DB indices: sharing would let one
+	// test's FLUSHDB wipe another's key.
+	for i := 0; i < 40; i++ {
+		t.Run(fmt.Sprintf("p%d", i), func(t *testing.T) {
+			t.Parallel()
+			env := testenv.New(t)
+			ctx := context.Background()
+			key := fmt.Sprintf("k%d", i)
+			if err := env.Redis.Set(ctx, key, "v", 0).Err(); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(150 * time.Millisecond)
+			if v, err := env.Redis.Get(ctx, key).Result(); err != nil || v != "v" {
+				t.Fatalf("key lost: %q %v", v, err)
+			}
+			if n, _ := env.Redis.DBSize(ctx).Result(); n != 1 {
+				t.Fatalf("dbsize = %d, want 1 (index shared)", n)
+			}
+		})
 	}
 }

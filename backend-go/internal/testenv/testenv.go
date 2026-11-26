@@ -50,8 +50,17 @@ var (
 	sharedEnv shared
 	sharedErr error
 	dbSeq     atomic.Int64
-	redisSeq  atomic.Int64
+	// redisFree hands out Redis DB indices; a test holds one exclusively until cleanup.
+	redisFree = newRedisPool()
 )
+
+func newRedisPool() chan int {
+	ch := make(chan int, redisDBs)
+	for i := 0; i < redisDBs; i++ {
+		ch <- i
+	}
+	return ch
+}
 
 // New returns an isolated Env. It skips under -short and fails the test if
 // Docker is unavailable.
@@ -82,11 +91,11 @@ func New(t *testing.T) *Env {
 	}
 
 	// Redis: dedicated DB index, flushed before and after the test.
-	rdb := redis.NewClient(&redis.Options{
-		Addr: sharedEnv.redisAddr,
-		DB:   int(redisSeq.Add(1) % redisDBs),
-	})
+	// Blocks while all indices are in use by other running tests.
+	redisIdx := <-redisFree
+	rdb := redis.NewClient(&redis.Options{Addr: sharedEnv.redisAddr, DB: redisIdx})
 	if err := rdb.FlushDB(ctx).Err(); err != nil {
+		redisFree <- redisIdx
 		t.Fatalf("testenv: flush redis: %v", err)
 	}
 
@@ -94,6 +103,7 @@ func New(t *testing.T) *Env {
 		ctx := context.Background()
 		_ = rdb.FlushDB(ctx).Err()
 		_ = rdb.Close()
+		redisFree <- redisIdx // release only after the DB is flushed
 		pool.Close()
 		if c, err := pgx.Connect(ctx, sharedEnv.pgAdminDSN); err == nil {
 			_, _ = c.Exec(ctx, fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, name))
