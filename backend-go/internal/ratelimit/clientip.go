@@ -51,3 +51,22 @@ func isTrusted(a netip.Addr, trusted []netip.Prefix) bool {
 	}
 	return false
 }
+
+// subjectIP is the form of an IP used in rate-limit subjects: IPv4 as is,
+// IPv6 masked to its /64 (one subscriber typically owns a whole /64, so
+// per-address limits would be trivial to evade).
+func subjectIP(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.Addr().String() + "/64"
+}

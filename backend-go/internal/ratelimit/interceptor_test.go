@@ -54,3 +54,21 @@ func asConnect(err error, ce **connect.Error) bool {
 	*ce = e
 	return ok
 }
+
+func TestPreAuthLimitBeforeAuth(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	a := testenv.StartAPI(t, testenv.New(t), testenv.WithRateLimit(), testenv.WithPreAuthLimit(3))
+	c := monarchv1connect.NewAuthServiceClient(&http.Client{Transport: originRT{}}, a.URL)
+	for i := 1; i <= 4; i++ {
+		_, err := c.ListSessions(context.Background(), connect.NewRequest(&monarchv1.ListSessionsRequest{}))
+		want := connect.CodeUnauthenticated
+		if i == 4 {
+			want = connect.CodeResourceExhausted
+		}
+		if connect.CodeOf(err) != want {
+			t.Fatalf("call %d: code = %v (%v), want %v", i, connect.CodeOf(err), err, want)
+		}
+	}
+}

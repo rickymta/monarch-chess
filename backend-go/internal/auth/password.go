@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -19,6 +20,16 @@ const (
 	argonKeyLen  = 32
 )
 
+// argonSlots caps concurrent argon2 computations. Each one holds ~19 MiB, so
+// an unbounded burst of logins could exhaust memory; excess callers wait here
+// (the work is short, so no context is honoured).
+var argonSlots = make(chan struct{}, 2*runtime.NumCPU())
+
+func acquireArgon() func() {
+	argonSlots <- struct{}{}
+	return func() { <-argonSlots }
+}
+
 var errInvalidHash = errors.New("auth: invalid password hash format")
 
 // HashPassword returns an argon2id hash in PHC string format.
@@ -27,7 +38,9 @@ func HashPassword(pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("auth: read salt: %w", err)
 	}
+	release := acquireArgon()
 	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	release()
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, argonMemory, argonTime, argonThreads,
 		base64.RawStdEncoding.EncodeToString(salt),
@@ -57,7 +70,9 @@ func CheckPassword(encoded, pw string) (bool, error) {
 	if err != nil || len(want) == 0 {
 		return false, errInvalidHash
 	}
+	release := acquireArgon()
 	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	release()
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
@@ -65,5 +80,6 @@ func CheckPassword(encoded, pw string) (bool, error) {
 // unknown users take as long as logins with a wrong password.
 func DummyCheck(pw string) {
 	salt := make([]byte, argonSaltLen)
+	defer acquireArgon()()
 	_ = argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 }

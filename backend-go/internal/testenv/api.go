@@ -35,8 +35,9 @@ type API struct {
 }
 
 type apiConfig struct {
-	now       func() time.Time
-	rateLimit bool
+	now          func() time.Time
+	rateLimit    bool
+	preAuthLimit int // 0 = production default
 }
 
 // APIOption customises StartAPI.
@@ -48,6 +49,10 @@ func WithClock(now func() time.Time) APIOption { return func(c *apiConfig) { c.n
 // WithRateLimit enables the rate-limit interceptor (off by default so tests
 // that hammer one IP are not throttled).
 func WithRateLimit() APIOption { return func(c *apiConfig) { c.rateLimit = true } }
+
+// WithPreAuthLimit overrides the per-minute pre-auth IP limit used when
+// WithRateLimit is on.
+func WithPreAuthLimit(n int) APIOption { return func(c *apiConfig) { c.preAuthLimit = n } }
 
 // StartAPI serves the real server.NewHandler (validation, then auth
 // interceptors) on an httptest server and stops it when the test ends.
@@ -69,10 +74,21 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 	if err != nil {
 		t.Fatalf("testenv: validation interceptor: %v", err)
 	}
-	interceptors := []connect.Interceptor{val, auth.NewInterceptor(sessions, auth.PublicProcedures, false)}
+	// Same order as production: validate, pre-auth IP limit, authenticate, rate-limit.
+	interceptors := []connect.Interceptor{val}
+	var limiter *ratelimit.Limiter
 	if cfg.rateLimit {
-		interceptors = append(interceptors, ratelimit.NewInterceptor(
-			ratelimit.NewLimiter(env.Redis, slog.New(slog.NewTextHandler(io.Discard, nil))), trusted))
+		limiter = ratelimit.NewLimiter(env.Redis, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if cfg.preAuthLimit > 0 {
+			interceptors = append(interceptors, ratelimit.NewPreAuthInterceptorWithRule(limiter, trusted,
+				ratelimit.Rule{Name: "preauth", Limit: cfg.preAuthLimit, Window: time.Minute}))
+		} else {
+			interceptors = append(interceptors, ratelimit.NewPreAuthInterceptor(limiter, trusted))
+		}
+	}
+	interceptors = append(interceptors, auth.NewInterceptor(sessions, auth.PublicProcedures, false))
+	if cfg.rateLimit {
+		interceptors = append(interceptors, ratelimit.NewInterceptor(limiter, trusted))
 	}
 	tickets := realtime.NewTickets(env.Redis, 0)
 	hub := realtime.NewHub(realtime.HubOptions{

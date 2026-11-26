@@ -66,7 +66,7 @@ type interceptor struct {
 type hasEmail interface{ GetEmail() string }
 
 func (i *interceptor) check(ctx context.Context, procedure, peer string, h http.Header, msg any) error {
-	ip := ClientIP(peer, h, i.trusted)
+	ip := subjectIP(ClientIP(peer, h, i.trusted))
 	user := ""
 	if p, ok := principal.From(ctx); ok {
 		user = p.UserID.String()
@@ -143,6 +143,65 @@ func (i *interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 func (i *interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		if err := i.check(ctx, conn.Spec().Procedure, conn.Peer().Addr, conn.RequestHeader(), nil); err != nil {
+			return err
+		}
+		return next(ctx, conn)
+	}
+}
+
+// rulePreAuth is the coarse per-IP ceiling applied before authentication, so
+// unauthenticated floods cannot reach the session lookup in the database.
+var rulePreAuth = Rule{"preauth", 1200, time.Minute}
+
+// NewPreAuthInterceptor limits every request per (masked) client IP at 1200
+// per minute. It must run before the auth interceptor.
+func NewPreAuthInterceptor(l *Limiter, trusted []netip.Prefix) connect.Interceptor {
+	return NewPreAuthInterceptorWithRule(l, trusted, rulePreAuth)
+}
+
+// NewPreAuthInterceptorWithRule is NewPreAuthInterceptor with a custom rule
+// (used by tests to keep the limit small).
+func NewPreAuthInterceptorWithRule(l *Limiter, trusted []netip.Prefix, rule Rule) connect.Interceptor {
+	return &preAuth{l: l, trusted: trusted, rule: rule}
+}
+
+type preAuth struct {
+	l       *Limiter
+	trusted []netip.Prefix
+	rule    Rule
+}
+
+func (p *preAuth) check(ctx context.Context, peer string, h http.Header) error {
+	ip := subjectIP(ClientIP(peer, h, p.trusted))
+	ok, retry := p.l.Allow(ctx, p.rule, "ip:"+ip)
+	if ok {
+		return nil
+	}
+	ce := apperr.RateLimited(retry)
+	secs := int((retry + time.Second - 1) / time.Second)
+	if secs < 1 {
+		secs = 1
+	}
+	ce.Meta().Set("Retry-After", strconv.Itoa(secs))
+	return ce
+}
+
+func (p *preAuth) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		if err := p.check(ctx, req.Peer().Addr, req.Header()); err != nil {
+			return nil, err
+		}
+		return next(ctx, req)
+	}
+}
+
+func (p *preAuth) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
+}
+
+func (p *preAuth) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
+		if err := p.check(ctx, conn.Peer().Addr, conn.RequestHeader()); err != nil {
 			return err
 		}
 		return next(ctx, conn)

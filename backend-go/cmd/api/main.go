@@ -106,9 +106,10 @@ func serve() error {
 	handler := server.NewHandler(server.Deps{
 		Postgres: server.PingFunc(pool.Ping),
 		Redis:    server.PingFunc(redisPing),
-		// Order matters: validate, then authenticate, then rate-limit.
+		// Order matters: validate, coarse pre-auth IP limit, authenticate, rate-limit.
 		Interceptors: []connect.Interceptor{
 			validator,
+			ratelimit.NewPreAuthInterceptor(limiter, cfg.TrustedProxies),
 			auth.NewInterceptor(sessions, auth.PublicProcedures, cfg.CookieSecure),
 			ratelimit.NewInterceptor(limiter, cfg.TrustedProxies),
 		},
@@ -123,10 +124,12 @@ func serve() error {
 		Addr:              cfg.HTTPAddr,
 		Handler:           h2c.NewHandler(handler, &http2.Server{}),
 		ReadHeaderTimeout: 10 * time.Second,
+		// No WriteTimeout: it would kill long-lived WebSockets.
+		IdleTimeout: 120 * time.Second,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.Handler())
-	metricsSrv := &http.Server{Addr: cfg.MetricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	metricsSrv := &http.Server{Addr: cfg.MetricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 
 	errc := make(chan error, 3)
 	hubDone := make(chan struct{})
