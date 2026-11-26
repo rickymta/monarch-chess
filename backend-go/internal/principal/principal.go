@@ -1,0 +1,40 @@
+// Package principal carries the authenticated caller through a request
+// context. It is separate from auth so that services (which auth itself
+// depends on for input validation) can read the caller without an import cycle.
+package principal
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
+
+// Role is a user's authorization level.
+type Role string
+
+// Known roles.
+const (
+	RolePlayer    Role = "player"
+	RoleModerator Role = "moderator"
+	RoleAdmin     Role = "admin"
+)
+
+// Principal identifies the authenticated caller of a request.
+type Principal struct {
+	UserID    uuid.UUID
+	SessionID uuid.UUID
+	Role      Role
+}
+
+type key struct{}
+
+// With returns ctx carrying p.
+func With(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, key{}, p)
+}
+
+// From returns the Principal stored in ctx, if any.
+func From(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(key{}).(Principal)
+	return p, ok
+}

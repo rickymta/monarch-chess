@@ -2,3 +2,14 @@ node_modules/
 dist/server/
 dist/.openai/
 .wrangler/
+
+# Monarch Go platform
+frontend/apps/*/dist/
+frontend/packages/*/dist/
+backend-go/tmp/
+backend-go/bin/
+.env
+deploy/.env
+.DS_Store
+.pnpm-store/
+.superpowers/

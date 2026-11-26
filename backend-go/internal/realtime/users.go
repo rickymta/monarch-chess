@@ -1,0 +1,46 @@
+package realtime
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"monarch/backend/internal/store"
+)
+
+// UserLookup answers whether a user may open a connection.
+type UserLookup interface {
+	IsBanned(ctx context.Context, id uuid.UUID) (bool, error)
+}
+
+// StoreUsers is the PostgreSQL-backed UserLookup. Unknown users count as banned.
+type StoreUsers struct {
+	Queries *store.Queries
+	Now     func() time.Time // nil means time.Now
+}
+
+// IsBanned implements UserLookup.
+func (s StoreUsers) IsBanned(ctx context.Context, id uuid.UUID) (bool, error) {
+	u, err := s.Queries.GetUserByID(ctx, pgtype.UUID{Bytes: id, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !u.BannedUntil.Valid {
+		return false, nil
+	}
+	if u.BannedUntil.InfinityModifier == pgtype.Infinity {
+		return true, nil
+	}
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	return u.BannedUntil.Time.After(now), nil
+}

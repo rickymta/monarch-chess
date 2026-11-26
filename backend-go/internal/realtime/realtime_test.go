@@ -1,0 +1,547 @@
+package realtime_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/coder/websocket"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/testenv"
+)
+
+type fakeUsers struct{ banned sync.Map }
+
+func (f *fakeUsers) IsBanned(_ context.Context, id uuid.UUID) (bool, error) {
+	_, ok := f.banned.Load(id)
+	return ok, nil
+}
+
+// instance simulates one backend node: its own Hub and HTTP server, sharing
+// Redis with the others.
+type instance struct {
+	hub     *realtime.Hub
+	srv     *httptest.Server
+	bus     *realtime.Bus
+	tickets *realtime.Tickets
+	users   *fakeUsers
+}
+
+func newInstance(t *testing.T, env *testenv.Env, mod func(*realtime.HubOptions)) *instance {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	i := &instance{users: &fakeUsers{}}
+	i.tickets = realtime.NewTickets(env.Redis, 0)
+	i.bus = realtime.NewBus(env.Redis)
+	o := realtime.HubOptions{
+		Redis: env.Redis, Tickets: i.tickets, Users: i.users,
+		AllowedOrigins: []string{testenv.BrowserOrigin},
+		Log:            slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	if mod != nil {
+		mod(&o)
+	}
+	i.hub = realtime.NewHub(o)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = i.hub.Run(ctx) }()
+	i.srv = httptest.NewServer(i.hub)
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		i.srv.Close()
+	})
+	return i
+}
+
+func (i *instance) dial(t *testing.T, ticket, origin string) (*websocket.Conn, *http.Response, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	h := http.Header{}
+	if origin != "" {
+		h.Set("Origin", origin)
+	}
+	c, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(i.srv.URL, "http")+"/ws?ticket="+ticket, &websocket.DialOptions{HTTPHeader: h})
+	if c != nil {
+		c.SetReadLimit(1 << 20)
+		t.Cleanup(func() { c.CloseNow() })
+	}
+	return c, resp, err
+}
+
+// connect issues a ticket for a user and opens a connection without Origin.
+func (i *instance) connect(t *testing.T, env *testenv.Env, user uuid.UUID) *websocket.Conn {
+	t.Helper()
+	tk, _, err := i.tickets.Issue(context.Background(), user, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := i.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	return c
+}
+
+func readEvent(t *testing.T, c *websocket.Conn) *monarchv1.ServerEvent {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, b, err := c.Read(ctx)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	var ev monarchv1.ServerEvent
+	if err := protojson.Unmarshal(b, &ev); err != nil {
+		t.Fatalf("decode %s: %v", b, err)
+	}
+	return &ev
+}
+
+func pointsEvent(reason string) *monarchv1.ServerEvent {
+	return &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_PointsChanged{
+		PointsChanged: &monarchv1.PointsChanged{Delta: 5, Balance: 105, Reason: reason},
+	}}
+}
+
+func eventually(t *testing.T, d time.Duration, what string, f func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for !f() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestHelloFirst(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	c := b.connect(t, env, uuid.New())
+	ev := readEvent(t, c)
+	h := ev.GetHello()
+	if h == nil || h.ConnectionId == "" || h.ServerTime == nil || ev.Topic != "" || ev.Seq != 0 {
+		t.Fatalf("first message = %v, want hello with connection_id and server_time", ev)
+	}
+}
+
+func TestCrossInstanceUserEvent(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c) // hello
+	for want := uint64(1); want <= 2; want++ {
+		if err := a.bus.Publish(context.Background(), realtime.UserTopic(user), pointsEvent("test")); err != nil {
+			t.Fatal(err)
+		}
+		ev := readEvent(t, c)
+		if ev.Seq != want || ev.Topic != realtime.UserTopic(user) || ev.GetPointsChanged().GetBalance() != 105 {
+			t.Fatalf("event = %v, want seq %d on user topic", ev, want)
+		}
+	}
+	// the system topic reaches everyone
+	if err := a.bus.Publish(context.Background(), realtime.SystemTopic, pointsEvent("sys")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, c); ev.Topic != realtime.SystemTopic {
+		t.Fatalf("got %v, want system event", ev)
+	}
+}
+
+func TestTicketSingleUseAndExpiry(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	tk, _, err := b.tickets.Issue(context.Background(), user, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.dial(t, tk, ""); err != nil {
+		t.Fatalf("first use: %v", err)
+	}
+	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("second use: err=%v resp=%v, want 401", err, resp)
+	}
+
+	short := realtime.NewTickets(env.Redis, time.Second)
+	tk2, exp, err := short.Issue(context.Background(), user, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Until(exp) > time.Second {
+		t.Fatalf("expiresAt %v too far", exp)
+	}
+	// wait until Redis dropped the ticket (poll, not a fixed sleep)
+	eventually(t, 3*time.Second, "ticket expiry", func() bool {
+		keys, _ := env.Redis.Keys(context.Background(), "ws:ticket:*").Result()
+		return len(keys) == 0
+	})
+	if _, resp, err := b.dial(t, tk2, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expired: err=%v resp=%v, want 401", err, resp)
+	}
+	if _, resp, err := b.dial(t, "", ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("empty ticket: err=%v resp=%v, want 401", err, resp)
+	}
+}
+
+func TestRejectsBadOriginAndBannedUser(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	tk, _, _ := b.tickets.Issue(context.Background(), user, uuid.New())
+	if _, resp, err := b.dial(t, tk, "http://evil.example"); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad origin: err=%v resp=%v, want 403", err, resp)
+	}
+	// origin is checked before the ticket is redeemed, so it is still valid
+	if _, _, err := b.dial(t, tk, ""); err != nil {
+		t.Fatalf("no Origin + valid ticket: %v", err)
+	}
+	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New())
+	if _, _, err := b.dial(t, tk, testenv.BrowserOrigin); err != nil {
+		t.Fatalf("allowed Origin: %v", err)
+	}
+	b.users.banned.Store(user, true)
+	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New())
+	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("banned: err=%v resp=%v, want 403", err, resp)
+	}
+}
+
+func TestClientDataFrameCloses1008(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	c := b.connect(t, env, uuid.New())
+	readEvent(t, c)
+	if err := c.Write(context.Background(), websocket.MessageText, []byte("hi")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := c.Read(ctx)
+	if got := websocket.CloseStatus(err); got != websocket.StatusPolicyViolation {
+		t.Fatalf("close status = %d (%v), want 1008", got, err)
+	}
+	if !strings.Contains(err.Error(), "client messages are not accepted") {
+		t.Fatalf("reason missing: %v", err)
+	}
+}
+
+func TestSlowConsumerDoesNotBlockOthers(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	x := b.connect(t, env, user) // never reads until the end
+	y := b.connect(t, env, user)
+	readEvent(t, y)
+
+	// Large payloads so socket buffers cannot absorb everything and the
+	// 64-message queue of X really fills.
+	fat := strings.Repeat("x", 30<<10)
+	const n = 500
+	go func() {
+		for i := 0; i < n; i++ {
+			if err := a.bus.Publish(context.Background(), realtime.UserTopic(user), pointsEvent(fat)); err != nil {
+				return
+			}
+		}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for i := 1; i <= n; i++ {
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		_, _, err := y.Read(ctx)
+		cancel()
+		if err != nil {
+			t.Fatalf("Y got %d/%d events: %v", i-1, n, err)
+		}
+	}
+	// X now drains and must find the 1013 close.
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	for {
+		_, _, err := x.Read(ctx)
+		if err != nil {
+			if got := websocket.CloseStatus(err); got != websocket.StatusTryAgainLater {
+				t.Fatalf("X close status = %d (%v), want 1013", got, err)
+			}
+			return
+		}
+	}
+}
+
+func TestPresence(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c)
+	on, err := realtime.Online(context.Background(), env.Redis, user)
+	if err != nil || !on {
+		t.Fatalf("online = %v, %v; want true", on, err)
+	}
+	if ttl := env.Redis.TTL(context.Background(), "presence:"+user.String()).Val(); ttl <= 0 || ttl > 15*time.Second {
+		t.Fatalf("presence ttl = %v", ttl)
+	}
+	if b.hub.Connections() != 1 {
+		t.Fatalf("connections = %d", b.hub.Connections())
+	}
+	_ = c.Close(websocket.StatusNormalClosure, "")
+	eventually(t, time.Second, "presence removal", func() bool {
+		on, _ := realtime.Online(context.Background(), env.Redis, user)
+		return !on
+	})
+}
+
+func TestPresenceRefreshed(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, func(o *realtime.HubOptions) {
+		o.PresenceTTL = 600 * time.Millisecond
+		o.PresenceRefresh = 100 * time.Millisecond
+	})
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c)
+	time.Sleep(1200 * time.Millisecond) // two TTLs: only refresh keeps the key
+	if on, _ := realtime.Online(context.Background(), env.Redis, user); !on {
+		t.Fatal("presence expired while connected")
+	}
+}
+
+func TestDisconnectUser(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	other := uuid.New()
+	c := b.connect(t, env, user)
+	oc := b.connect(t, env, other)
+	readEvent(t, c)
+	readEvent(t, oc)
+	if err := a.bus.DisconnectUser(context.Background(), user); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := c.Read(ctx)
+	if got := websocket.CloseStatus(err); got != 4001 {
+		t.Fatalf("close status = %d (%v), want 4001", got, err)
+	}
+	if b.hub.Connections() != 1 {
+		eventually(t, time.Second, "other user's connection to remain", func() bool { return b.hub.Connections() == 1 })
+	}
+}
+
+func (i *instance) connectSession(t *testing.T, user, session uuid.UUID) *websocket.Conn {
+	t.Helper()
+	tk, _, err := i.tickets.Issue(context.Background(), user, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := i.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	return c
+}
+
+func TestDisconnectSession(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user, sa, sb := uuid.New(), uuid.New(), uuid.New()
+	ca := b.connectSession(t, user, sa)
+	cb := b.connectSession(t, user, sb)
+	readEvent(t, ca)
+	readEvent(t, cb)
+	if err := a.bus.DisconnectSession(context.Background(), sa); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := ca.Read(ctx)
+	if got := websocket.CloseStatus(err); got != 4001 {
+		t.Fatalf("session A close status = %d (%v), want 4001", got, err)
+	}
+	eventually(t, 2*time.Second, "only session B to remain", func() bool { return b.hub.Connections() == 1 })
+	// Session B is still served.
+	if err := a.bus.Publish(context.Background(), realtime.UserTopic(user), pointsEvent("still-open")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, cb); ev.GetPointsChanged().GetReason() != "still-open" {
+		t.Fatalf("session B got %v", ev)
+	}
+}
+
+func TestHubShutdownClosesConnections(t *testing.T) {
+	env := testenv.New(t)
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	hub := realtime.NewHub(realtime.HubOptions{
+		Redis: env.Redis, Tickets: realtime.NewTickets(env.Redis, 0), Users: &fakeUsers{},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = hub.Run(ctx) }()
+	srv := httptest.NewServer(hub)
+	defer srv.Close()
+	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+	dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer dcancel()
+	c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readEvent(t, c)
+	closed := make(chan error, 1)
+	go func() { _, _, err := c.Read(dctx); closed <- err }() // a live client answers the close frame
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+	err = <-closed
+	if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+		t.Fatalf("close status = %d (%v), want 1001", got, err)
+	}
+}
+
+type bearerRT struct{ token string }
+
+func (b bearerRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestIssueTicketRequiresLogin(t *testing.T) {
+	a := testenv.StartAPI(t, testenv.New(t))
+	anon := monarchv1connect.NewRealtimeServiceClient(&http.Client{}, a.URL)
+	_, err := anon.IssueTicket(context.Background(), connect.NewRequest(&monarchv1.IssueTicketRequest{}))
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("anonymous: %v, want Unauthenticated", err)
+	}
+
+	authC := monarchv1connect.NewAuthServiceClient(&http.Client{}, a.URL)
+	reg, err := authC.Register(context.Background(), connect.NewRequest(&monarchv1.RegisterRequest{
+		Email: "rt@example.com", Password: "correct horse", DisplayName: "Realtime",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc := monarchv1connect.NewRealtimeServiceClient(&http.Client{Transport: bearerRT{reg.Msg.SessionToken}}, a.URL)
+	res, err := rc.IssueTicket(context.Background(), connect.NewRequest(&monarchv1.IssueTicketRequest{}))
+	if err != nil {
+		t.Fatalf("logged in: %v", err)
+	}
+	if res.Msg.Ticket == "" || res.Msg.ExpiresAt == nil {
+		t.Fatalf("empty ticket response: %v", res.Msg)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(a.URL, "http")+"/ws?ticket="+res.Msg.Ticket, nil)
+	if err != nil {
+		t.Fatalf("dial /ws: %v", err)
+	}
+	defer c.CloseNow()
+	if readEvent(t, c).GetHello() == nil {
+		t.Fatal("expected hello")
+	}
+}
+
+func TestConcurrentPublishSeqInOrder(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	// The send buffer must hold the whole burst: this test checks ordering, not
+	// slow-consumer eviction, and a loaded runner can lag behind 200 events.
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.SendBuffer = 256 })
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c)
+	const n = 200
+	var wg sync.WaitGroup
+	for g := 0; g < 20; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < n/20; i++ {
+				if err := a.bus.Publish(context.Background(), realtime.UserTopic(user), pointsEvent("c")); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	for want := uint64(1); want <= n; want++ {
+		if ev := readEvent(t, c); ev.Seq != want {
+			t.Fatalf("seq = %d, want %d", ev.Seq, want)
+		}
+	}
+	wg.Wait()
+}
+
+func TestShutdownRacingNewConnections(t *testing.T) {
+	env := testenv.New(t)
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	for round := 0; round < 5; round++ {
+		hub := realtime.NewHub(realtime.HubOptions{
+			Redis: env.Redis, Tickets: realtime.NewTickets(env.Redis, 0), Users: &fakeUsers{},
+			PingInterval: 50 * time.Millisecond,
+			Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); _ = hub.Run(ctx) }()
+		srv := httptest.NewServer(hub)
+		var wg sync.WaitGroup
+		for i := 0; i < 10; i++ {
+			tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				dctx, dcancel := context.WithTimeout(context.Background(), 8*time.Second)
+				defer dcancel()
+				c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
+				if err != nil {
+					return
+				}
+				defer c.CloseNow()
+				for { // keep answering pings like a live client until closed
+					if _, _, err := c.Read(dctx); err != nil {
+						return
+					}
+				}
+			}()
+		}
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("round %d: Run did not return", round)
+		}
+		wg.Wait()
+		srv.Close()
+	}
+}
