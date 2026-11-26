@@ -2,7 +2,7 @@
 COMPOSE_DEV  := docker compose -f deploy/compose.dev.yaml
 COMPOSE_PROD := docker compose -f deploy/compose.yaml --env-file deploy/.env
 
-.PHONY: help gen gen-go gen-ts lint-proto tidy test build dev dev-down migrate prod-up prod-down
+.PHONY: help gen gen-go gen-ts lint-proto tidy test build dev dev-down migrate prod-up prod-down check-assets
 
 help: ## Liệt kê các target
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -36,7 +36,11 @@ tidy: ## go mod tidy cho go.mod và tools.mod
 	cd backend-go && go mod tidy
 	cd backend-go && go mod tidy -modfile=tools.mod
 
+check-assets: ## Kiểm tra catalog.json khớp asset trên đĩa (cần node)
+	node scripts/check-asset-catalog.mjs
+
 test: ## Chạy test Go + frontend
+	@if command -v node >/dev/null 2>&1; then $(MAKE) --no-print-directory check-assets; else echo "skip check-assets: node not found"; fi
 	cd backend-go && go test ./...
 	cd frontend && pnpm -r test
 
