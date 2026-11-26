@@ -71,7 +71,7 @@ func TestSMTPAgainstMailpit(t *testing.T) {
 	smtpPort, _ := c.MappedPort(ctx, "1025/tcp")
 	httpPort, _ := c.MappedPort(ctx, "8025/tcp")
 
-	s := NewSMTP(fmt.Sprintf("%s:%s", host, smtpPort.Port()), "Monarch <no-reply@monarch.local>")
+	s := NewSMTP(fmt.Sprintf("%s:%s", host, smtpPort.Port()), "Monarch <no-reply@monarch.local>", "", "")
 	m := VerifyEmail("Quân", "http://localhost:5173/xac-minh-email?token=abc")
 	m.To = "user@example.com"
 	if err := s.Send(ctx, m); err != nil {
@@ -97,5 +97,46 @@ func TestSMTPAgainstMailpit(t *testing.T) {
 	}
 	if out.Messages[0].From.Address != "no-reply@monarch.local" {
 		t.Fatalf("from: %+v", out.Messages[0].From)
+	}
+}
+
+func TestSMTPCredentialsRequireSTARTTLS(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	ctx := context.Background()
+	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "axllent/mailpit:latest",
+			ExposedPorts: []string{"1025/tcp", "8025/tcp"},
+			WaitingFor:   wait.ForHTTP("/api/v1/messages").WithPort("8025/tcp").WithStartupTimeout(60 * time.Second),
+		},
+		Started: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = testcontainers.TerminateContainer(c) })
+	host, _ := c.Host(ctx)
+	smtpPort, _ := c.MappedPort(ctx, "1025/tcp")
+	httpPort, _ := c.MappedPort(ctx, "8025/tcp")
+
+	s := NewSMTP(fmt.Sprintf("%s:%s", host, smtpPort.Port()), "Monarch <no-reply@monarch.local>", "user", "secret")
+	m := VerifyEmail("Quân", "http://localhost:5173/xac-minh-email?token=abc")
+	m.To = "user@example.com"
+	if err := s.Send(ctx, m); err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("expected STARTTLS error, got %v", err)
+	}
+	resp, err := http.Get(fmt.Sprintf("http://%s:%s/api/v1/messages", host, httpPort.Port()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct{ Total int }
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Total != 0 {
+		t.Fatalf("mailpit received %d messages, want 0", out.Total)
 	}
 }

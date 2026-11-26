@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"net"
@@ -19,14 +20,16 @@ import (
 const smtpTimeout = 10 * time.Second
 
 type smtpSender struct {
-	addr string
-	from string // full From header value, e.g. "Monarch <a@b>"
+	addr, from       string // from is the full From header value, e.g. "Monarch <a@b>"
+	username, passwd string
 }
 
 // NewSMTP returns a Sender using net/smtp against addr (host:port). from may be
-// "Name <addr>" or a bare address. STARTTLS is used when the server offers it.
-func NewSMTP(addr, from string) Sender {
-	return &smtpSender{addr: addr, from: from}
+// "Name <addr>" or a bare address. With an empty username STARTTLS is
+// opportunistic (dev/Mailpit); with a username STARTTLS is mandatory and the
+// client authenticates with PLAIN after the TLS upgrade.
+func NewSMTP(addr, from, username, password string) Sender {
+	return &smtpSender{addr: addr, from: from, username: username, passwd: password}
 }
 
 func (s *smtpSender) Send(ctx context.Context, m Message) error {
@@ -69,6 +72,13 @@ func (s *smtpSender) Send(ctx context.Context, m Message) error {
 	if ok, _ := c.Extension("STARTTLS"); ok {
 		if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
 			return fmt.Errorf("mail: starttls: %w", err)
+		}
+	} else if s.username != "" {
+		return errors.New("mail: server does not offer STARTTLS; refusing to send with credentials")
+	}
+	if s.username != "" {
+		if err := c.Auth(smtp.PlainAuth("", s.username, s.passwd, host)); err != nil {
+			return fmt.Errorf("mail: auth: %w", err)
 		}
 	}
 	if err := c.Mail(sender.Address); err != nil {

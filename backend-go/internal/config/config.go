@@ -18,6 +18,8 @@ type Config struct {
 	PublicURL           string
 	CookieSecure        bool
 	SMTPAddr            string
+	SMTPUsername        string
+	SMTPPassword        string
 	MailFrom            string
 	LogLevel            slog.Level
 	BootstrapAdminEmail string
@@ -37,6 +39,8 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL:         get("DATABASE_URL", "postgres://monarch:monarch@postgres:5432/monarch?sslmode=disable"),
 		RedisURL:            get("REDIS_URL", "redis://redis:6379/0"),
 		SMTPAddr:            get("SMTP_ADDR", "mailpit:1025"),
+		SMTPUsername:        get("SMTP_USERNAME", ""),
+		SMTPPassword:        get("SMTP_PASSWORD", ""),
 		MailFrom:            get("MAIL_FROM", "Monarch <no-reply@monarch.local>"),
 		BootstrapAdminEmail: get("BOOTSTRAP_ADMIN_EMAIL", ""),
 	}

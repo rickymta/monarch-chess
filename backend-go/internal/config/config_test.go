@@ -61,3 +61,17 @@ func TestLoadPublicURL(t *testing.T) {
 		t.Fatalf("default PublicURL = %q", d.PublicURL)
 	}
 }
+
+func TestLoadSMTPCredentials(t *testing.T) {
+	d, _ := Load(env(nil))
+	if d.SMTPUsername != "" || d.SMTPPassword != "" {
+		t.Fatalf("defaults: %+v", d)
+	}
+	c, err := Load(env(map[string]string{"SMTP_USERNAME": "u", "SMTP_PASSWORD": "p"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.SMTPUsername != "u" || c.SMTPPassword != "p" {
+		t.Fatalf("%+v", c)
+	}
+}
