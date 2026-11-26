@@ -187,19 +187,34 @@ func (h *Hub) handleControl(payload string) {
 	if err := json.Unmarshal([]byte(payload), &m); err != nil {
 		return
 	}
-	if m.Kind != ctlDisconnectUser {
+	var conns []*conn
+	switch m.Kind {
+	case ctlDisconnectUser:
+		uid, err := uuid.Parse(m.UserID)
+		if err != nil {
+			return
+		}
+		h.mu.Lock()
+		conns = make([]*conn, 0, len(h.users[uid]))
+		for c := range h.users[uid] {
+			conns = append(conns, c)
+		}
+		h.mu.Unlock()
+	case ctlDisconnectSession:
+		sid, err := uuid.Parse(m.SessionID)
+		if err != nil {
+			return
+		}
+		h.mu.Lock()
+		for c := range h.all {
+			if c.sessionID == sid {
+				conns = append(conns, c)
+			}
+		}
+		h.mu.Unlock()
+	default:
 		return
 	}
-	uid, err := uuid.Parse(m.UserID)
-	if err != nil {
-		return
-	}
-	h.mu.Lock()
-	conns := make([]*conn, 0, len(h.users[uid]))
-	for c := range h.users[uid] {
-		conns = append(conns, c)
-	}
-	h.mu.Unlock()
 	for _, c := range conns {
 		c.kick(4001, "disconnected by server")
 	}

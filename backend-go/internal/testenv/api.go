@@ -63,6 +63,7 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 	svc := auth.NewService(auth.ServiceDeps{
 		Pool: env.Pool, Queries: env.Queries, Sessions: sessions, Mailer: fake,
 		PublicURL: BrowserOrigin, TrustedProxies: trusted, CookieSecure: false, Now: cfg.now,
+		Disconnector: realtime.NewBus(env.Redis),
 	})
 	val, err := validation.NewInterceptor()
 	if err != nil {

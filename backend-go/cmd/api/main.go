@@ -100,7 +100,8 @@ func serve() error {
 		Pool: pool, Queries: queries, Sessions: sessions,
 		Mailer:    mail.NewSMTP(cfg.SMTPAddr, cfg.MailFrom, cfg.SMTPUsername, cfg.SMTPPassword),
 		PublicURL: cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
-		Log: logger,
+		Disconnector: realtime.NewBus(rdb),
+		Log:          logger,
 	})
 	handler := server.NewHandler(server.Deps{
 		Postgres: server.PingFunc(pool.Ping),

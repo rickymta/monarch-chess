@@ -35,6 +35,13 @@ const (
 	msgAlreadyVerified = "Email đã được xác minh."
 )
 
+// Disconnector closes realtime connections of revoked sessions. Failures are
+// logged by the caller and never fail an RPC.
+type Disconnector interface {
+	DisconnectSession(ctx context.Context, sessionID uuid.UUID) error
+	DisconnectUser(ctx context.Context, userID uuid.UUID) error
+}
+
 // ServiceDeps are the dependencies of Service.
 type ServiceDeps struct {
 	Pool         *pgxpool.Pool
@@ -47,6 +54,8 @@ type ServiceDeps struct {
 	TrustedProxies []netip.Prefix
 	Now            func() time.Time
 	Log            *slog.Logger
+	// Disconnector is optional (nil disables realtime disconnects).
+	Disconnector Disconnector
 }
 
 // Service implements monarchv1connect.AuthServiceHandler.
@@ -69,6 +78,24 @@ func NewService(d ServiceDeps) *Service {
 }
 
 func pgUser(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+func (s *Service) disconnectSession(ctx context.Context, sessionID uuid.UUID) {
+	if s.d.Disconnector == nil {
+		return
+	}
+	if err := s.d.Disconnector.DisconnectSession(ctx, sessionID); err != nil {
+		s.d.Log.Warn("disconnect session sockets", "session", sessionID, "err", err)
+	}
+}
+
+func (s *Service) disconnectUser(ctx context.Context, userID uuid.UUID) {
+	if s.d.Disconnector == nil {
+		return
+	}
+	if err := s.d.Disconnector.DisconnectUser(ctx, userID); err != nil {
+		s.d.Log.Warn("disconnect user sockets", "user", userID, "err", err)
+	}
+}
 
 func (s *Service) internal(err error) error {
 	s.d.Log.Error("auth service", "err", err)
@@ -233,6 +260,7 @@ func (s *Service) Logout(ctx context.Context, _ *connect.Request[monarchv1.Logou
 		if err := s.d.Sessions.Revoke(ctx, p.UserID, p.SessionID); err != nil && !errors.Is(err, ErrNoSession) {
 			return nil, apperr.FromDB(err)
 		}
+		s.disconnectSession(ctx, p.SessionID)
 	}
 	res := connect.NewResponse(&monarchv1.LogoutResponse{})
 	res.Header().Add("Set-Cookie", ClearSessionCookie(s.d.CookieSecure).String())
@@ -333,6 +361,7 @@ func (s *Service) ResetPassword(ctx context.Context, req *connect.Request[monarc
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	var resetUser pgtype.UUID
 	err = s.withTx(ctx, func(q *store.Queries) error {
 		uid, err := q.ConsumeEmailToken(ctx, store.ConsumeEmailTokenParams{
 			Now: pgTime(s.d.Now()), TokenHash: HashToken(req.Msg.Token), Purpose: purposeReset,
@@ -340,6 +369,7 @@ func (s *Service) ResetPassword(ctx context.Context, req *connect.Request[monarc
 		if err != nil {
 			return err
 		}
+		resetUser = uid
 		if err := q.SetUserPassword(ctx, store.SetUserPasswordParams{
 			PasswordHash: pgtype.Text{String: hash, Valid: true}, ID: uid,
 		}); err != nil {
@@ -356,6 +386,7 @@ func (s *Service) ResetPassword(ctx context.Context, req *connect.Request[monarc
 	if err != nil {
 		return nil, apperr.FromDB(err)
 	}
+	s.disconnectUser(ctx, resetUser.Bytes) // after commit: every session was revoked
 	return connect.NewResponse(&monarchv1.ResetPasswordResponse{}), nil
 }
 
@@ -401,5 +432,6 @@ func (s *Service) RevokeSession(ctx context.Context, req *connect.Request[monarc
 		}
 		return nil, apperr.FromDB(err)
 	}
+	s.disconnectSession(ctx, sid)
 	return connect.NewResponse(&monarchv1.RevokeSessionResponse{}), nil
 }

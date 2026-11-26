@@ -54,3 +54,16 @@ func (b *Bus) DisconnectUser(ctx context.Context, userID uuid.UUID) error {
 	}
 	return nil
 }
+
+// DisconnectSession asks every instance to close the connections opened with
+// tickets of that session (4001).
+func (b *Bus) DisconnectSession(ctx context.Context, sessionID uuid.UUID) error {
+	payload, err := json.Marshal(ctlMessage{Kind: ctlDisconnectSession, SessionID: sessionID.String()})
+	if err != nil {
+		return err
+	}
+	if err := b.rdb.Publish(ctx, ctlChannel, payload).Err(); err != nil {
+		return fmt.Errorf("realtime: publish control: %w", err)
+	}
+	return nil
+}

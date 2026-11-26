@@ -24,8 +24,9 @@ const (
 // conn is one WebSocket connection. Producers only enqueue and kick; the
 // single writer goroutine in serve owns all writes.
 type conn struct {
-	userID uuid.UUID
-	send   chan []byte
+	userID    uuid.UUID
+	sessionID uuid.UUID
+	send      chan []byte
 
 	kickOnce sync.Once
 	kicked   chan struct{}
@@ -33,8 +34,8 @@ type conn struct {
 	reason   string
 }
 
-func newConn(userID uuid.UUID, buf int) *conn {
-	return &conn{userID: userID, send: make(chan []byte, buf), kicked: make(chan struct{})}
+func newConn(userID, sessionID uuid.UUID, buf int) *conn {
+	return &conn{userID: userID, sessionID: sessionID, send: make(chan []byte, buf), kicked: make(chan struct{})}
 }
 
 // kick asks the writer to close the connection with code; first call wins.
@@ -71,7 +72,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "origin not allowed", http.StatusForbidden)
 		return
 	}
-	userID, err := h.o.Tickets.Redeem(r.Context(), r.URL.Query().Get("ticket"))
+	userID, sessionID, err := h.o.Tickets.Redeem(r.Context(), r.URL.Query().Get("ticket"))
 	if errors.Is(err, ErrBadTicket) {
 		http.Error(w, "invalid ticket", http.StatusUnauthorized)
 		return
@@ -97,13 +98,13 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept already replied
 	}
-	h.serve(r.Context(), ws, userID)
+	h.serve(r.Context(), ws, userID, sessionID)
 }
 
-func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID uuid.UUID) {
+func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionID uuid.UUID) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(reqCtx))
 	defer cancel()
-	c := newConn(userID, h.o.SendBuffer)
+	c := newConn(userID, sessionID, h.o.SendBuffer)
 
 	connID, _ := uuid.NewV7()
 	hello, err := protojson.Marshal(&monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_Hello{

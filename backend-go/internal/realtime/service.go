@@ -2,6 +2,7 @@ package realtime
 
 import (
 	"context"
+	"log/slog"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -27,8 +28,9 @@ func (s *Service) IssueTicket(ctx context.Context, _ *connect.Request[monarchv1.
 	if !ok {
 		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
-	raw, exp, err := s.tickets.Issue(ctx, p.UserID)
+	raw, exp, err := s.tickets.Issue(ctx, p.UserID, p.SessionID)
 	if err != nil {
+		slog.Error("realtime: issue ticket", "err", err)
 		return nil, apperr.New(connect.CodeInternal, apperr.MsgInternal)
 	}
 	return connect.NewResponse(&monarchv1.IssueTicketResponse{Ticket: raw, ExpiresAt: timestamppb.New(exp)}), nil

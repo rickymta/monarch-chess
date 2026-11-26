@@ -14,8 +14,10 @@ import (
 
 // PublicProcedures lists RPCs callable without logging in.
 var PublicProcedures = map[string]bool{
-	monarchv1connect.AuthServiceRegisterProcedure:             true,
-	monarchv1connect.AuthServiceLoginProcedure:                true,
+	monarchv1connect.AuthServiceRegisterProcedure: true,
+	monarchv1connect.AuthServiceLoginProcedure:    true,
+	// Logout must clear the cookie even when it is stale, revoked or banned.
+	monarchv1connect.AuthServiceLogoutProcedure:               true,
 	monarchv1connect.AuthServiceVerifyEmailProcedure:          true,
 	monarchv1connect.AuthServiceRequestPasswordResetProcedure: true,
 	monarchv1connect.AuthServiceResetPasswordProcedure:        true,

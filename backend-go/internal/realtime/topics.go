@@ -24,8 +24,12 @@ func presenceKey(id uuid.UUID) string { return presenceKeyPrefix + id.String() }
 
 // ctlMessage is the JSON payload on the control channel.
 type ctlMessage struct {
-	Kind   string `json:"kind"`
-	UserID string `json:"user_id,omitempty"`
+	Kind      string `json:"kind"`
+	UserID    string `json:"user_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 }
 
-const ctlDisconnectUser = "disconnect_user"
+const (
+	ctlDisconnectUser    = "disconnect_user"
+	ctlDisconnectSession = "disconnect_session"
+)

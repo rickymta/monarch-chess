@@ -87,7 +87,7 @@ func (i *instance) dial(t *testing.T, ticket, origin string) (*websocket.Conn, *
 // connect issues a ticket for a user and opens a connection without Origin.
 func (i *instance) connect(t *testing.T, env *testenv.Env, user uuid.UUID) *websocket.Conn {
 	t.Helper()
-	tk, _, err := i.tickets.Issue(context.Background(), user)
+	tk, _, err := i.tickets.Issue(context.Background(), user, uuid.New())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestTicketSingleUseAndExpiry(t *testing.T) {
 	env := testenv.New(t)
 	b := newInstance(t, env, nil)
 	user := uuid.New()
-	tk, _, err := b.tickets.Issue(context.Background(), user)
+	tk, _, err := b.tickets.Issue(context.Background(), user, uuid.New())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestTicketSingleUseAndExpiry(t *testing.T) {
 	}
 
 	short := realtime.NewTickets(env.Redis, time.Second)
-	tk2, exp, err := short.Issue(context.Background(), user)
+	tk2, exp, err := short.Issue(context.Background(), user, uuid.New())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestRejectsBadOriginAndBannedUser(t *testing.T) {
 	env := testenv.New(t)
 	b := newInstance(t, env, nil)
 	user := uuid.New()
-	tk, _, _ := b.tickets.Issue(context.Background(), user)
+	tk, _, _ := b.tickets.Issue(context.Background(), user, uuid.New())
 	if _, resp, err := b.dial(t, tk, "http://evil.example"); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("bad origin: err=%v resp=%v, want 403", err, resp)
 	}
@@ -214,12 +214,12 @@ func TestRejectsBadOriginAndBannedUser(t *testing.T) {
 	if _, _, err := b.dial(t, tk, ""); err != nil {
 		t.Fatalf("no Origin + valid ticket: %v", err)
 	}
-	tk, _, _ = b.tickets.Issue(context.Background(), user)
+	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New())
 	if _, _, err := b.dial(t, tk, testenv.BrowserOrigin); err != nil {
 		t.Fatalf("allowed Origin: %v", err)
 	}
 	b.users.banned.Store(user, true)
-	tk, _, _ = b.tickets.Issue(context.Background(), user)
+	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New())
 	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("banned: err=%v resp=%v, want 403", err, resp)
 	}
@@ -349,6 +349,47 @@ func TestDisconnectUser(t *testing.T) {
 	}
 }
 
+func (i *instance) connectSession(t *testing.T, user, session uuid.UUID) *websocket.Conn {
+	t.Helper()
+	tk, _, err := i.tickets.Issue(context.Background(), user, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := i.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	return c
+}
+
+func TestDisconnectSession(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user, sa, sb := uuid.New(), uuid.New(), uuid.New()
+	ca := b.connectSession(t, user, sa)
+	cb := b.connectSession(t, user, sb)
+	readEvent(t, ca)
+	readEvent(t, cb)
+	if err := a.bus.DisconnectSession(context.Background(), sa); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := ca.Read(ctx)
+	if got := websocket.CloseStatus(err); got != 4001 {
+		t.Fatalf("session A close status = %d (%v), want 4001", got, err)
+	}
+	eventually(t, 2*time.Second, "only session B to remain", func() bool { return b.hub.Connections() == 1 })
+	// Session B is still served.
+	if err := a.bus.Publish(context.Background(), realtime.UserTopic(user), pointsEvent("still-open")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, cb); ev.GetPointsChanged().GetReason() != "still-open" {
+		t.Fatalf("session B got %v", ev)
+	}
+}
+
 func TestHubShutdownClosesConnections(t *testing.T) {
 	env := testenv.New(t)
 	if testing.Short() {
@@ -363,7 +404,7 @@ func TestHubShutdownClosesConnections(t *testing.T) {
 	go func() { defer close(done); _ = hub.Run(ctx) }()
 	srv := httptest.NewServer(hub)
 	defer srv.Close()
-	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New())
+	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
 	dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer dcancel()
 	c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
@@ -476,7 +517,7 @@ func TestShutdownRacingNewConnections(t *testing.T) {
 		srv := httptest.NewServer(hub)
 		var wg sync.WaitGroup
 		for i := 0; i < 10; i++ {
-			tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New())
+			tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
