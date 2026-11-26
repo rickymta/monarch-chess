@@ -1,0 +1,372 @@
+[
+  {
+    "id": "classic",
+    "kind": "pieces3d",
+    "name": "Cổ điển",
+    "price": 0,
+    "sort_order": 0,
+    "is_default": true,
+    "version": 1,
+    "format": "glb",
+    "manifest": {
+      "path": "assets/pieces3d/classic/v1/model.glb",
+      "nodes": {
+        "wp": "wp",
+        "wn": "wn",
+        "wb": "wb",
+        "wr": "wr",
+        "wq": "wq",
+        "wk": "wk",
+        "bp": "bp",
+        "bn": "bn",
+        "bb": "bb",
+        "br": "br",
+        "bq": "bq",
+        "bk": "bk"
+      }
+    }
+  },
+  {
+    "id": "spires",
+    "kind": "pieces3d",
+    "name": "Vương miện Gothic",
+    "price": 10,
+    "sort_order": 1,
+    "is_default": false,
+    "version": 1,
+    "format": "glb",
+    "manifest": {
+      "path": "assets/pieces3d/spires/v1/model.glb",
+      "nodes": {
+        "wp": "wp",
+        "wn": "wn",
+        "wb": "wb",
+        "wr": "wr",
+        "wq": "wq",
+        "wk": "wk",
+        "bp": "bp",
+        "bn": "bn",
+        "bb": "bb",
+        "br": "br",
+        "bq": "bq",
+        "bk": "bk"
+      }
+    }
+  },
+  {
+    "id": "guard",
+    "kind": "pieces3d",
+    "name": "Cận vệ hoàng gia",
+    "price": 20,
+    "sort_order": 2,
+    "is_default": false,
+    "version": 1,
+    "format": "glb",
+    "manifest": {
+      "path": "assets/pieces3d/guard/v1/model.glb",
+      "nodes": {
+        "wp": "wp",
+        "wn": "wn",
+        "wb": "wb",
+        "wr": "wr",
+        "wq": "wq",
+        "wk": "wk",
+        "bp": "bp",
+        "bn": "bn",
+        "bb": "bb",
+        "br": "br",
+        "bq": "bq",
+        "bk": "bk"
+      }
+    }
+  },
+  {
+    "id": "regalia",
+    "kind": "pieces3d",
+    "name": "Vương quyền",
+    "price": 30,
+    "sort_order": 3,
+    "is_default": false,
+    "version": 1,
+    "format": "glb",
+    "manifest": {
+      "path": "assets/pieces3d/regalia/v1/model.glb",
+      "nodes": {
+        "wp": "wp",
+        "wn": "wn",
+        "wb": "wb",
+        "wr": "wr",
+        "wq": "wq",
+        "wk": "wk",
+        "bp": "bp",
+        "bn": "bn",
+        "bb": "bb",
+        "br": "br",
+        "bq": "bq",
+        "bk": "bk"
+      }
+    }
+  },
+  {
+    "id": "emerald",
+    "kind": "pieces3d",
+    "name": "Ngọc lục bảo",
+    "price": 40,
+    "sort_order": 4,
+    "is_default": false,
+    "version": 1,
+    "format": "glb",
+    "manifest": {
+      "path": "assets/pieces3d/emerald/v1/model.glb",
+      "nodes": {
+        "wp": "wp",
+        "wn": "wn",
+        "wb": "wb",
+        "wr": "wr",
+        "wq": "wq",
+        "wk": "wk",
+        "bp": "bp",
+        "bn": "bn",
+        "bb": "bb",
+        "br": "br",
+        "bq": "bq",
+        "bk": "bk"
+      }
+    }
+  },
+  {
+    "id": "lotus",
+    "kind": "pieces3d",
+    "name": "Liên hoa",
+    "price": 0,
+    "sort_order": 5,
+    "is_default": false,
+    "version": 1,
+    "format": "glb",
+    "manifest": {
+      "path": "assets/pieces3d/lotus/v1/model.glb",
+      "nodes": {
+        "wp": "wp",
+        "wn": "wn",
+        "wb": "wb",
+        "wr": "wr",
+        "wq": "wq",
+        "wk": "wk",
+        "bp": "bp",
+        "bn": "bn",
+        "bb": "bb",
+        "br": "br",
+        "bq": "bq",
+        "bk": "bk"
+      }
+    }
+  },
+  {
+    "id": "ink-classic",
+    "kind": "pieces2d",
+    "name": "Cổ điển",
+    "price": 0,
+    "sort_order": 6,
+    "is_default": true,
+    "version": 1,
+    "format": "webp",
+    "manifest": {
+      "images": {
+        "wp": "assets/pieces2d/ink-classic/v1/wp.webp",
+        "wn": "assets/pieces2d/ink-classic/v1/wn.webp",
+        "wb": "assets/pieces2d/ink-classic/v1/wb.webp",
+        "wr": "assets/pieces2d/ink-classic/v1/wr.webp",
+        "wq": "assets/pieces2d/ink-classic/v1/wq.webp",
+        "wk": "assets/pieces2d/ink-classic/v1/wk.webp",
+        "bp": "assets/pieces2d/ink-classic/v1/bp.webp",
+        "bn": "assets/pieces2d/ink-classic/v1/bn.webp",
+        "bb": "assets/pieces2d/ink-classic/v1/bb.webp",
+        "br": "assets/pieces2d/ink-classic/v1/br.webp",
+        "bq": "assets/pieces2d/ink-classic/v1/bq.webp",
+        "bk": "assets/pieces2d/ink-classic/v1/bk.webp"
+      }
+    }
+  },
+  {
+    "id": "ink-spires",
+    "kind": "pieces2d",
+    "name": "Vương miện Gothic",
+    "price": 10,
+    "sort_order": 7,
+    "is_default": false,
+    "version": 1,
+    "format": "webp",
+    "manifest": {
+      "images": {
+        "wp": "assets/pieces2d/ink-spires/v1/wp.webp",
+        "wn": "assets/pieces2d/ink-spires/v1/wn.webp",
+        "wb": "assets/pieces2d/ink-spires/v1/wb.webp",
+        "wr": "assets/pieces2d/ink-spires/v1/wr.webp",
+        "wq": "assets/pieces2d/ink-spires/v1/wq.webp",
+        "wk": "assets/pieces2d/ink-spires/v1/wk.webp",
+        "bp": "assets/pieces2d/ink-spires/v1/bp.webp",
+        "bn": "assets/pieces2d/ink-spires/v1/bn.webp",
+        "bb": "assets/pieces2d/ink-spires/v1/bb.webp",
+        "br": "assets/pieces2d/ink-spires/v1/br.webp",
+        "bq": "assets/pieces2d/ink-spires/v1/bq.webp",
+        "bk": "assets/pieces2d/ink-spires/v1/bk.webp"
+      }
+    }
+  },
+  {
+    "id": "ink-guard",
+    "kind": "pieces2d",
+    "name": "Cận vệ hoàng gia",
+    "price": 20,
+    "sort_order": 8,
+    "is_default": false,
+    "version": 1,
+    "format": "webp",
+    "manifest": {
+      "images": {
+        "wp": "assets/pieces2d/ink-guard/v1/wp.webp",
+        "wn": "assets/pieces2d/ink-guard/v1/wn.webp",
+        "wb": "assets/pieces2d/ink-guard/v1/wb.webp",
+        "wr": "assets/pieces2d/ink-guard/v1/wr.webp",
+        "wq": "assets/pieces2d/ink-guard/v1/wq.webp",
+        "wk": "assets/pieces2d/ink-guard/v1/wk.webp",
+        "bp": "assets/pieces2d/ink-guard/v1/bp.webp",
+        "bn": "assets/pieces2d/ink-guard/v1/bn.webp",
+        "bb": "assets/pieces2d/ink-guard/v1/bb.webp",
+        "br": "assets/pieces2d/ink-guard/v1/br.webp",
+        "bq": "assets/pieces2d/ink-guard/v1/bq.webp",
+        "bk": "assets/pieces2d/ink-guard/v1/bk.webp"
+      }
+    }
+  },
+  {
+    "id": "ink-regalia",
+    "kind": "pieces2d",
+    "name": "Vương quyền",
+    "price": 30,
+    "sort_order": 9,
+    "is_default": false,
+    "version": 1,
+    "format": "webp",
+    "manifest": {
+      "images": {
+        "wp": "assets/pieces2d/ink-regalia/v1/wp.webp",
+        "wn": "assets/pieces2d/ink-regalia/v1/wn.webp",
+        "wb": "assets/pieces2d/ink-regalia/v1/wb.webp",
+        "wr": "assets/pieces2d/ink-regalia/v1/wr.webp",
+        "wq": "assets/pieces2d/ink-regalia/v1/wq.webp",
+        "wk": "assets/pieces2d/ink-regalia/v1/wk.webp",
+        "bp": "assets/pieces2d/ink-regalia/v1/bp.webp",
+        "bn": "assets/pieces2d/ink-regalia/v1/bn.webp",
+        "bb": "assets/pieces2d/ink-regalia/v1/bb.webp",
+        "br": "assets/pieces2d/ink-regalia/v1/br.webp",
+        "bq": "assets/pieces2d/ink-regalia/v1/bq.webp",
+        "bk": "assets/pieces2d/ink-regalia/v1/bk.webp"
+      }
+    }
+  },
+  {
+    "id": "ink-emerald",
+    "kind": "pieces2d",
+    "name": "Ngọc lục bảo",
+    "price": 40,
+    "sort_order": 10,
+    "is_default": false,
+    "version": 1,
+    "format": "webp",
+    "manifest": {
+      "images": {
+        "wp": "assets/pieces2d/ink-emerald/v1/wp.webp",
+        "wn": "assets/pieces2d/ink-emerald/v1/wn.webp",
+        "wb": "assets/pieces2d/ink-emerald/v1/wb.webp",
+        "wr": "assets/pieces2d/ink-emerald/v1/wr.webp",
+        "wq": "assets/pieces2d/ink-emerald/v1/wq.webp",
+        "wk": "assets/pieces2d/ink-emerald/v1/wk.webp",
+        "bp": "assets/pieces2d/ink-emerald/v1/bp.webp",
+        "bn": "assets/pieces2d/ink-emerald/v1/bn.webp",
+        "bb": "assets/pieces2d/ink-emerald/v1/bb.webp",
+        "br": "assets/pieces2d/ink-emerald/v1/br.webp",
+        "bq": "assets/pieces2d/ink-emerald/v1/bq.webp",
+        "bk": "assets/pieces2d/ink-emerald/v1/bk.webp"
+      }
+    }
+  },
+  {
+    "id": "ink-seal",
+    "kind": "pieces2d",
+    "name": "Ấn triện",
+    "price": 0,
+    "sort_order": 11,
+    "is_default": false,
+    "version": 1,
+    "format": "webp",
+    "manifest": {
+      "images": {
+        "wp": "assets/pieces2d/ink-seal/v1/wp.webp",
+        "wn": "assets/pieces2d/ink-seal/v1/wn.webp",
+        "wb": "assets/pieces2d/ink-seal/v1/wb.webp",
+        "wr": "assets/pieces2d/ink-seal/v1/wr.webp",
+        "wq": "assets/pieces2d/ink-seal/v1/wq.webp",
+        "wk": "assets/pieces2d/ink-seal/v1/wk.webp",
+        "bp": "assets/pieces2d/ink-seal/v1/bp.webp",
+        "bn": "assets/pieces2d/ink-seal/v1/bn.webp",
+        "bb": "assets/pieces2d/ink-seal/v1/bb.webp",
+        "br": "assets/pieces2d/ink-seal/v1/br.webp",
+        "bq": "assets/pieces2d/ink-seal/v1/bq.webp",
+        "bk": "assets/pieces2d/ink-seal/v1/bk.webp"
+      }
+    }
+  },
+  {
+    "id": "terracotta",
+    "kind": "boards",
+    "name": "Sân gạch nung",
+    "price": 0,
+    "sort_order": 12,
+    "is_default": false,
+    "version": 1,
+    "format": "json",
+    "manifest": {
+      "path": "assets/boards/terracotta/v1/theme.json"
+    }
+  },
+  {
+    "id": "royal",
+    "kind": "boards",
+    "name": "Đại sảnh hoàng gia",
+    "price": 0,
+    "sort_order": 13,
+    "is_default": true,
+    "version": 1,
+    "format": "json",
+    "manifest": {
+      "path": "assets/boards/royal/v1/theme.json"
+    }
+  },
+  {
+    "id": "forest",
+    "kind": "boards",
+    "name": "Vườn ngọc bích",
+    "price": 15,
+    "sort_order": 14,
+    "is_default": false,
+    "version": 1,
+    "format": "json",
+    "manifest": {
+      "path": "assets/boards/forest/v1/theme.json"
+    }
+  },
+  {
+    "id": "midnight",
+    "kind": "boards",
+    "name": "Điện trăng bạc",
+    "price": 25,
+    "sort_order": 15,
+    "is_default": false,
+    "version": 1,
+    "format": "json",
+    "manifest": {
+      "path": "assets/boards/midnight/v1/theme.json"
+    }
+  }
+]

@@ -46,3 +46,7 @@ prod-up: ## Khởi động production (cần deploy/.env)
 
 prod-down: ## Dừng production
 	$(COMPOSE_PROD) down
+
+.PHONY: seed
+seed: migrate ## Nạp catalog asset vào PostgreSQL dev
+	$(COMPOSE_DEV) run --rm migrate go run ./cmd/migrate seed
