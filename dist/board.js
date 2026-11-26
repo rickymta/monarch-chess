@@ -61,13 +61,26 @@ export function createBoard(container, choose) {
     group.userData.square=null;
     motions.set(group,{start:now,capture:true});
   }
-  const hit=new T.Raycaster(), pointer=new T.Vector2();
+  const hit=new T.Raycaster(), pointer=new T.Vector2(), boardPoint=new T.Vector3();
+  const boardPlane=new T.Plane(new T.Vector3(0,1,0),-.0375);
+  let targets=new Set(), turn='w';
   renderer.domElement.addEventListener('click',event=>{
     const bounds=renderer.domElement.getBoundingClientRect();
     pointer.set((event.clientX-bounds.left)/bounds.width*2-1,1-(event.clientY-bounds.top)/bounds.height*2);
     hit.setFromCamera(pointer,camera);
-    const result=hit.intersectObjects([...occupied.values(),...squares],true)[0];
-    if(result) choose(result.object.userData.square ?? result.object.parent.userData.square);
+    let tile;
+    if(hit.ray.intersectPlane(boardPlane,boardPoint)&&Math.abs(boardPoint.x)<4&&Math.abs(boardPoint.z)<4){
+      tile='abcdefgh'[Math.floor(boardPoint.x+4)]+(8-Math.floor(boardPoint.z+4));
+    }
+    const piece=occupied.get(tile);
+    // A legal destination or the current side's pawn square remains
+    // clickable even when another piece projects over part of that square.
+    if(targets.has(tile)||(piece?.userData.type==='p'&&piece.userData.color===turn)){
+      choose(tile);
+      return;
+    }
+    const result=hit.intersectObjects([...occupied.values()],true)[0];
+    choose(result?.object.parent.userData.square??tile);
   });
   const textures=new Map();
   function label(text,x,z){
@@ -87,7 +100,8 @@ export function createBoard(container, choose) {
   const progress=(now,start,duration)=>Math.min(1,Math.max(0,(now-start)/duration));
   function render(){
     if(container.hidden)return;
-    camera.position.set(Math.sin(angle)*distance*.70,distance*.66,Math.cos(angle)*distance*.70);
+    const framing=distance*(1+.11*Math.sin(2*angle)**2);
+    camera.position.set(Math.sin(angle)*framing*.60,framing*.82,Math.cos(angle)*framing*.60);
     camera.lookAt(0,.16,0);
     renderer.render(scene,camera);
   }
@@ -131,7 +145,7 @@ export function createBoard(container, choose) {
     if(!w||!h)return;
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    distance=Math.max(16.2,18.1/camera.aspect);
+    distance=Math.max(16.8,18.4/camera.aspect);
     renderer.setSize(w,h,false);
     render();
   }
@@ -196,7 +210,9 @@ export function createBoard(container, choose) {
     renderer.shadowMap.needsUpdate=true;
   }
 
-  return {resize,orient,update(board,selected,targets,last,move){
+  return {resize,orient,update(board,selected,legalTargets,last,move,side){
+    targets=legalTargets;
+    turn=side;
     const now=performance.now();
     const nextKey=board.flat().map(p=>p?p.color+p.type:'-').join('');
     const animate=!container.hidden&&!reduced.matches;

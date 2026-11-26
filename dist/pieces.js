@@ -1,13 +1,12 @@
 import * as T from 'three';
 
-const heights = {k:1.50,q:1.33,b:1.14,n:1.04,r:.92,p:.80};
-const shoulders = {k:.68,q:.64,b:.61,r:.65,p:.55};
+const heights = {k:1.05,q:.99,b:.93,n:.90,r:.83,p:.76};
 
 export function createPieces() {
   const material = (color, roughness) => new T.MeshStandardMaterial({color, roughness, metalness:.09});
   const palettes = {
-    w:[material(0xb6a078,.47),material(0xd9c397,.43),material(0x8c754e,.62)],
-    b:[material(0x442922,.46),material(0x805443,.42),material(0x200f12,.61)]
+    w:[material(0xc5b79e,.55),material(0xdeceb1,.49),material(0x7a6852,.65)],
+    b:[material(0x3b383b,.55),material(0x615b5b,.46),material(0x211c20,.65)]
   };
   const geometryByType = new Map();
 
@@ -41,76 +40,96 @@ export function createPieces() {
       const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
       add(new T.TubeGeometry(path,18,width,5),tone);
     }
-    const polar=(a,y,r)=>[Math.cos(a)*r,y,Math.sin(a)*r];
+    function block(w,h,d,x,y,z,tone=0){
+      add(new T.BoxGeometry(w,h,d).translate(x,y,z),tone);
+    }
+    function relief(points,depth,z,tone=0){
+      const face=new T.Shape();
+      points.forEach(([x,y],i)=>i?face.lineTo(x,y):face.moveTo(x,y));
+      face.closePath();
+      add(new T.ExtrudeGeometry(face,{depth,bevelEnabled:true,bevelThickness:.011,bevelSize:.009,bevelSegments:2})
+        .translate(0,0,z),tone);
+    }
+    const base=type==='p'?.256:.267;
+    rings([[0,0],[0,base-.014],[.025,base],[.058,base],[.075,base-.018],[.094,base-.024],[.094,0]]);
+    rings([[.025,base-.004],[.034,base+.003],[.046,base+.003],[.051,base-.005]],8,0,1);
 
     if(type==='n'){
-      rings([[0,0],[0,.24],[.02,.28],[.08,.28],[.10,.24],[.10,0]],8,0,1);
       const head=new T.Shape();
-      head.moveTo(-.18,.08);
-      head.bezierCurveTo(-.15,.32,-.34,.48,-.30,.64);
-      head.bezierCurveTo(-.25,.82,-.15,.90,-.025,.91);
-      head.lineTo(.02,1.04);head.lineTo(.11,1.08);head.lineTo(.10,.94);
-      head.bezierCurveTo(.23,.84,.19,.68,.31,.58);
-      head.lineTo(.29,.49);head.lineTo(.20,.46);head.lineTo(.12,.51);
-      head.bezierCurveTo(.04,.63,-.056,.62,-.022,.49);
-      head.bezierCurveTo(.01,.32,.13,.20,.13,.08);
+      head.moveTo(-.16,.09);
+      head.bezierCurveTo(-.19,.26,-.33,.40,-.29,.59);
+      head.bezierCurveTo(-.25,.72,-.13,.77,-.03,.78);
+      head.lineTo(-.012,.87);head.lineTo(.067,.89);head.lineTo(.065,.78);
+      head.bezierCurveTo(.18,.73,.16,.62,.28,.51);
+      head.lineTo(.29,.45);head.lineTo(.23,.40);head.lineTo(.145,.43);
+      head.bezierCurveTo(.082,.51,.01,.53,.008,.44);
+      head.bezierCurveTo(.03,.30,.13,.22,.15,.09);
       head.closePath();
-      const sculpture=new T.ExtrudeGeometry(head,{depth:.14,bevelEnabled:true,bevelSegments:3,bevelSize:.024,bevelThickness:.028,curveSegments:12});
-      sculpture.translate(0,0,-.07);
-      add(sculpture);
+      add(new T.ExtrudeGeometry(head,{depth:.19,bevelEnabled:true,bevelSegments:3,bevelSize:.021,bevelThickness:.025,curveSegments:12})
+        .translate(0,0,-.095));
       for(const side of [-1,1]){
-        for(let i=0;i<4;i++){
-          const dx=i*.039,z=side*(.095+(3-i)*.008);
-          line([[-.17+dx,.17,z],[-.16+dx,.38,z],[-.25+dx,.60,z],[-.18+dx,.79,z],[-.04+dx*.52,.91,z]],.014);
-        }
-        line([[.125,.74,side*.10],[.15,.755,side*.11],[.177,.73,side*.10]],.013,2);
-        line([[.21,.53,side*.096],[.247,.55,side*.105],[.287,.55,side*.078]],.012,2);
+        const z=side*.119;
+        line([[-.175,.18,z],[-.147,.32,z],[-.241,.51,z],[-.176,.684,z],[-.056,.768,z]],.017);
+        line([[-.07,.20,z],[-.05,.33,z],[-.164,.50,z],[-.107,.66,z]],.011);
+        line([[.088,.655,z],[.112,.665,z],[.141,.645,z]],.011,2);
+        line([[.195,.464,z],[.238,.469,z]],.012,2);
       }
-      return layers;
-    }
-
-    const base=type==='p'?.235:type==='k'?.319:.29, shoulder=height*shoulders[type];
-    const twist=type==='k'?1.08:type==='p'?.35:0, waist=type==='r'?.113:.085;
-    rings([[0,0],[0,base-.02],[.022,base,.040],[.065,base,.045],
-      [.113,base*.90,.067],[height*.24,base*.73,.070],[height*.37,base*.49,.054],
-      [shoulder*.84,waist,.037],[shoulder,waist+.011,.039],
-      [shoulder+.068,base*.68,.091,.042],[shoulder+.081,waist+.029,.034],[shoulder+.102,.08],[shoulder+.102,0]],6,twist);
-
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3;
-      for(const sign of [-1,1]){
-        const start=a+sign*.32;
-        line([polar(start,.043,base+.017),polar(a+sign*.33+height*.24*twist,height*.24,base*.73+.015),
-          polar(a+sign*.19+height*.37*twist,height*.37,base*.49+.025),
-          polar(a+shoulder*twist,shoulder*.91,waist+.024),
-          polar(a+sign*.19+(shoulder+.070)*twist,shoulder+.086,base*.68+.010)],.0105);
+    }else if(type==='r'){
+      rings([[.082,0],[.082,.238],[.15,.238],[.203,.210],[.26,.174],
+        [.569,.167],[.607,.224],[.675,.231],[.731,.231],[.731,.15],[.62,.15],[.62,0]],8);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        add(new T.BoxGeometry(.101,.096,.086).translate(0,height-.048,.183).rotateY(a));
       }
-    }
-
-    if(type==='k'||type==='q'||type==='r'){
-      const low=shoulder+.080, outer=type==='r'?.227:type==='q'?.245:.236, top=height-.075;
-      rings([[low,0],[low,.080],[low+.032,.115,.031],
-        [low+(top-low)*.50,outer*.81,.054,.018],[top,outer,.032,.075],
-        [top-.012,outer-.027,.030,.074],[low+.11,.106,.020],[low+.065,.069],[low+.065,0]],type==='k'?8:6);
-      const folds=type==='k'?8:6;
-      for(let i=0;i<folds;i++){
-        const a=i*Math.PI*2/folds;
-        line([polar(a,low+.033,.131),polar(a-.23,low+(top-low)*.56,outer*.81+.016),
-          polar(a,top+.053,outer+.017),polar(a+.23,low+(top-low)*.56,outer*.81+.016),polar(a,low+.033,.131)],.011);
+      for(const y of [.246,.317,.388,.459,.530,.688]){
+        const radius=y>=.688?.231:y===.246?.188:.172;
+        rings([[y,radius-.006],[y+.007,radius+.004],[y+.012,radius-.004]],8,0,1);
       }
-      if(type==='q'){
-        rings([[low+.065,0],[low+.066,.068],[height-.125,.091],[height-.031,.055],[height,0]],6,0,2);
+      for(const side of [-1,1]){
+        add(new T.BoxGeometry(.070,.123,.012).translate(0,.473,side*.169),2);
+        add(new T.SphereGeometry(.035,12,8,0,Math.PI*2,0,Math.PI/2).scale(1,1,.25).translate(0,.535,side*.174),2);
       }
+    }else if(type==='p'){
+      // The low, forward shield leaves a separate silhouette for the helmet.
+      rings([[.085,0],[.085,.166],[.16,.178],[.36,.16],[.45,.218,.026],
+        [.515,.146],[.548,.105],[.548,0]],4);
+      rings([[.485,0],[.485,.103],[.56,.129],[.627,.126],[.70,.102,.019],
+        [height,.004],[height,0]],4);
+      line([[0,.52,.128],[0,.61,.137],[0,.69,.109],[0,.748,.032]],.013);
+      line([[-.09,.604,.095],[0,.584,.134],[.09,.604,.095]],.014,2);
+      const shield=[[-.161,.464],[-.11,.453],[0,.488],[.11,.453],[.161,.464],
+        [.128,.306],[.066,.226],[0,.186],[-.066,.226],[-.128,.306]];
+      relief(shield,.034,.143,1);
+      relief(shield.map(([x,y])=>[x*.77,.339+(y-.339)*.77]),.016,.182);
+      relief([[0,.435],[.054,.369],[0,.299],[-.054,.369]],.013,.198,1);
     }else{
-      const bottom=shoulder+.047, widest=type==='p'?.148:.153;
-      const tip=type==='p'
-        ? [[bottom+.045,.093,.032],[bottom+(height-bottom)*.60,widest,.043],[height-.055,.049,.014],[height,.003],[height,0]]
-        : [[bottom+.029,.062,.021],[height-.157,.087,.025],[height-.122,widest,.051],[height-.070,.088,.028],[height,.002],[height,0]];
-      rings([[bottom,0],[bottom,.059],...tip],4,type==='p'?2.3:0);
-      for(let i=0;i<4;i++){
-        const a=i*Math.PI/2;
-        line([polar(a,bottom+.015,.079),polar(a+.19,bottom+(height-bottom)*.43,widest*.92),
-          polar(a+.41,bottom+(height-bottom)*.67,widest*.96),polar(a+.52,height-.02,.027)],.010);
+      const shoulder=type==='k'?.65:type==='q'?.61:.57;
+      const width=type==='k'?.227:type==='q'?.186:.198;
+      rings([[.085,0],[.085,.223],[.118,.213,.023],[.29,.155,.046],
+        [.45,.121,.035],[shoulder-.072,.136,.024],[shoulder,width,.056,.024],
+        [shoulder+.038,.113],[shoulder+.073,.077],[shoulder+.073,0]],6);
+      for(const side of [-1,1]){
+        line([[side*.159,.115,.157],[side*.102,.289,.126],[side*.067,.454,.111],
+          [side*.178,shoulder-.015,.105]],.012);
+      }
+      rings([[shoulder+.018,0],[shoulder+.018,.071],[shoulder+.069,.092],[shoulder+.165,.088],
+        [shoulder+.20,.047],[shoulder+.20,0]],5);
+      if(type==='b'){
+        rings([[.696,0],[.696,.102],[.766,.122,.02],[.83,.106,.024],[height,.002],[height,0]],4);
+        line([[-.06,.715,.088],[0,.757,.127],[.056,.819,.089]],.012,2);
+        relief([[-.054,.53],[.054,.53],[.042,.311],[0,.264],[-.042,.311]],.018,.121,1);
+      }else{
+        const rim=type==='k'?.127:.116, y=height-.084;
+        rings([[y-.057,.068],[y-.053,.104],[y,rim,.018,.018],[y+.014,rim+.006,.016,.071],
+          [y+.013,rim-.021,.017,.066],[y-.032,.063],[y-.039,0]],type==='k'?6:5,0,1);
+        if(type==='k'){
+          block(.040,.343,.031,0,.365,.157,1);
+          block(.146,.035,.032,0,.532,.157,1);
+        }else{
+          relief([[0,.575],[.065,.525],[0,.443],[-.065,.525]],.016,.116,1);
+          line([[-.191,.607,.056],[-.109,.497,.116],[0,.447,.129],
+            [.109,.497,.116],[.191,.607,.056]],.012);
+        }
       }
     }
     return layers;
@@ -150,7 +169,7 @@ export function createPieces() {
       mesh.receiveShadow=true;
       group.add(mesh);
     }
-    if(type==='n')group.rotation.y=color==='w'?-.30:Math.PI-.30;
+    group.rotation.y=(color==='w'?0:Math.PI)+(type==='n'?-.38:0);
     return group;
   };
 }

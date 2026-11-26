@@ -71,7 +71,7 @@ function draw(move){
   toggle.textContent=flatView?'3D':'2D';
   toggle.setAttribute('aria-pressed',String(flatView));
   if(viewChanged&&!flatView)board3d.resize();
-  board3d?.update(board,selected,targets,last,move);
+  board3d?.update(board,selected,targets,last,move,game.turn());
   if(flatView){
     const focused=document.activeElement?.dataset.square;
     const cells=[];
