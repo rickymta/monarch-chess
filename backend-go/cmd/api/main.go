@@ -12,24 +12,18 @@ import (
 	"syscall"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
-	"monarch/backend/internal/account"
 	"monarch/backend/internal/admin"
-	"monarch/backend/internal/auth"
+	"monarch/backend/internal/app"
 	"monarch/backend/internal/config"
 	"monarch/backend/internal/platform/db"
 	mlog "monarch/backend/internal/platform/log"
 	"monarch/backend/internal/platform/mail"
 	mredis "monarch/backend/internal/platform/redis"
-	"monarch/backend/internal/ratelimit"
-	"monarch/backend/internal/realtime"
-	"monarch/backend/internal/server"
 	"monarch/backend/internal/store"
-	"monarch/backend/internal/validation"
 )
 
 func main() {
@@ -80,45 +74,17 @@ func serve() error {
 	}
 	defer rdb.Close()
 
-	validator, err := validation.NewInterceptor()
+	application, err := app.New(app.Options{
+		Pool: pool, Redis: rdb,
+		Mailer:        mail.NewSMTP(cfg.SMTPAddr, cfg.MailFrom, cfg.SMTPUsername, cfg.SMTPPassword),
+		PublicOrigins: cfg.PublicOrigins, PublicURL: cfg.PublicURL,
+		CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
+		Log: logger, RateLimit: true,
+	})
 	if err != nil {
-		return fmt.Errorf("validator: %w", err)
+		return err
 	}
-	redisPing := func(ctx context.Context) error { return rdb.Ping(ctx).Err() }
-	queries := store.New(pool)
-	sessions := auth.NewSessions(queries, nil)
-	limiter := ratelimit.NewLimiter(rdb, logger)
-	tickets := realtime.NewTickets(rdb, 0)
-	hub := realtime.NewHub(realtime.HubOptions{
-		Redis:          rdb,
-		Tickets:        tickets,
-		Users:          realtime.StoreUsers{Queries: queries},
-		AllowedOrigins: cfg.PublicOrigins,
-		Log:            logger,
-	})
-	authSvc := auth.NewService(auth.ServiceDeps{
-		Pool: pool, Queries: queries, Sessions: sessions,
-		Mailer:    mail.NewSMTP(cfg.SMTPAddr, cfg.MailFrom, cfg.SMTPUsername, cfg.SMTPPassword),
-		PublicURL: cfg.PublicURL, CookieSecure: cfg.CookieSecure, TrustedProxies: cfg.TrustedProxies,
-		Disconnector: realtime.NewBus(rdb),
-		Log:          logger,
-	})
-	handler := server.NewHandler(server.Deps{
-		Postgres: server.PingFunc(pool.Ping),
-		Redis:    server.PingFunc(redisPing),
-		// Order matters: validate, coarse pre-auth IP limit, authenticate, rate-limit.
-		Interceptors: []connect.Interceptor{
-			validator,
-			ratelimit.NewPreAuthInterceptor(limiter, cfg.TrustedProxies),
-			auth.NewInterceptor(sessions, auth.PublicProcedures, cfg.CookieSecure),
-			ratelimit.NewInterceptor(limiter, cfg.TrustedProxies),
-		},
-		Auth:     authSvc,
-		Account:  account.NewService(queries, logger),
-		Realtime: realtime.NewService(tickets),
-		WS:       hub,
-		Origins:  cfg.PublicOrigins,
-	})
+	handler := application.Handler
 
 	apiSrv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -132,11 +98,11 @@ func serve() error {
 	metricsSrv := &http.Server{Addr: cfg.MetricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 
 	errc := make(chan error, 3)
-	hubDone := make(chan struct{})
+	appDone := make(chan struct{})
 	go func() {
-		defer close(hubDone)
-		if err := hub.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			errc <- fmt.Errorf("realtime hub: %w", err)
+		defer close(appDone)
+		if err := application.Run(ctx); err != nil {
+			errc <- fmt.Errorf("app: %w", err)
 		}
 	}()
 	for name, s := range map[string]*http.Server{"api": apiSrv, "metrics": metricsSrv} {
@@ -158,11 +124,11 @@ func serve() error {
 	defer cancel()
 	var errs []error
 	errs = append(errs, apiSrv.Shutdown(shutCtx), metricsSrv.Shutdown(shutCtx))
-	stop() // cancels ctx so hub.Run returns
+	stop() // cancels ctx so application.Run returns
 	select {
-	case <-hubDone:
+	case <-appDone:
 	case <-shutCtx.Done():
-		errs = append(errs, errors.New("realtime hub did not stop in time"))
+		errs = append(errs, errors.New("app did not stop in time"))
 	}
 	return errors.Join(errs...)
 }
