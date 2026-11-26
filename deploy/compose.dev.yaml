@@ -1,0 +1,110 @@
+# Dev: make dev  (docker compose -f deploy/compose.dev.yaml up --build)
+name: monarch-dev
+
+x-api-env: &api-env
+  HTTP_ADDR: ":8080"
+  METRICS_ADDR: ":9090"
+  DATABASE_URL: postgres://monarch:monarch@postgres:5432/monarch?sslmode=disable
+  REDIS_URL: redis://redis:6379/0
+  PUBLIC_ORIGINS: http://localhost:5173,http://localhost:5174
+  COOKIE_SECURE: "false"
+  SMTP_ADDR: mailpit:1025
+  MAIL_FROM: "Monarch <no-reply@monarch.local>"
+  LOG_LEVEL: debug
+  BOOTSTRAP_ADMIN_EMAIL: ""
+
+x-node: &node
+  image: node:26-alpine
+  working_dir: /src/frontend
+  volumes:
+    - ..:/src
+    - frontend_node_modules:/src/frontend/node_modules
+    - pnpm_store:/root/.local/share/pnpm/store
+  environment:
+    VITE_API_PROXY: http://api:8080
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: monarch
+      POSTGRES_PASSWORD: monarch
+      POSTGRES_DB: monarch
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monarch -d monarch"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: deploy/docker/api.dev.Dockerfile
+    command: ["go", "run", "./cmd/migrate", "up"]
+    restart: "no"
+    environment: *api-env
+    volumes:
+      - ..:/src
+      - go_mod:/go/pkg/mod
+      - go_build:/root/.cache/go-build
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/docker/api.dev.Dockerfile
+    environment: *api-env
+    ports:
+      - "8080:8080"
+      - "9090:9090"
+    volumes:
+      - ..:/src
+      - go_mod:/go/pkg/mod
+      - go_build:/root/.cache/go-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  web:
+    <<: *node
+    command: sh -c "npm i -g pnpm@9.15.0 && pnpm install && pnpm --filter @monarch/web dev --host 0.0.0.0"
+    ports: ["5173:5173"]
+    depends_on: [api]
+
+  admin:
+    <<: *node
+    command: sh -c "npm i -g pnpm@9.15.0 && pnpm install && pnpm --filter @monarch/admin dev --host 0.0.0.0"
+    ports: ["5174:5174"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  go_mod:
+  go_build:
+  frontend_node_modules:
+  pnpm_store:

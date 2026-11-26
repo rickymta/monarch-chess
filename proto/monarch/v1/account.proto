@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+service AccountService {
+  rpc GetMe(GetMeRequest) returns (GetMeResponse);
+  rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
+  rpc SetLoadout(SetLoadoutRequest) returns (SetLoadoutResponse);
+  rpc GetPublicProfile(GetPublicProfileRequest) returns (GetPublicProfileResponse);
+}
+
+message Me {
+  UserSummary user = 1;
+  string email = 2;
+  bool email_verified = 3;
+  int64 points = 4;
+  Loadout loadout = 5;
+  repeated Rating ratings = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message GetMeRequest {}
+
+message GetMeResponse {
+  Me me = 1;
+}
+
+message UpdateProfileRequest {
+  string display_name = 1;
+  string avatar = 2;
+}
+
+message UpdateProfileResponse {
+  Me me = 1;
+}
+
+message SetLoadoutRequest {
+  Loadout loadout = 1;
+}
+
+message SetLoadoutResponse {
+  Me me = 1;
+}
+
+message PublicProfile {
+  UserSummary user = 1;
+  repeated Rating ratings = 2;
+  uint32 games_played = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message GetPublicProfileRequest {
+  string user_id = 1;
+}
+
+message GetPublicProfileResponse {
+  PublicProfile profile = 1;
+}

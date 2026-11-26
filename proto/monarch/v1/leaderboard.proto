@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "monarch/v1/common.proto";
+
+service LeaderboardService {
+  rpc GetLeaderboard(GetLeaderboardRequest) returns (GetLeaderboardResponse);
+}
+
+message LeaderboardEntry {
+  uint32 rank = 1;
+  UserSummary user = 2;
+  int32 rating = 3;
+  uint32 games = 4;
+}
+
+message GetLeaderboardRequest {
+  RatingCategory category = 1;
+  PageRequest page = 2;
+}
+
+message GetLeaderboardResponse {
+  repeated LeaderboardEntry entries = 1;
+  PageInfo page = 2;
+}

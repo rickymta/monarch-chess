@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "monarch/v1/common.proto";
+
+service AdminGameService {
+  rpc ListGames(ListGamesRequest) returns (ListGamesResponse);
+  rpc GetGame(AdminGameServiceGetGameRequest) returns (AdminGameServiceGetGameResponse);
+  rpc ExportPgn(ExportPgnRequest) returns (ExportPgnResponse);
+  rpc AbortGame(AbortGameRequest) returns (AbortGameResponse);
+  rpc AnnulGame(AnnulGameRequest) returns (AnnulGameResponse);
+}
+
+message ListGamesRequest {
+  PageRequest page = 1;
+  GameStatus status = 2;
+  string user_id = 3;
+  bool rated_only = 4;
+}
+
+message ListGamesResponse {
+  repeated Game games = 1;
+  PageInfo page = 2;
+}
+
+message AdminGameServiceGetGameRequest {
+  string game_id = 1;
+}
+
+message AdminGameServiceGetGameResponse {
+  Game game = 1;
+}
+
+message ExportPgnRequest {
+  string game_id = 1;
+}
+
+message ExportPgnResponse {
+  string pgn = 1;
+}
+
+message AbortGameRequest {
+  string game_id = 1;
+  string reason = 2;
+}
+
+message AbortGameResponse {
+  Game game = 1;
+}
+
+message AnnulGameRequest {
+  string game_id = 1;
+  string reason = 2;
+}
+
+message AnnulGameResponse {
+  Game game = 1;
+}

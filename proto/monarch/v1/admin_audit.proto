@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+service AdminAuditService {
+  rpc ListAuditLog(ListAuditLogRequest) returns (ListAuditLogResponse);
+}
+
+message AuditEntry {
+  string id = 1;
+  UserSummary actor = 2;
+  string action = 3;
+  string target_type = 4;
+  string target_id = 5;
+  google.protobuf.Value before = 6;
+  google.protobuf.Value after = 7;
+  string reason = 8;
+  string ip = 9;
+  google.protobuf.Timestamp created_at = 10;
+}
+
+message ListAuditLogRequest {
+  PageRequest page = 1;
+  string actor_id = 2;
+  string action = 3;
+  string target_id = 4;
+  google.protobuf.Timestamp from = 5;
+  google.protobuf.Timestamp to = 6;
+}
+
+message ListAuditLogResponse {
+  repeated AuditEntry entries = 1;
+  PageInfo page = 2;
+}
