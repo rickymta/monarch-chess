@@ -1,0 +1,12 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Monarch, cờ vua 3D phong cách cung đình."><title>Monarch · Cờ vua 3D</title><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./three.module.js"}}</script></head>
+<body><header><a class="brand" href="./"><span>♔</span> MONARCH</a><span class="edition">CỜ VUA 3D</span></header>
+<main><section class="hero"><div class="ornament">──────── ◆ ────────</div><h1>Monarch</h1><p>Cờ vua trong đại sảnh hoàng gia</p></section>
+<div class="arena"><section class="stage" aria-label="Bàn cờ"><div id="scene"></div><div id="flat" hidden></div><div class="view"><button id="flip" title="Xoay bàn 180°">↻ <span>Xoay bàn</span></button><button id="toggle" aria-pressed="false">2D</button></div></section>
+<aside><div class="panel"><label for="mode">CHẾ ĐỘ CHƠI</label><select id="mode"><option value="cpu">Đấu với máy</option><option value="local">Hai người cùng máy</option></select>
+<div class="status" role="status"><span id="indicator">♔</span><div><strong id="turn"></strong><small id="state"></small></div></div>
+<h2>BIÊN BẢN VÁN ĐẤU</h2><div class="history" id="history"></div>
+<div class="actions"><button id="undo" disabled>↶ Hoàn tác</button><button id="reset">Ván mới</button></div></div>
+<p class="hint">Chọn quân cờ, rồi chọn ô đích được đánh dấu.</p></aside></div></main>
+<footer><span>◆</span> MONARCH <span>◆</span></footer>
+<dialog id="promotion"><h2>Phong cấp tốt</h2><p>Chọn quân thay thế</p><form method="dialog"><button value="q">Hậu</button><button value="r">Xe</button><button value="b">Tượng</button><button value="n">Mã</button></form></dialog>
+<script type="module" src="game.js"></script></body></html>
