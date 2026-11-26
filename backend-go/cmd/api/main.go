@@ -17,11 +17,13 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
+	"monarch/backend/internal/admin"
 	"monarch/backend/internal/config"
 	"monarch/backend/internal/platform/db"
 	mlog "monarch/backend/internal/platform/log"
 	mredis "monarch/backend/internal/platform/redis"
 	"monarch/backend/internal/server"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/validation"
 )
 
@@ -33,6 +35,17 @@ func main() {
 }
 
 func run() error {
+	args := os.Args[1:]
+	if len(args) == 0 || args[0] == "serve" {
+		return serve()
+	}
+	if args[0] == "admin" {
+		return adminCmd(args[1:], os.Stdin, os.Stdout)
+	}
+	return fmt.Errorf("unknown command %q (use: serve | admin create | admin promote)", args[0])
+}
+
+func serve() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
@@ -49,6 +62,11 @@ func run() error {
 		return fmt.Errorf("database: %w", err)
 	}
 	defer pool.Close()
+	if cfg.BootstrapAdminEmail != "" {
+		if err := admin.BootstrapFromEnv(ctx, store.New(pool), cfg.BootstrapAdminEmail, logger); err != nil {
+			return fmt.Errorf("bootstrap admin: %w", err)
+		}
+	}
 	rdb, err := mredis.New(cfg.RedisURL)
 	if err != nil {
 		return fmt.Errorf("redis: %w", err)

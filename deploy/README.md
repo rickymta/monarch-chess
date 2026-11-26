@@ -32,13 +32,27 @@ Tăng số bản sao api: đặt `API_REPLICAS=2` trong `.env` rồi `make prod-
 
 ### Tạo admin đầu tiên
 
-Cách 1: đặt `BOOTSTRAP_ADMIN_EMAIL` trong `.env` trước lần khởi động đầu.
+Image api là distroless (không có shell), `ENTRYPOINT` là `/app/api`, nên đối số của `docker compose run --rm api` chính là lệnh con.
 
-Cách 2 (sẽ có ở phase 1, chưa tồn tại trong bộ khung):
+Cách 1: tạo admin mới với mật khẩu sinh ngẫu nhiên (20 ký tự, in ra **một lần duy nhất**, hãy lưu lại ngay):
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm api admin create --email you@example.com
+docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm api admin create --email you@example.com --name "Admin" --generate-password
 ```
+
+Hoặc truyền mật khẩu qua stdin (một dòng; cần `-T` để không cấp TTY):
+
+```sh
+printf '%s\n' 'mat-khau-cua-ban' | docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm -T api admin create --email you@example.com --name "Admin"
+```
+
+Email đã có tài khoản thì lệnh báo lỗi; dùng `admin promote` để nâng quyền tài khoản đó:
+
+```sh
+docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm api admin promote --email you@example.com
+```
+
+Cách 2: đặt `BOOTSTRAP_ADMIN_EMAIL` trong `.env`. Khi api khởi động, nếu hệ thống chưa có admin nào và người dùng có email đó đã đăng ký thì được nâng lên admin (ghi log `info`). Chưa đăng ký thì chỉ ghi log `warn`, không tự tạo tài khoản.
 
 ## Backup PostgreSQL
 
