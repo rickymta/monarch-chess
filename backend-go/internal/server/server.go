@@ -13,6 +13,11 @@ import (
 	"monarch/backend/internal/auth"
 )
 
+const (
+	maxRPCBody  = 64 << 10 // per-message limit for Connect handlers
+	maxHTTPBody = 1 << 20  // outer bound for any request body
+)
+
 // Pinger reports whether a dependency is reachable.
 type Pinger interface {
 	Ping(ctx context.Context) error
@@ -47,7 +52,12 @@ type Deps struct {
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mount := func(path string, h http.Handler) { mux.Handle(path, h) }
-	opts := connect.WithInterceptors(d.Interceptors...)
+	// connect-go reads request bodies without a limit by default, and the
+	// limit applies before any interceptor runs, so cap it for every handler.
+	opts := connect.WithHandlerOptions(
+		connect.WithInterceptors(d.Interceptors...),
+		connect.WithReadMaxBytes(maxRPCBody),
+	)
 
 	var authH monarchv1connect.AuthServiceHandler = monarchv1connect.UnimplementedAuthServiceHandler{}
 	if d.Auth != nil {
@@ -99,5 +109,5 @@ func NewHandler(d Deps) http.Handler {
 			http.Error(w, "websocket not implemented", http.StatusNotImplemented)
 		})
 	}
-	return auth.OriginGuard(d.Origins, mux)
+	return http.MaxBytesHandler(auth.OriginGuard(d.Origins, mux), maxHTTPBody)
 }

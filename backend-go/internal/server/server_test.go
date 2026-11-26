@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -131,5 +132,35 @@ func TestOtherServicesStayUnimplemented(t *testing.T) {
 		GetGame(context.Background(), connect.NewRequest(&monarchv1.GetGameRequest{}))
 	if connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+}
+
+func TestOversizedRPCBodyRejectedBeforeInterceptors(t *testing.T) {
+	var reached int
+	srv := httptest.NewServer(NewHandler(Deps{Interceptors: []connect.Interceptor{countingInterceptor{&reached}}}))
+	defer srv.Close()
+	// Raw JSON bypasses any client-side size checks.
+	body := `{"email":"a@b.vn","password":"` + strings.Repeat("x", 100<<10) + `"}`
+	req, err := http.NewRequest(http.MethodPost, srv.URL+monarchv1connect.AuthServiceLoginProcedure, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatalf("status %d: %v", resp.StatusCode, err)
+	}
+	if got.Code != "resource_exhausted" {
+		t.Fatalf("status %d code %q, want resource_exhausted", resp.StatusCode, got.Code)
+	}
+	if reached != 0 {
+		t.Fatalf("oversized request reached interceptors %d times", reached)
 	}
 }

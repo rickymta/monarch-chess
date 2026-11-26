@@ -27,6 +27,9 @@
 	# Connect / gRPC: h2c upstream (needed for gRPC trailers, harmless for Connect).
 	@rpc path /monarch.v1.*
 	handle @rpc {
+		request_body {
+			max_size 1MB
+		}
 		reverse_proxy {
 			dynamic a {
 				name api

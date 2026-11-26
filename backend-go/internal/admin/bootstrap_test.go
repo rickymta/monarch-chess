@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -76,7 +77,19 @@ func TestBootstrapPromotesOnlyWhenNoAdmin(t *testing.T) {
 	}
 	q := testenv.New(t).Queries
 	ctx := context.Background()
-	mkUser(t, q, "x@y.vn", "Player X", "player")
+	ux := mkUser(t, q, "x@y.vn", "Player X", "player")
+	// Unverified email: must not be promoted.
+	if err := admin.BootstrapFromEnv(ctx, q, "x@y.vn", discard()); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := q.GetUserByEmail(ctx, "x@y.vn"); u.Role != "player" {
+		t.Fatalf("unverified user promoted: role %s", u.Role)
+	}
+	if err := q.MarkEmailVerified(ctx, store.MarkEmailVerifiedParams{
+		At: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}, ID: ux.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := admin.BootstrapFromEnv(ctx, q, "x@y.vn", discard()); err != nil {
 		t.Fatal(err)
 	}

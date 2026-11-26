@@ -137,6 +137,12 @@ func BootstrapFromEnv(ctx context.Context, q *store.Queries, email string, log *
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
+	if !u.EmailVerifiedAt.Valid {
+		// Registration is open, so anyone could claim the configured address
+		// before its owner does; only a verified mailbox proves ownership.
+		log.Warn("BOOTSTRAP_ADMIN_EMAIL user has not verified the email yet (email chưa xác minh); skipping", "email", norm)
+		return nil
+	}
 	if err := q.SetUserRole(ctx, store.SetUserRoleParams{Role: roleAdmin, ID: u.ID}); err != nil {
 		return fmt.Errorf("promote: %w", err)
 	}

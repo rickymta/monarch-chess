@@ -32,7 +32,7 @@ make seed         # migrate + nạp catalog asset
 make smoke        # PASS nếu cả luồng chạy được
 ```
 
-Mailpit UI (http://localhost:8025) sẽ có thư "Xác minh email Monarch". Kiểm tra thêm quyền admin: tạo admin bằng `docker compose -f deploy/compose.dev.yaml exec api go run ./cmd/api admin create ...`, rồi chạy `go test -tags smoke ./internal/smoke/ -run TestAdminRole -admin-email=... -admin-password=...` trong `backend-go/`.
+Mailpit UI (http://localhost:8025) sẽ có thư "Xác minh email Monarch". Kiểm tra thêm quyền admin: tạo admin bằng `docker compose -f deploy/compose.dev.yaml exec -T api go run ./cmd/api admin create ...` (thêm `-T` khi đưa mật khẩu qua stdin bằng pipe), rồi chạy `go test -tags smoke ./internal/smoke/ -run TestAdminRole -admin-email=... -admin-password=...` trong `backend-go/`.
 
 ## Production lần đầu (một VPS)
 
@@ -65,7 +65,7 @@ Email đã có tài khoản thì lệnh báo lỗi; dùng `admin promote` để 
 docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm api admin promote --email you@example.com
 ```
 
-Cách 2: đặt `BOOTSTRAP_ADMIN_EMAIL` trong `.env`. Khi api khởi động, nếu hệ thống chưa có admin nào và người dùng có email đó đã đăng ký thì được nâng lên admin (ghi log `info`). Chưa đăng ký thì chỉ ghi log `warn`, không tự tạo tài khoản.
+Cách 2: đặt `BOOTSTRAP_ADMIN_EMAIL` trong `.env` (tài khoản phải có email đã xác minh). Khi api khởi động, nếu hệ thống chưa có admin nào và người dùng có email đó đã đăng ký thì được nâng lên admin (ghi log `info`). Chưa đăng ký (hoặc chưa xác minh email) thì chỉ ghi log `warn`, không tự tạo tài khoản.
 
 ## Backup PostgreSQL
 
