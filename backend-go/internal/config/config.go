@@ -15,6 +15,7 @@ type Config struct {
 	DatabaseURL         string
 	RedisURL            string
 	PublicOrigins       []string
+	PublicURL           string
 	CookieSecure        bool
 	SMTPAddr            string
 	MailFrom            string
@@ -39,6 +40,7 @@ func Load(getenv func(string) string) (Config, error) {
 		MailFrom:            get("MAIL_FROM", "Monarch <no-reply@monarch.local>"),
 		BootstrapAdminEmail: get("BOOTSTRAP_ADMIN_EMAIL", ""),
 	}
+	c.PublicURL = strings.TrimRight(get("PUBLIC_URL", "http://localhost:5173"), "/")
 	for _, o := range strings.Split(get("PUBLIC_ORIGINS", "http://localhost:5173,http://localhost:5174"), ",") {
 		if o = strings.TrimSpace(o); o != "" {
 			c.PublicOrigins = append(c.PublicOrigins, o)

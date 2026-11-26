@@ -47,3 +47,17 @@ func TestLoadInvalid(t *testing.T) {
 		t.Fatal("want error for LOG_LEVEL")
 	}
 }
+
+func TestLoadPublicURL(t *testing.T) {
+	c, err := Load(env(map[string]string{"PUBLIC_URL": "http://x/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PublicURL != "http://x" {
+		t.Fatalf("PublicURL = %q", c.PublicURL)
+	}
+	d, _ := Load(env(nil))
+	if d.PublicURL != "http://localhost:5173" {
+		t.Fatalf("default PublicURL = %q", d.PublicURL)
+	}
+}

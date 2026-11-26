@@ -8,6 +8,7 @@ x-api-env: &api-env
   DATABASE_URL: ${DATABASE_URL}
   REDIS_URL: ${REDIS_URL}
   PUBLIC_ORIGINS: https://${DOMAIN}
+  PUBLIC_URL: https://${DOMAIN}
   COOKIE_SECURE: "true"
   SMTP_ADDR: ${SMTP_ADDR}
   MAIL_FROM: ${MAIL_FROM}
