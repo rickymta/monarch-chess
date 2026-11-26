@@ -27,6 +27,7 @@ type conn struct {
 	userID    uuid.UUID
 	sessionID uuid.UUID
 	send      chan []byte
+	topics    map[string]struct{} // guarded by Hub.mu
 
 	kickOnce sync.Once
 	kicked   chan struct{}
@@ -35,7 +36,7 @@ type conn struct {
 }
 
 func newConn(userID, sessionID uuid.UUID, buf int) *conn {
-	return &conn{userID: userID, sessionID: sessionID, send: make(chan []byte, buf), kicked: make(chan struct{})}
+	return &conn{userID: userID, sessionID: sessionID, send: make(chan []byte, buf), topics: map[string]struct{}{}, kicked: make(chan struct{})}
 }
 
 // kick asks the writer to close the connection with code; first call wins.
@@ -82,6 +83,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	active, err := h.o.Users.SessionActive(r.Context(), sessionID)
+	if err != nil {
+		h.o.Log.Error("realtime: session lookup", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if !active {
+		http.Error(w, "invalid ticket", http.StatusUnauthorized)
+		return
+	}
 	banned, err := h.o.Users.IsBanned(r.Context(), userID)
 	if err != nil {
 		h.o.Log.Error("realtime: ban lookup", "err", err)
@@ -116,7 +127,15 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	}
 	c.send <- hello // first in the queue, so it is always the first message
 
-	ready, err := h.register(ctx, c)
+	var extra []string
+	if h.o.Topics != nil {
+		if extra, err = h.o.Topics.UserTopics(ctx, userID); err != nil {
+			h.o.Log.Error("realtime: user topics", "err", err)
+			_ = ws.Close(websocket.StatusInternalError, "internal error")
+			return
+		}
+	}
+	ready, err := h.register(ctx, c, extra)
 	if errors.Is(err, errShuttingDown) {
 		_ = ws.Close(websocket.StatusGoingAway, "server shutting down")
 		return

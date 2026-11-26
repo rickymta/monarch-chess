@@ -51,6 +51,33 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 	return i, err
 }
 
+const getActiveSession = `-- name: GetActiveSession :one
+SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at FROM sessions
+WHERE id = $1 AND revoked_at IS NULL AND expires_at > $2
+`
+
+type GetActiveSessionParams struct {
+	ID  pgtype.UUID
+	Now pgtype.Timestamptz
+}
+
+func (q *Queries) GetActiveSession(ctx context.Context, arg GetActiveSessionParams) (Session, error) {
+	row := q.db.QueryRow(ctx, getActiveSession, arg.ID, arg.Now)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.UserAgent,
+		&i.Ip,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT s.id, s.user_id, s.token_hash, s.user_agent, s.ip, s.created_at,
        s.last_seen_at, s.expires_at, s.revoked_at,

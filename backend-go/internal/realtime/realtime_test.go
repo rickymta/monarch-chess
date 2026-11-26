@@ -22,7 +22,16 @@ import (
 	"monarch/backend/internal/testenv"
 )
 
-type fakeUsers struct{ banned sync.Map }
+type fakeUsers struct{ banned, revoked sync.Map }
+
+func (f *fakeUsers) SessionActive(_ context.Context, id uuid.UUID) (bool, error) {
+	_, revoked := f.revoked.Load(id)
+	return !revoked, nil
+}
+
+type fakeTopics struct{ topics []string }
+
+func (f fakeTopics) UserTopics(context.Context, uuid.UUID) ([]string, error) { return f.topics, nil }
 
 func (f *fakeUsers) IsBanned(_ context.Context, id uuid.UUID) (bool, error) {
 	_, ok := f.banned.Load(id)
@@ -308,6 +317,177 @@ func TestPresence(t *testing.T) {
 		on, _ := realtime.Online(context.Background(), env.Redis, user)
 		return !on
 	})
+}
+
+func TestPresenceMultiInstance(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	ca := a.connect(t, env, user)
+	cb := b.connect(t, env, user)
+	readEvent(t, ca)
+	readEvent(t, cb)
+	online := func() bool { on, _ := realtime.Online(context.Background(), env.Redis, user); return on }
+	if !online() {
+		t.Fatal("want online with two instances")
+	}
+	_ = ca.Close(websocket.StatusNormalClosure, "")
+	eventually(t, time.Second, "instance A to drop its connection", func() bool { return a.hub.Connections() == 0 })
+	time.Sleep(100 * time.Millisecond)
+	if !online() {
+		t.Fatal("closing A must not hide B")
+	}
+	_ = cb.Close(websocket.StatusNormalClosure, "")
+	eventually(t, time.Second, "offline after last close", func() bool { return !online() })
+}
+
+func TestPresenceExpiresWithoutRefresh(t *testing.T) {
+	env := testenv.New(t)
+	user := uuid.New()
+	// Simulate a crashed instance: a member of a hub that never refreshes,
+	// expiring 300ms ahead on the Redis clock.
+	err := env.Redis.Eval(context.Background(), `
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+return redis.call('ZADD', KEYS[1], now + 300, 'dead-hub')`, []string{"presence:" + user.String()}).Err()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if on, _ := realtime.Online(context.Background(), env.Redis, user); !on {
+		t.Fatal("want online before expiry")
+	}
+	eventually(t, time.Second, "presence to expire", func() bool {
+		on, _ := realtime.Online(context.Background(), env.Redis, user)
+		return !on
+	})
+}
+
+func TestOnlineMany(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	u1, u2, u3 := uuid.New(), uuid.New(), uuid.New()
+	c := b.connect(t, env, u2)
+	readEvent(t, c)
+	m, err := realtime.OnlineMany(context.Background(), env.Redis, []uuid.UUID{u1, u2, u3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 3 || m[u1] || !m[u2] || m[u3] {
+		t.Fatalf("OnlineMany = %v", m)
+	}
+}
+
+func TestSeqKeyHasTTL(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	topic := realtime.GameTopic(uuid.New())
+	if err := b.bus.Publish(context.Background(), topic, pointsEvent("x")); err != nil {
+		t.Fatal(err)
+	}
+	ttl := env.Redis.PTTL(context.Background(), "rt:seq:"+topic).Val()
+	if ttl <= 23*time.Hour || ttl > 24*time.Hour {
+		t.Fatalf("seq ttl = %v, want (23h, 24h]", ttl)
+	}
+}
+
+func TestTicketRejectedAfterSessionRevoked(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user, session := uuid.New(), uuid.New()
+	tk, _, err := b.tickets.Issue(context.Background(), user, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.users.revoked.Store(session, struct{}{})
+	_, resp, err := b.dial(t, tk, "")
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("dial = %v, %v; want HTTP 401", resp, err)
+	}
+}
+
+// expectNoEvent fails if c delivers anything within d.
+func expectNoEvent(t *testing.T, c *websocket.Conn, d time.Duration) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	if _, b, err := c.Read(ctx); err == nil {
+		t.Fatalf("unexpected message %s", b)
+	}
+}
+
+func TestJoinTopicAcrossInstances(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	c := a.connect(t, env, user)
+	readEvent(t, c)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	if err := b.bus.JoinTopic(ctx, user, topic); err != nil {
+		t.Fatal(err)
+	}
+	// The join is applied asynchronously on A, so publish until it lands.
+	got := make(chan *monarchv1.ServerEvent, 1)
+	go func() {
+		rctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_, msg, err := c.Read(rctx)
+		if err != nil {
+			got <- nil
+			return
+		}
+		var ev monarchv1.ServerEvent
+		_ = protojson.Unmarshal(msg, &ev)
+		got <- &ev
+	}()
+	var ev *monarchv1.ServerEvent
+loop:
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		if err := b.bus.Publish(ctx, topic, pointsEvent("joined")); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case ev = <-got:
+			break loop
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if ev == nil || ev.Topic != topic {
+		t.Fatalf("event = %v, want one on %s", ev, topic)
+	}
+	// Drain duplicates from the retry loop, then leave.
+	time.Sleep(200 * time.Millisecond)
+	if err := b.bus.LeaveTopic(ctx, user, topic); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	drain, dcancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	for {
+		if _, _, err := c.Read(drain); err != nil {
+			break
+		}
+	}
+	dcancel()
+	if err := b.bus.Publish(ctx, topic, pointsEvent("after leave")); err != nil {
+		t.Fatal(err)
+	}
+	expectNoEvent(t, c, 500*time.Millisecond)
+}
+
+func TestInitialTopicsOnConnect(t *testing.T) {
+	env := testenv.New(t)
+	topic := realtime.GameTopic(uuid.New())
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.Topics = fakeTopics{topics: []string{topic}} })
+	c := b.connect(t, env, uuid.New())
+	readEvent(t, c) // hello
+	if err := b.bus.Publish(context.Background(), topic, pointsEvent("first")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, c); ev.Topic != topic || ev.Seq != 1 {
+		t.Fatalf("event = %v, want seq 1 on %s", ev, topic)
+	}
 }
 
 func TestPresenceRefreshed(t *testing.T) {
