@@ -100,7 +100,7 @@ export function createBoard(container, choose) {
   const progress=(now,start,duration)=>Math.min(1,Math.max(0,(now-start)/duration));
   function render(){
     if(container.hidden)return;
-    const framing=distance*(1+.11*Math.sin(2*angle)**2);
+    const framing=distance*(1+.27*Math.abs(Math.sin(2*angle)));
     camera.position.set(Math.sin(angle)*framing*.60,framing*.82,Math.cos(angle)*framing*.60);
     camera.lookAt(0,.16,0);
     renderer.render(scene,camera);
@@ -145,7 +145,7 @@ export function createBoard(container, choose) {
     if(!w||!h)return;
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    distance=Math.max(16.8,18.4/camera.aspect);
+    distance=Math.max(16.8,18.9/camera.aspect);
     renderer.setSize(w,h,false);
     render();
   }
