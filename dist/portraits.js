@@ -41,9 +41,10 @@ export function piecePreview(type,color,set){
   return image;
 }
 
-export function portrait(type,color,set='regalia'){
-  if(set!=='regalia')return piecePreview(type,color,set);
-  const key=type+color;
+export function portrait(type,color,set='ink-classic'){
+  const seal=set==='ink-seal';
+  if(!seal&&set!=='ink-regalia')return piecePreview(type,color,set.replace(/^ink-/,''));
+  const key=set+type+color;
   if(!images.has(key)){
     const raster=document.createElement('canvas');
     raster.width=raster.height=184;
@@ -65,6 +66,24 @@ export function portrait(type,color,set='regalia'){
       ctx.fill(outline);
       ctx.stroke(outline);
     }
+    if(seal){
+      // Lacquer seal with a recessed rim and a contrasting stamped emblem.
+      const disc=new Path2D();
+      disc.arc(46,46,39,0,2*Math.PI);
+      ctx.fillStyle=white?'#fff0ca':'#702a2c';
+      ctx.strokeStyle=white?'#7f3731':'#f0c78b';
+      ctx.lineWidth=3;
+      ctx.fill(disc);ctx.stroke(disc);
+      ctx.beginPath();ctx.arc(46,46,34.5,0,2*Math.PI);ctx.lineWidth=1;ctx.stroke();
+      ctx.translate(46,46);ctx.scale(.68,.68);ctx.translate(-46,-46);
+      ctx.fillStyle=white?'#922f32':'#ffe0a8';
+      ctx.fill(new Path2D(body));
+      if(finial)ctx.fill(new Path2D(finial));
+      ctx.strokeStyle=white?'#ffe4b8':'#773334';
+      ctx.lineWidth=2;
+      ctx.stroke(new Path2D(inlay));
+      ctx.fillRect(22,76,48,5);
+    }else{
     enamel(body);
     ctx.strokeStyle=white?'#78512f':'#e1bb7f';
     ctx.lineWidth=1.5;
@@ -74,6 +93,7 @@ export function portrait(type,color,set='regalia'){
     ctx.strokeStyle=white?'#fff4cf':'#c29a69';
     ctx.lineWidth=1.15;
     ctx.stroke(new Path2D('M24 79 H68'));
+    }
     images.set(key,raster.toDataURL());
   }
   const image=document.createElement('img');

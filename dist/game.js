@@ -1,14 +1,14 @@
 import {Chess} from './chess.js';
 import {createBoard} from './board.js';
-import {portrait} from './portraits.js';
+import {piecePreview,portrait} from './portraits.js';
 import {connectOnline} from './online.js';
-import {DEFAULT_PIECES,DEFAULT_BOARD} from './catalog.js';
+import {DEFAULT_PIECES,DEFAULT_PORTRAITS,DEFAULT_BOARD} from './catalog.js';
 
 const byId=id=>document.getElementById(id);
 const game=new Chess(), mode=byId('mode'), dialog=byId('promotion'), flat=byId('flat'), scene=byId('scene');
 const names={p:'Tốt',n:'Mã',b:'Tượng',r:'Xe',q:'Hậu',k:'Vua'};
 let selected=null, legal=[], flipped=false, flatView=false, pending=null, timer, board3d;
-let appearance={w:DEFAULT_PIECES,b:DEFAULT_PIECES,board:DEFAULT_BOARD};
+let appearance={w:DEFAULT_PIECES,b:DEFAULT_PIECES,sets2d:{w:DEFAULT_PORTRAITS,b:DEFAULT_PORTRAITS},board:DEFAULT_BOARD};
 let online;
 const computerTurn=()=>mode.value==='cpu'&&game.turn()==='b'&&!game.isGameOver();
 
@@ -29,7 +29,9 @@ function choose(square){
     if(choices[0].promotion){
       pending={from:selected,to:square};
       for(const button of dialog.querySelectorAll('form button')){
-        button.replaceChildren(portrait(button.value,game.turn(),appearance[game.turn()]));
+        const color=game.turn();
+        const image=flatView?portrait(button.value,color,appearance.sets2d[color]):piecePreview(button.value,color,appearance[color]);
+        button.replaceChildren(image);
       }
       dialog.returnValue='';
       dialog.showModal();
@@ -97,7 +99,7 @@ function draw(move){
       button.classList.toggle('selected',selected===square);
       button.setAttribute('aria-label',square+(p?' '+names[p.type]+(p.color==='w'?' trắng':' đen'):'')+(targets.has(square)?', nước đi hợp lệ':''));
       button.setAttribute('aria-pressed',String(selected===square));
-      if(p)button.append(portrait(p.type,p.color,appearance[p.color]));
+      if(p)button.append(portrait(p.type,p.color,appearance.sets2d[p.color]));
       if(targets.has(square)){
         const marker=document.createElement('i');
         marker.setAttribute('aria-hidden','true');
@@ -141,7 +143,7 @@ function draw(move){
   log.scrollTop=log.scrollHeight;
 }
 function setAppearance(next){
-  appearance={w:next.w||DEFAULT_PIECES,b:next.b||DEFAULT_PIECES,board:next.board||DEFAULT_BOARD};
+  appearance={w:next.w||DEFAULT_PIECES,b:next.b||DEFAULT_PIECES,sets2d:next.sets2d,board:next.board||DEFAULT_BOARD};
   board3d?.setAppearance(appearance);
   flat.dataset.theme=appearance.board;
 }

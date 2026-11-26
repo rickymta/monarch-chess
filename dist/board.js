@@ -2,12 +2,14 @@ import * as T from 'three';
 import {createPieces as emerald} from './pieces.js';
 import {createPieces as classic} from './sets/classic.js';
 import {createPieces as spires} from './sets/spires.js';
+import {createPieces as lotus} from './sets/lotus.js';
 import {createPieces as guard} from './sets/guard.js';
 import {createPieces as regalia} from './sets/regalia.js';
 import {DEFAULT_PIECES,DEFAULT_BOARD} from './catalog.js';
 
-const factories={classic,spires,guard,regalia,emerald};
+const factories={classic,spires,guard,regalia,emerald,lotus};
 const boardFinishes={
+  terracotta:{light:0xe7ccc1,dark:0x99594d,frame:0x5a3029,trim:0xba8062},
   royal:{light:0xd0ae79,dark:0x6f3841,frame:0x472221,trim:0xb57c36},
   forest:{light:0xd7cba4,dark:0x315b4c,frame:0x1d342b,trim:0xb79955},
   midnight:{light:0xcac2cf,dark:0x465474,frame:0x272b42,trim:0xaba8ba}

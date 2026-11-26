@@ -3,7 +3,7 @@
 .account-nav button{font-size:12px;background:transparent;border-color:transparent;padding:6px}
 #wallet{font-size:12px;border-left:1px solid var(--border);padding-left:11px;color:var(--gold);white-space:nowrap}
 #lobby{margin:15px 0 4px}
-.gear{align-items:flex-end;margin-bottom:10px}.gear label{min-width:0;flex:1}.gear select{font-size:12px;letter-spacing:normal;margin-top:4px;padding:8px}
+.gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;margin-bottom:10px}.gear label:last-child{grid-column:1/-1}.gear label{min-width:0;flex:1}.gear select{font-size:12px;letter-spacing:normal;margin-top:4px;padding:8px}
 .primary,#join-form button{background:#dfb976;color:#28190f;font-weight:600}
 #host{width:100%}#join-form{margin-top:13px}.code-row{margin-top:5px}.code-row input{width:100%;min-width:0;color:#f7e7d6;border:1px solid #69513d;background:#211719;border-radius:6px;padding:9px;font:inherit}.code-row button{white-space:nowrap;font-size:12px}
 .room-line{justify-content:space-between;margin-top:6px}.room-line strong{overflow-wrap:anywhere;font:600 16px ui-monospace,monospace;letter-spacing:.08em}.room-line button,.room-actions button{font-size:12px}.room-actions button{flex:1}.kicker{font-size:10px;letter-spacing:.15em;color:var(--gold)}#seat,#network-note,#account-note,#end-description{font-size:12px;color:#ddcabb;line-height:1.5}

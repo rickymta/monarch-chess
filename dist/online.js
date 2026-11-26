@@ -1,5 +1,11 @@
-import {CATALOG,DEFAULT_PIECES,DEFAULT_BOARD} from './catalog.js';
-import {portrait} from './portraits.js';
+import {CATALOG,DEFAULT_PIECES,DEFAULT_PORTRAITS,DEFAULT_BOARD} from './catalog.js';
+import {piecePreview,portrait} from './portraits.js';
+
+const equipment=[
+  {kind:'pieces',key:'set',select:'loadout-piece',label:'Bộ quân 3D'},
+  {kind:'portraits',key:'set2d',select:'loadout-portrait',label:'Bộ quân 2D'},
+  {kind:'board',key:'board',select:'loadout-board',label:'Bàn cờ'}
+];
 
 const el=id=>document.getElementById(id);
 const titleFor=id=>CATALOG.find(item=>item.id===id)?.name??id;
@@ -47,13 +53,28 @@ export function connectOnline({onRoom,onAppearance,onMode}){
   let preferences=loadPreferences(),epoch=0;
   const online=()=>mode.value==='online';
   const active=()=>online()?room:null;
-  const owned=id=>id===DEFAULT_BOARD||id===DEFAULT_PIECES||profile?.owned.includes(id);
+  const owned=id=>id===DEFAULT_BOARD||id===DEFAULT_PIECES||id===DEFAULT_PORTRAITS||profile?.owned.includes(id);
   const allowed=(kind,id)=>CATALOG.some(item=>item.kind===kind&&item.id===id&&owned(id));
-  const loadout=()=>({
-    set:allowed('pieces',preferences.set)?preferences.set:DEFAULT_PIECES,
-    board:allowed('board',preferences.board)?preferences.board:DEFAULT_BOARD
-  });
-  const appearance=()=>active()?{...room.sets,board:room.board}:{w:loadout().set,b:loadout().set,board:loadout().board};
+  function loadout(){
+    const legacyPortrait=preferences.set?'ink-'+preferences.set:DEFAULT_PORTRAITS;
+    const preferredPortrait=preferences.set2d??legacyPortrait;
+    return {
+      set:allowed('pieces',preferences.set)?preferences.set:DEFAULT_PIECES,
+      set2d:allowed('portraits',preferredPortrait)?preferredPortrait:DEFAULT_PORTRAITS,
+      board:allowed('board',preferences.board)?preferences.board:DEFAULT_BOARD
+    };
+  }
+  function appearance(){
+    if(active()){
+      const sets2d=room.sets2d??{};
+      return {...room.sets,sets2d:{
+        w:sets2d.w??(room.sets?.w?'ink-'+room.sets.w:DEFAULT_PORTRAITS),
+        b:sets2d.b??(room.sets?.b?'ink-'+room.sets.b:DEFAULT_PORTRAITS)
+      },board:room.board};
+    }
+    const gear=loadout();
+    return {w:gear.set,b:gear.set,sets2d:{w:gear.set2d,b:gear.set2d},board:gear.board};
+  }
   const say=message=>{el('network-note').textContent=message;};
   function setUrl(code){
     const url=new URL(location.href);
@@ -61,18 +82,18 @@ export function connectOnline({onRoom,onAppearance,onMode}){
     else url.searchParams.delete('room');
     history.replaceState(null,'',url);
   }
-  function saveSelection(kind,id){
-    preferences={...loadout(),[kind==='pieces'?'set':'board']:id};
+  function saveSelection(key,id){
+    preferences={...loadout(),[key]:id};
     try{localStorage.setItem(storageKey,JSON.stringify(preferences));}catch{}
     fillSelectors();
     onAppearance(appearance());
   }
   function fillSelectors(){
     const gear=loadout();
-    for(const [kind,field,chosen] of [['pieces','loadout-piece',gear.set],['board','loadout-board',gear.board]]){
-      const select=el(field);
+    for(const {kind,key,select:selectId} of equipment){
+      const select=el(selectId);
       select.replaceChildren(...CATALOG.filter(i=>i.kind===kind&&owned(i.id)).map(i=>new Option(i.name,i.id)));
-      select.value=chosen;
+      select.value=gear[key];
     }
   }
   function acceptProfile(next){
@@ -90,12 +111,13 @@ export function connectOnline({onRoom,onAppearance,onMode}){
     el('match').hidden=!room;
     el('signin').hidden=!signedOut;
     el('signin').href='/signin-with-chatgpt?returnTo='+encodeURIComponent(location.pathname+location.search);
-    for(const id of ['host','loadout-piece','loadout-board','room-code'])el(id).disabled=working||signedOut;
+    for(const id of ['host','loadout-piece','loadout-portrait','loadout-board','room-code'])el(id).disabled=working||signedOut;
     el('join-form').querySelector('button').disabled=working||signedOut;
     if(!room)return;
     el('current-code').textContent=room.id;
     const set=room.sets?.[room.color]||DEFAULT_PIECES;
-    el('seat').textContent='Bạn cầm '+sideName(room.color)+' · '+titleFor(set)+' · '+titleFor(room.board);
+    const set2d=room.sets2d?.[room.color]??'ink-'+set;
+    el('seat').textContent='Bạn cầm '+sideName(room.color)+' · 3D: '+titleFor(set)+' · 2D: '+titleFor(set2d)+' · '+titleFor(room.board);
     el('end-room').hidden=!['waiting','active'].includes(room.status);
     el('end-room').textContent=room.status==='active'?'Nhận thua':'Hủy phòng';
     el('end-room').disabled=working;
@@ -159,19 +181,20 @@ export function connectOnline({onRoom,onAppearance,onMode}){
   function showShop(content){
     const gear=loadout();
     el('account-note').textContent='Thắng một ván online được 10 điểm. Số dư: '+profile.points+' điểm.';
-    for(const kind of ['pieces','board']){
-      content.append(node('h3',kind==='pieces'?'Bộ quân':'Bàn cờ','store-heading'));
+    for(const {kind,key,label} of equipment){
+      content.append(node('h3',label,'store-heading'));
       const grid=node('div',undefined,'store-grid');
       for(const item of CATALOG.filter(entry=>entry.kind===kind)){
         const card=node('div',undefined,'store-card');
-        if(kind==='pieces'){
+        if(kind==='pieces'||kind==='portraits'){
+          const preview=kind==='pieces'?piecePreview:portrait;
           const sample=node('div',undefined,'sample-pieces');
-          sample.append(portrait('k','w',item.id),portrait('n','b',item.id));card.append(sample);
+          sample.append(preview('k','w',item.id),preview('n','b',item.id));card.append(sample);
         }else{
           const preview=node('div',undefined,'board-preview');
           preview.dataset.theme=item.id;card.append(preview);
         }
-        const available=owned(item.id),equipped=(kind==='pieces'?gear.set:gear.board)===item.id;
+        const available=owned(item.id),equipped=gear[key]===item.id;
         const button=node('button',equipped?'Đang dùng':available?'Chọn mẫu':'Mua · '+item.price+' điểm');
         button.disabled=equipped||(!available&&profile.points<item.price);
         button.title=!available&&button.disabled?'Chưa đủ điểm':item.name;
@@ -180,7 +203,7 @@ export function connectOnline({onRoom,onAppearance,onMode}){
             const updated=await api('shop',{item:item.id});
             acceptProfile(updated);
           }
-          saveSelection(kind,item.id);
+          saveSelection(key,item.id);
           renderAccount();
         }));
         card.append(node('strong',item.name),button);grid.append(card);
@@ -230,10 +253,12 @@ export function connectOnline({onRoom,onAppearance,onMode}){
   el('join-form').addEventListener('submit',event=>{
     event.preventDefault();
     const code=el('room-code').value.trim();
-    if(code)action(()=>openRoom('games/'+encodeURIComponent(code)+'/join',{set:loadout().set}));
+    const {set,set2d}=loadout();
+    if(code)action(()=>openRoom('games/'+encodeURIComponent(code)+'/join',{set,set2d}));
   });
-  el('loadout-piece').addEventListener('change',event=>saveSelection('pieces',event.target.value));
-  el('loadout-board').addEventListener('change',event=>saveSelection('board',event.target.value));
+  for(const {select,key} of equipment){
+    el(select).addEventListener('change',event=>saveSelection(key,event.target.value));
+  }
   el('copy-room').addEventListener('click',async()=>{
     if(!room)return;
     const url=new URL(location.href);url.searchParams.set('room',room.id);
