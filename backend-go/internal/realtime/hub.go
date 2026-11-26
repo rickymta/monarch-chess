@@ -46,6 +46,7 @@ type Hub struct {
 	ps   *redis.PubSub
 	done chan struct{} // closed when Run returns
 
+	presMu  sync.Mutex // serialises presence writes; always taken before mu
 	subMu   sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
 	mu      sync.Mutex
 	closing bool // set by Run under mu; no registration after this
@@ -354,7 +355,7 @@ func (h *Hub) register(ctx context.Context, c *conn, extra []string) ([]chan str
 		return nil, err
 	}
 	if first {
-		h.setPresence(ctx, c.userID)
+		h.syncPresence(ctx, c.userID)
 	}
 	return ready, nil
 }
@@ -385,15 +386,28 @@ func (h *Hub) unregister(c *conn) {
 	if last {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if err := removePresence.Run(ctx, h.o.Redis, []string{presenceKey(c.userID)}, h.id).Err(); err != nil {
-			h.o.Log.Warn("realtime: remove presence", "err", err)
-		}
+		h.syncPresence(ctx, c.userID)
 	}
 }
 
-func (h *Hub) setPresence(ctx context.Context, id uuid.UUID) {
-	if err := refreshPresence.Run(ctx, h.o.Redis, []string{presenceKey(id)}, h.id, h.o.PresenceTTL.Milliseconds()).Err(); err != nil {
-		h.o.Log.Warn("realtime: set presence", "err", err)
+// syncPresence makes this instance's presence member match whether the user
+// still has connections here. The check happens under presMu right before the
+// write, so concurrent register/unregister calls cannot leave a stale state.
+func (h *Hub) syncPresence(ctx context.Context, id uuid.UUID) {
+	h.presMu.Lock()
+	defer h.presMu.Unlock()
+	h.mu.Lock()
+	connected := len(h.users[id]) > 0
+	h.mu.Unlock()
+	key := []string{presenceKey(id)}
+	var err error
+	if connected {
+		err = refreshPresence.Run(ctx, h.o.Redis, key, h.id, h.o.PresenceTTL.Milliseconds()).Err()
+	} else {
+		err = removePresence.Run(ctx, h.o.Redis, key, h.id).Err()
+	}
+	if err != nil {
+		h.o.Log.Warn("realtime: sync presence", "err", err)
 	}
 }
 
@@ -412,7 +426,7 @@ func (h *Hub) presenceLoop(ctx context.Context) {
 			}
 			h.mu.Unlock()
 			for _, id := range ids {
-				h.setPresence(ctx, id)
+				h.syncPresence(ctx, id)
 			}
 		}
 	}

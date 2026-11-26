@@ -14,11 +14,13 @@ import (
 	"connectrpc.com/connect"
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
@@ -406,6 +408,56 @@ func TestTicketRejectedAfterSessionRevoked(t *testing.T) {
 	}
 }
 
+func TestTicketSessionCheckAgainstDB(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	su := realtime.StoreUsers{Queries: env.Queries}
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.Users = realtimeDBUsers{su} })
+	uid, _ := uuid.NewV7()
+	pgUID := pgtype.UUID{Bytes: uid, Valid: true}
+	if _, err := env.Queries.CreateUser(ctx, store.CreateUserParams{ID: pgUID, Email: uid.String() + "@example.test", DisplayName: "rt", Role: "player", Avatar: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	newSession := func() uuid.UUID {
+		sid, _ := uuid.NewV7()
+		_, err := env.Queries.CreateSession(ctx, store.CreateSessionParams{
+			ID: pgtype.UUID{Bytes: sid, Valid: true}, UserID: pgUID, TokenHash: sid[:],
+			ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sid
+	}
+	// positive control
+	active := newSession()
+	tk, _, _ := b.tickets.Issue(ctx, uid, active)
+	c, _, err := b.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("active session dial: %v", err)
+	}
+	readEvent(t, c)
+	// revoked
+	revoked := newSession()
+	if _, err := env.Queries.RevokeSession(ctx, store.RevokeSessionParams{
+		At: pgtype.Timestamptz{Time: time.Now(), Valid: true}, ID: pgtype.UUID{Bytes: revoked, Valid: true}, UserID: pgUID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tk, _, _ = b.tickets.Issue(ctx, uid, revoked)
+	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("revoked dial = %v, %v; want 401", resp, err)
+	}
+	// unknown session
+	tk, _, _ = b.tickets.Issue(ctx, uid, uuid.New())
+	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unknown dial = %v, %v; want 401", resp, err)
+	}
+}
+
+// realtimeDBUsers is the real StoreUsers (clock defaults to time.Now).
+type realtimeDBUsers struct{ realtime.StoreUsers }
+
 // expectNoEvent fails if c delivers anything within d.
 func expectNoEvent(t *testing.T, c *websocket.Conn, d time.Duration) {
 	t.Helper()
@@ -487,6 +539,26 @@ func TestInitialTopicsOnConnect(t *testing.T) {
 	}
 	if ev := readEvent(t, c); ev.Topic != topic || ev.Seq != 1 {
 		t.Fatalf("event = %v, want seq 1 on %s", ev, topic)
+	}
+}
+
+func TestPresenceSurvivesQuickReconnect(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	for round := 0; round < 20; round++ {
+		old := b.connect(t, env, user)
+		readEvent(t, old)
+		_ = old.Close(websocket.StatusNormalClosure, "")
+		fresh := b.connect(t, env, user)
+		readEvent(t, fresh)
+		// wait for the old connection's unregister to finish
+		eventually(t, 2*time.Second, "old connection gone", func() bool { return b.hub.Connections() == 1 })
+		if on, _ := realtime.Online(context.Background(), env.Redis, user); !on {
+			t.Fatalf("round %d: false offline after reconnect", round)
+		}
+		_ = fresh.Close(websocket.StatusNormalClosure, "")
+		eventually(t, 2*time.Second, "all gone", func() bool { return b.hub.Connections() == 0 })
 	}
 }
 
