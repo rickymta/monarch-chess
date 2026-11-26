@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "monarch/v1/common.proto";
+
+service MatchmakingService {
+  rpc JoinQueue(JoinQueueRequest) returns (JoinQueueResponse);
+  rpc LeaveQueue(LeaveQueueRequest) returns (LeaveQueueResponse);
+  rpc GetQueueStatus(GetQueueStatusRequest) returns (GetQueueStatusResponse);
+}
+
+message JoinQueueRequest {
+  TimeControl time_control = 1;
+  bool rated = 2;
+}
+
+message JoinQueueResponse {}
+
+message LeaveQueueRequest {}
+
+message LeaveQueueResponse {}
+
+message GetQueueStatusRequest {}
+
+message GetQueueStatusResponse {
+  bool in_queue = 1;
+  TimeControl time_control = 2;
+  bool rated = 3;
+  uint32 waited_seconds = 4;
+  uint32 players_in_pool = 5;
+}

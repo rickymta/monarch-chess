@@ -1,0 +1,59 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
+)
+
+func ok(context.Context) error  { return nil }
+func bad(context.Context) error { return errors.New("down") }
+
+func get(t *testing.T, h http.Handler, path string) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec.Code
+}
+
+func TestHealthz(t *testing.T) {
+	h := NewHandler(Deps{})
+	if c := get(t, h, "/healthz"); c != 200 {
+		t.Fatalf("healthz=%d", c)
+	}
+}
+
+func TestReadyz(t *testing.T) {
+	if c := get(t, NewHandler(Deps{PingFunc(ok), PingFunc(ok)}), "/readyz"); c != 200 {
+		t.Fatalf("ready=%d", c)
+	}
+	if c := get(t, NewHandler(Deps{PingFunc(ok), PingFunc(bad)}), "/readyz"); c != 503 {
+		t.Fatalf("redis down=%d", c)
+	}
+	if c := get(t, NewHandler(Deps{}), "/readyz"); c != 503 {
+		t.Fatalf("nil deps=%d", c)
+	}
+}
+
+func TestWSNotImplemented(t *testing.T) {
+	if c := get(t, NewHandler(Deps{}), "/ws"); c != http.StatusNotImplemented {
+		t.Fatalf("ws=%d", c)
+	}
+}
+
+func TestUnimplementedRPC(t *testing.T) {
+	srv := httptest.NewServer(NewHandler(Deps{}))
+	defer srv.Close()
+	client := monarchv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
+	_, err := client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{Email: "a@b.c", Password: "x"}))
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+}

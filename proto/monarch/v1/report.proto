@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+service ReportService {
+  rpc ReportPlayer(ReportPlayerRequest) returns (ReportPlayerResponse);
+}
+
+enum ReportReason {
+  REPORT_REASON_UNSPECIFIED = 0;
+  REPORT_REASON_CHEATING = 1;
+  REPORT_REASON_ABUSE = 2;
+  REPORT_REASON_STALLING = 3;
+  REPORT_REASON_OTHER = 4;
+}
+
+enum ReportStatus {
+  REPORT_STATUS_UNSPECIFIED = 0;
+  REPORT_STATUS_OPEN = 1;
+  REPORT_STATUS_RESOLVED = 2;
+  REPORT_STATUS_DISMISSED = 3;
+}
+
+message Report {
+  string id = 1;
+  UserSummary reporter = 2;
+  UserSummary target = 3;
+  string game_id = 4;
+  ReportReason reason = 5;
+  string details = 6;
+  ReportStatus status = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp handled_at = 9;
+}
+
+message ReportPlayerRequest {
+  string user_id = 1;
+  string game_id = 2;
+  ReportReason reason = 3;
+  string details = 4;
+}
+
+message ReportPlayerResponse {
+  string report_id = 1;
+}

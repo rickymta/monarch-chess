@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+service AuthService {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
+  rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+  rpc StartGoogleLogin(StartGoogleLoginRequest) returns (StartGoogleLoginResponse);
+  rpc CompleteGoogleLogin(CompleteGoogleLoginRequest) returns (CompleteGoogleLoginResponse);
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);
+}
+
+message RegisterRequest {
+  string email = 1;
+  string password = 2;
+  string display_name = 3;
+}
+
+message RegisterResponse {
+  UserSummary user = 1;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  UserSummary user = 1;
+  // Token for native gRPC clients; browsers use the HttpOnly cookie.
+  string session_token = 2;
+}
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message VerifyEmailRequest {
+  string token = 1;
+}
+
+message VerifyEmailResponse {}
+
+message RequestPasswordResetRequest {
+  string email = 1;
+}
+
+message RequestPasswordResetResponse {}
+
+message ResetPasswordRequest {
+  string token = 1;
+  string new_password = 2;
+}
+
+message ResetPasswordResponse {}
+
+message StartGoogleLoginRequest {
+  string redirect_uri = 1;
+}
+
+message StartGoogleLoginResponse {
+  string authorization_url = 1;
+  string state = 2;
+}
+
+message CompleteGoogleLoginRequest {
+  string code = 1;
+  string state = 2;
+}
+
+message CompleteGoogleLoginResponse {
+  UserSummary user = 1;
+  string session_token = 2;
+}
+
+message SessionInfo {
+  string id = 1;
+  string user_agent = 2;
+  string ip = 3;
+  bool current = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp last_seen_at = 6;
+}
+
+message ListSessionsRequest {}
+
+message ListSessionsResponse {
+  repeated SessionInfo sessions = 1;
+}
+
+message RevokeSessionRequest {
+  string session_id = 1;
+}
+
+message RevokeSessionResponse {}

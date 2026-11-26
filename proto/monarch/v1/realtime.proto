@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+service RealtimeService {
+  // IssueTicket returns a single-use ticket (30s TTL) for opening /ws.
+  rpc IssueTicket(IssueTicketRequest) returns (IssueTicketResponse);
+}
+
+message IssueTicketRequest {}
+
+message IssueTicketResponse {
+  string ticket = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+// ServerEvent is pushed server -> client over the WebSocket as proto-JSON.
+message ServerEvent {
+  string topic = 1;
+  uint64 seq = 2;
+  oneof payload {
+    Hello hello = 10;
+    GameStarted game_started = 11;
+    MoveMade move_made = 12;
+    DrawOffered draw_offered = 13;
+    DrawDeclined draw_declined = 14;
+    GameEnded game_ended = 15;
+    OpponentPresence opponent_presence = 16;
+    MatchFound match_found = 17;
+    QueueStatus queue_status = 18;
+    PointsChanged points_changed = 19;
+    AccountBanned account_banned = 20;
+    Announcement announcement = 21;
+    AdminStats admin_stats = 22;
+  }
+}
+
+message Hello {
+  string connection_id = 1;
+  google.protobuf.Timestamp server_time = 2;
+}
+
+message GameStarted {
+  Game game = 1;
+}
+
+message MoveMade {
+  string game_id = 1;
+  Move move = 2;
+  string fen = 3;
+  Clock clock = 4;
+  google.protobuf.Timestamp server_time = 5;
+  uint64 version = 6;
+}
+
+message DrawOffered {
+  string game_id = 1;
+  Color by = 2;
+}
+
+message DrawDeclined {
+  string game_id = 1;
+  Color by = 2;
+}
+
+message GameEnded {
+  string game_id = 1;
+  GameResult result = 2;
+  Termination termination = 3;
+  int32 white_rating_delta = 4;
+  int32 black_rating_delta = 5;
+  int64 points_awarded = 6;
+}
+
+message OpponentPresence {
+  string game_id = 1;
+  bool online = 2;
+}
+
+message MatchFound {
+  string game_id = 1;
+}
+
+message QueueStatus {
+  bool in_queue = 1;
+  uint32 waited_seconds = 2;
+  uint32 players_in_pool = 3;
+}
+
+message PointsChanged {
+  int64 delta = 1;
+  int64 balance = 2;
+  string reason = 3;
+}
+
+message AccountBanned {
+  string reason = 1;
+  google.protobuf.Timestamp until = 2;
+}
+
+message Announcement {
+  string message = 1;
+  bool maintenance = 2;
+}
+
+message AdminStats {
+  uint32 online_users = 1;
+  uint32 active_games = 2;
+  uint32 queue_length = 3;
+}

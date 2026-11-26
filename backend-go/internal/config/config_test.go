@@ -1,0 +1,49 @@
+package config
+
+import (
+	"log/slog"
+	"testing"
+)
+
+func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func TestLoadDefaults(t *testing.T) {
+	c, err := Load(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.HTTPAddr != ":8080" || c.MetricsAddr != ":9090" || c.LogLevel != slog.LevelInfo || c.CookieSecure {
+		t.Fatalf("unexpected defaults: %+v", c)
+	}
+	if len(c.PublicOrigins) != 2 || c.PublicOrigins[1] != "http://localhost:5174" {
+		t.Fatalf("origins: %v", c.PublicOrigins)
+	}
+	if c.SMTPAddr != "mailpit:1025" || c.BootstrapAdminEmail != "" {
+		t.Fatalf("unexpected: %+v", c)
+	}
+}
+
+func TestLoadOverrides(t *testing.T) {
+	c, err := Load(env(map[string]string{
+		"HTTP_ADDR": ":1", "COOKIE_SECURE": "true", "LOG_LEVEL": "debug",
+		"PUBLIC_ORIGINS": " https://a.example , https://b.example ,",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.HTTPAddr != ":1" || !c.CookieSecure || c.LogLevel != slog.LevelDebug {
+		t.Fatalf("%+v", c)
+	}
+	if len(c.PublicOrigins) != 2 || c.PublicOrigins[0] != "https://a.example" {
+		t.Fatalf("origins: %v", c.PublicOrigins)
+	}
+}
+
+func TestLoadInvalid(t *testing.T) {
+	if _, err := Load(env(map[string]string{"COOKIE_SECURE": "maybe"})); err == nil {
+		t.Fatal("want error for COOKIE_SECURE")
+	}
+	if _, err := Load(env(map[string]string{"LOG_LEVEL": "loud"})); err == nil {
+		t.Fatal("want error for LOG_LEVEL")
+	}
+}

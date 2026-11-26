@@ -1,0 +1,127 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "google/protobuf/timestamp.proto";
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_PLAYER = 1;
+  ROLE_MODERATOR = 2;
+  ROLE_ADMIN = 3;
+}
+
+enum RatingCategory {
+  RATING_CATEGORY_UNSPECIFIED = 0;
+  RATING_CATEGORY_BULLET = 1;
+  RATING_CATEGORY_BLITZ = 2;
+  RATING_CATEGORY_RAPID = 3;
+}
+
+enum GameStatus {
+  GAME_STATUS_UNSPECIFIED = 0;
+  GAME_STATUS_WAITING = 1;
+  GAME_STATUS_ACTIVE = 2;
+  GAME_STATUS_FINISHED = 3;
+  GAME_STATUS_ABORTED = 4;
+}
+
+enum GameResult {
+  GAME_RESULT_UNSPECIFIED = 0;
+  GAME_RESULT_WHITE_WINS = 1;
+  GAME_RESULT_BLACK_WINS = 2;
+  GAME_RESULT_DRAW = 3;
+}
+
+enum Termination {
+  TERMINATION_UNSPECIFIED = 0;
+  TERMINATION_CHECKMATE = 1;
+  TERMINATION_RESIGN = 2;
+  TERMINATION_TIMEOUT = 3;
+  TERMINATION_ABANDON = 4;
+  TERMINATION_STALEMATE = 5;
+  TERMINATION_REPETITION = 6;
+  TERMINATION_FIFTY_MOVES = 7;
+  TERMINATION_INSUFFICIENT = 8;
+  TERMINATION_AGREEMENT = 9;
+  TERMINATION_ABORTED = 10;
+  TERMINATION_ANNULLED = 11;
+}
+
+enum Color {
+  COLOR_UNSPECIFIED = 0;
+  COLOR_WHITE = 1;
+  COLOR_BLACK = 2;
+}
+
+// TimeControl with both fields zero means unlimited (private rooms only).
+message TimeControl {
+  uint32 initial_seconds = 1;
+  uint32 increment_seconds = 2;
+}
+
+message PageRequest {
+  uint32 page = 1;
+  uint32 page_size = 2;
+}
+
+message PageInfo {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  uint32 total = 3;
+}
+
+message UserSummary {
+  string id = 1;
+  string display_name = 2;
+  string avatar = 3;
+  Role role = 4;
+}
+
+message Loadout {
+  string piece_set = 1;
+  string board_theme = 2;
+}
+
+message Clock {
+  int64 white_ms = 1;
+  int64 black_ms = 2;
+}
+
+message Rating {
+  RatingCategory category = 1;
+  int32 rating = 2;
+  uint32 games = 3;
+}
+
+message Move {
+  uint32 ply = 1;
+  string uci = 2;
+  string san = 3;
+  int64 clock_ms = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message Game {
+  string id = 1;
+  string code = 2;
+  UserSummary white = 3;
+  UserSummary black = 4;
+  TimeControl time_control = 5;
+  bool rated = 6;
+  GameStatus status = 7;
+  GameResult result = 8;
+  Termination termination = 9;
+  string fen = 10;
+  Clock clock = 11;
+  google.protobuf.Timestamp turn_started_at = 12;
+  google.protobuf.Timestamp deadline_at = 13;
+  uint64 version = 14;
+  repeated Move moves = 15;
+  google.protobuf.Timestamp created_at = 16;
+  google.protobuf.Timestamp updated_at = 17;
+}
+
+message Empty {}

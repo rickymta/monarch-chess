@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+import "monarch/v1/common.proto";
+
+service GameService {
+  rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse);
+  rpc JoinRoom(JoinRoomRequest) returns (JoinRoomResponse);
+  rpc GetGame(GetGameRequest) returns (GetGameResponse);
+  rpc MakeMove(MakeMoveRequest) returns (MakeMoveResponse);
+  rpc Resign(ResignRequest) returns (ResignResponse);
+  rpc OfferDraw(OfferDrawRequest) returns (OfferDrawResponse);
+  rpc RespondDraw(RespondDrawRequest) returns (RespondDrawResponse);
+  rpc Abort(AbortRequest) returns (AbortResponse);
+  rpc ListMyGames(ListMyGamesRequest) returns (ListMyGamesResponse);
+  rpc ListLiveGames(ListLiveGamesRequest) returns (ListLiveGamesResponse);
+  rpc WatchGame(WatchGameRequest) returns (WatchGameResponse);
+  rpc UnwatchGame(UnwatchGameRequest) returns (UnwatchGameResponse);
+}
+
+message CreateRoomRequest {
+  TimeControl time_control = 1;
+  bool rated = 2;
+  Color preferred_color = 3;
+}
+
+message CreateRoomResponse {
+  Game game = 1;
+}
+
+message JoinRoomRequest {
+  string code = 1;
+}
+
+message JoinRoomResponse {
+  Game game = 1;
+}
+
+message GetGameRequest {
+  string game_id = 1;
+}
+
+message GetGameResponse {
+  Game game = 1;
+}
+
+message MakeMoveRequest {
+  string game_id = 1;
+  string uci = 2;
+  uint32 expected_ply = 3;
+}
+
+message MakeMoveResponse {
+  Game game = 1;
+}
+
+message ResignRequest {
+  string game_id = 1;
+}
+
+message ResignResponse {
+  Game game = 1;
+}
+
+message OfferDrawRequest {
+  string game_id = 1;
+}
+
+message OfferDrawResponse {}
+
+message RespondDrawRequest {
+  string game_id = 1;
+  bool accept = 2;
+}
+
+message RespondDrawResponse {
+  Game game = 1;
+}
+
+message AbortRequest {
+  string game_id = 1;
+}
+
+message AbortResponse {
+  Game game = 1;
+}
+
+message ListMyGamesRequest {
+  PageRequest page = 1;
+  GameStatus status = 2;
+}
+
+message ListMyGamesResponse {
+  repeated Game games = 1;
+  PageInfo page = 2;
+}
+
+message ListLiveGamesRequest {
+  PageRequest page = 1;
+}
+
+message ListLiveGamesResponse {
+  repeated Game games = 1;
+  PageInfo page = 2;
+}
+
+message WatchGameRequest {
+  string game_id = 1;
+  string connection_id = 2;
+}
+
+message WatchGameResponse {}
+
+message UnwatchGameRequest {
+  string game_id = 1;
+  string connection_id = 2;
+}
+
+message UnwatchGameResponse {}
