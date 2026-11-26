@@ -3,34 +3,26 @@ package auth
 import (
 	"context"
 
-	"github.com/google/uuid"
+	"monarch/backend/internal/principal"
 )
 
 // Role is a user's authorization level.
-type Role string
+type Role = principal.Role
 
+// Known roles.
 const (
-	RolePlayer    Role = "player"
-	RoleModerator Role = "moderator"
-	RoleAdmin     Role = "admin"
+	RolePlayer    = principal.RolePlayer
+	RoleModerator = principal.RoleModerator
+	RoleAdmin     = principal.RoleAdmin
 )
 
 // Principal identifies the authenticated caller of a request.
-type Principal struct {
-	UserID    uuid.UUID
-	SessionID uuid.UUID
-	Role      Role
-}
-
-type principalKey struct{}
+type Principal = principal.Principal
 
 // WithPrincipal returns ctx carrying p.
 func WithPrincipal(ctx context.Context, p Principal) context.Context {
-	return context.WithValue(ctx, principalKey{}, p)
+	return principal.With(ctx, p)
 }
 
 // PrincipalFrom returns the Principal stored in ctx, if any.
-func PrincipalFrom(ctx context.Context) (Principal, bool) {
-	p, ok := ctx.Value(principalKey{}).(Principal)
-	return p, ok
-}
+func PrincipalFrom(ctx context.Context) (Principal, bool) { return principal.From(ctx) }

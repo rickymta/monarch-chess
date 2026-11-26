@@ -171,9 +171,12 @@ func TestNativeClientGetsToken(t *testing.T) {
 		t.Fatal("native client must receive session_token")
 	}
 	_, acc := native(a, res.Msg.SessionToken)
-	_, err = acc.GetMe(context.Background(), connect.NewRequest(&monarchv1.GetMeRequest{}))
-	if connect.CodeOf(err) == connect.CodeUnauthenticated {
-		t.Fatalf("bearer token rejected: %v", err)
+	me, err := acc.GetMe(context.Background(), connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil {
+		t.Fatalf("GetMe with bearer token: %v", err)
+	}
+	if me.Msg.Me.GetEmail() != "n@example.com" || me.Msg.Me.GetUser().GetDisplayName() != "Native" {
+		t.Fatalf("me = %v", me.Msg.Me)
 	}
 }
 

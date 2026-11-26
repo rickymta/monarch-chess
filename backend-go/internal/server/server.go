@@ -32,6 +32,8 @@ type Deps struct {
 	Interceptors []connect.Interceptor
 	// Auth serves AuthService; nil mounts the Unimplemented handler.
 	Auth monarchv1connect.AuthServiceHandler
+	// Account serves AccountService; nil mounts the Unimplemented handler.
+	Account monarchv1connect.AccountServiceHandler
 	// Origins are the browser origins allowed to send the session cookie.
 	Origins []string
 }
@@ -48,7 +50,11 @@ func NewHandler(d Deps) http.Handler {
 		authH = d.Auth
 	}
 	mount(monarchv1connect.NewAuthServiceHandler(authH, opts))
-	mount(monarchv1connect.NewAccountServiceHandler(monarchv1connect.UnimplementedAccountServiceHandler{}, opts))
+	var accountH monarchv1connect.AccountServiceHandler = monarchv1connect.UnimplementedAccountServiceHandler{}
+	if d.Account != nil {
+		accountH = d.Account
+	}
+	mount(monarchv1connect.NewAccountServiceHandler(accountH, opts))
 	mount(monarchv1connect.NewGameServiceHandler(monarchv1connect.UnimplementedGameServiceHandler{}, opts))
 	mount(monarchv1connect.NewMatchmakingServiceHandler(monarchv1connect.UnimplementedMatchmakingServiceHandler{}, opts))
 	mount(monarchv1connect.NewLeaderboardServiceHandler(monarchv1connect.UnimplementedLeaderboardServiceHandler{}, opts))

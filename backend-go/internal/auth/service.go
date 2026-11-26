@@ -71,22 +71,6 @@ func (s *Service) internal(err error) error {
 	return apperr.New(connect.CodeInternal, apperr.MsgInternal)
 }
 
-func summary(u store.User) *monarchv1.UserSummary {
-	role := monarchv1.Role_ROLE_PLAYER
-	switch Role(u.Role) {
-	case RoleModerator:
-		role = monarchv1.Role_ROLE_MODERATOR
-	case RoleAdmin:
-		role = monarchv1.Role_ROLE_ADMIN
-	}
-	return &monarchv1.UserSummary{
-		Id:          uuid.UUID(u.ID.Bytes).String(),
-		DisplayName: u.DisplayName,
-		Avatar:      u.Avatar,
-		Role:        role,
-	}
-}
-
 // isNative reports whether the request comes from a non-browser client:
 // browsers always send Origin on Connect (POST) requests.
 func isNative(h interface{ Get(string) string }) bool { return h.Get("Origin") == "" }
@@ -185,7 +169,7 @@ func (s *Service) Register(ctx context.Context, req *connect.Request[monarchv1.R
 	msg.To = user.Email
 	s.send(ctx, msg)
 
-	res := connect.NewResponse(&monarchv1.RegisterResponse{User: summary(user)})
+	res := connect.NewResponse(&monarchv1.RegisterResponse{User: account.Summary(user)})
 	res.Header().Add("Set-Cookie", SessionCookie(rawSession, s.d.CookieSecure).String())
 	if isNative(req.Header()) {
 		res.Msg.SessionToken = rawSession
@@ -232,7 +216,7 @@ func (s *Service) Login(ctx context.Context, req *connect.Request[monarchv1.Logi
 	if err != nil {
 		return nil, apperr.FromDB(err)
 	}
-	res := connect.NewResponse(&monarchv1.LoginResponse{User: summary(user)})
+	res := connect.NewResponse(&monarchv1.LoginResponse{User: account.Summary(user)})
 	res.Header().Add("Set-Cookie", SessionCookie(raw, s.d.CookieSecure).String())
 	if isNative(req.Header()) {
 		res.Msg.SessionToken = raw

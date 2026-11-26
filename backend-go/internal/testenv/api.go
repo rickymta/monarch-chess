@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"monarch/backend/internal/account"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/server"
@@ -59,6 +60,7 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 		Redis:        server.PingFunc(func(ctxt context.Context) error { return env.Redis.Ping(ctxt).Err() }),
 		Interceptors: []connect.Interceptor{val, auth.NewInterceptor(sessions, auth.PublicProcedures, false)},
 		Auth:         svc,
+		Account:      account.NewService(env.Queries, nil),
 		Origins:      []string{BrowserOrigin},
 	}))
 	t.Cleanup(srv.Close)

@@ -23,6 +23,7 @@ const (
 	MsgBadLink        = "Liên kết đã hết hạn hoặc không hợp lệ."
 	MsgBadOrigin      = "Nguồn yêu cầu không hợp lệ."
 	MsgInvalidInput   = "Dữ liệu gửi lên không hợp lệ."
+	MsgPlayerNotFound = "Không tìm thấy người chơi."
 	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
 )
 
