@@ -12,3 +12,4 @@ backend-go/bin/
 deploy/.env
 .DS_Store
 .pnpm-store/
+.superpowers/
