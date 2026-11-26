@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -539,7 +540,7 @@ var File_monarch_v1_account_proto protoreflect.FileDescriptor
 const file_monarch_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"\x18monarch/v1/account.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x9e\x02\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x9e\x02\n" +
 	"\x02Me\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -551,10 +552,10 @@ const file_monarch_v1_account_proto_rawDesc = "" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x0e\n" +
 	"\fGetMeRequest\"/\n" +
 	"\rGetMeResponse\x12\x1e\n" +
-	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"Q\n" +
-	"\x14UpdateProfileRequest\x12!\n" +
-	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x16\n" +
-	"\x06avatar\x18\x02 \x01(\tR\x06avatar\"7\n" +
+	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"c\n" +
+	"\x14UpdateProfileRequest\x12*\n" +
+	"\fdisplay_name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\vdisplayName\x12\x1f\n" +
+	"\x06avatar\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18 R\x06avatar\"7\n" +
 	"\x15UpdateProfileResponse\x12\x1e\n" +
 	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"B\n" +
 	"\x11SetLoadoutRequest\x12-\n" +

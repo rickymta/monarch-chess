@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "monarch/v1/common.proto";
 
@@ -21,9 +22,9 @@ service AuthService {
 }
 
 message RegisterRequest {
-  string email = 1;
-  string password = 2;
-  string display_name = 3;
+  string email = 1 [(buf.validate.field).string.max_len = 254];
+  string password = 2 [(buf.validate.field).string.max_len = 128];
+  string display_name = 3 [(buf.validate.field).string.max_len = 64];
 }
 
 message RegisterResponse {
@@ -31,8 +32,8 @@ message RegisterResponse {
 }
 
 message LoginRequest {
-  string email = 1;
-  string password = 2;
+  string email = 1 [(buf.validate.field).string.max_len = 254];
+  string password = 2 [(buf.validate.field).string.max_len = 128];
 }
 
 message LoginResponse {
@@ -46,20 +47,20 @@ message LogoutRequest {}
 message LogoutResponse {}
 
 message VerifyEmailRequest {
-  string token = 1;
+  string token = 1 [(buf.validate.field).string.max_len = 128];
 }
 
 message VerifyEmailResponse {}
 
 message RequestPasswordResetRequest {
-  string email = 1;
+  string email = 1 [(buf.validate.field).string.max_len = 254];
 }
 
 message RequestPasswordResetResponse {}
 
 message ResetPasswordRequest {
-  string token = 1;
-  string new_password = 2;
+  string token = 1 [(buf.validate.field).string.max_len = 128];
+  string new_password = 2 [(buf.validate.field).string.max_len = 128];
 }
 
 message ResetPasswordResponse {}

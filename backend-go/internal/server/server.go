@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 )
 
@@ -25,6 +27,8 @@ func (f PingFunc) Ping(ctx context.Context) error { return f(ctx) }
 type Deps struct {
 	Postgres Pinger
 	Redis    Pinger
+	// Interceptors wrap every mounted Connect handler (e.g. request validation).
+	Interceptors []connect.Interceptor
 }
 
 // NewHandler builds the root handler. Every Connect service is mounted with
@@ -32,22 +36,23 @@ type Deps struct {
 func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	mount := func(path string, h http.Handler) { mux.Handle(path, h) }
+	opts := connect.WithInterceptors(d.Interceptors...)
 
-	mount(monarchv1connect.NewAuthServiceHandler(monarchv1connect.UnimplementedAuthServiceHandler{}))
-	mount(monarchv1connect.NewAccountServiceHandler(monarchv1connect.UnimplementedAccountServiceHandler{}))
-	mount(monarchv1connect.NewGameServiceHandler(monarchv1connect.UnimplementedGameServiceHandler{}))
-	mount(monarchv1connect.NewMatchmakingServiceHandler(monarchv1connect.UnimplementedMatchmakingServiceHandler{}))
-	mount(monarchv1connect.NewLeaderboardServiceHandler(monarchv1connect.UnimplementedLeaderboardServiceHandler{}))
-	mount(monarchv1connect.NewShopServiceHandler(monarchv1connect.UnimplementedShopServiceHandler{}))
-	mount(monarchv1connect.NewReportServiceHandler(monarchv1connect.UnimplementedReportServiceHandler{}))
-	mount(monarchv1connect.NewRealtimeServiceHandler(monarchv1connect.UnimplementedRealtimeServiceHandler{}))
-	mount(monarchv1connect.NewAdminUserServiceHandler(monarchv1connect.UnimplementedAdminUserServiceHandler{}))
-	mount(monarchv1connect.NewAdminGameServiceHandler(monarchv1connect.UnimplementedAdminGameServiceHandler{}))
-	mount(monarchv1connect.NewAdminReportServiceHandler(monarchv1connect.UnimplementedAdminReportServiceHandler{}))
-	mount(monarchv1connect.NewAdminCatalogServiceHandler(monarchv1connect.UnimplementedAdminCatalogServiceHandler{}))
-	mount(monarchv1connect.NewAdminSettingsServiceHandler(monarchv1connect.UnimplementedAdminSettingsServiceHandler{}))
-	mount(monarchv1connect.NewAdminStatsServiceHandler(monarchv1connect.UnimplementedAdminStatsServiceHandler{}))
-	mount(monarchv1connect.NewAdminAuditServiceHandler(monarchv1connect.UnimplementedAdminAuditServiceHandler{}))
+	mount(monarchv1connect.NewAuthServiceHandler(monarchv1connect.UnimplementedAuthServiceHandler{}, opts))
+	mount(monarchv1connect.NewAccountServiceHandler(monarchv1connect.UnimplementedAccountServiceHandler{}, opts))
+	mount(monarchv1connect.NewGameServiceHandler(monarchv1connect.UnimplementedGameServiceHandler{}, opts))
+	mount(monarchv1connect.NewMatchmakingServiceHandler(monarchv1connect.UnimplementedMatchmakingServiceHandler{}, opts))
+	mount(monarchv1connect.NewLeaderboardServiceHandler(monarchv1connect.UnimplementedLeaderboardServiceHandler{}, opts))
+	mount(monarchv1connect.NewShopServiceHandler(monarchv1connect.UnimplementedShopServiceHandler{}, opts))
+	mount(monarchv1connect.NewReportServiceHandler(monarchv1connect.UnimplementedReportServiceHandler{}, opts))
+	mount(monarchv1connect.NewRealtimeServiceHandler(monarchv1connect.UnimplementedRealtimeServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminUserServiceHandler(monarchv1connect.UnimplementedAdminUserServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminGameServiceHandler(monarchv1connect.UnimplementedAdminGameServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminReportServiceHandler(monarchv1connect.UnimplementedAdminReportServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminCatalogServiceHandler(monarchv1connect.UnimplementedAdminCatalogServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminSettingsServiceHandler(monarchv1connect.UnimplementedAdminSettingsServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminStatsServiceHandler(monarchv1connect.UnimplementedAdminStatsServiceHandler{}, opts))
+	mount(monarchv1connect.NewAdminAuditServiceHandler(monarchv1connect.UnimplementedAdminAuditServiceHandler{}, opts))
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

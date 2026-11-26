@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "monarch/v1/common.proto";
 
@@ -31,8 +32,8 @@ message GetMeResponse {
 }
 
 message UpdateProfileRequest {
-  string display_name = 1;
-  string avatar = 2;
+  string display_name = 1 [(buf.validate.field).string.max_len = 64];
+  string avatar = 2 [(buf.validate.field).string.max_len = 32];
 }
 
 message UpdateProfileResponse {

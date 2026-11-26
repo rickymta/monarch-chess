@@ -1,0 +1,84 @@
+// Package apperr builds the Connect errors returned to clients. All messages
+// are user-facing Vietnamese text; internal causes are only logged.
+package apperr
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"time"
+	_ "time/tzdata" // embed tzdata: distroless/static images ship none
+
+	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// User-facing messages shared across services.
+const (
+	MsgEmailTaken     = "Email này đã được đăng ký."
+	MsgNameTaken      = "Tên hiển thị đã có người dùng."
+	MsgBadCredentials = "Email hoặc mật khẩu không đúng."
+	MsgLoginRequired  = "Bạn cần đăng nhập."
+	MsgBadLink        = "Liên kết đã hết hạn hoặc không hợp lệ."
+	MsgBadOrigin      = "Nguồn yêu cầu không hợp lệ."
+	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
+)
+
+// Permanent is the time.Time representation of a permanent ban
+// (Postgres banned_until = 'infinity'). Callers scanning a pgtype.Timestamptz
+// with InfinityModifier == pgtype.Infinity must map it to this value.
+var Permanent = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+
+// IsPermanent reports whether t denotes a permanent ban: any instant in
+// year 9999 or later (Permanent is the canonical value).
+func IsPermanent(t time.Time) bool { return t.UTC().Year() >= 9999 }
+
+var vnLoc = mustLoc("Asia/Ho_Chi_Minh")
+
+func mustLoc(name string) *time.Location {
+	l, err := time.LoadLocation(name)
+	if err != nil {
+		return time.FixedZone("ICT", 7*3600)
+	}
+	return l
+}
+
+// New returns a Connect error with a user-facing message and no wrapped cause.
+func New(code connect.Code, msg string) *connect.Error {
+	return connect.NewError(code, errors.New(msg))
+}
+
+// Banned reports a banned account; see IsPermanent for permanent bans.
+func Banned(until time.Time, reason string) *connect.Error {
+	if IsPermanent(until) {
+		return New(connect.CodePermissionDenied, fmt.Sprintf("Tài khoản đã bị khoá vĩnh viễn. Lý do: %s", reason))
+	}
+	return New(connect.CodePermissionDenied, fmt.Sprintf(
+		"Tài khoản đã bị khoá đến %s (giờ Việt Nam). Lý do: %s", until.In(vnLoc).Format("02/01/2006 15:04"), reason))
+}
+
+// RateLimited reports a throttled caller; seconds are rounded up, minimum 1.
+func RateLimited(retry time.Duration) *connect.Error {
+	n := int(math.Ceil(retry.Seconds()))
+	if n < 1 {
+		n = 1
+	}
+	return New(connect.CodeResourceExhausted, fmt.Sprintf("Bạn thao tác quá nhanh. Vui lòng thử lại sau %d giây.", n))
+}
+
+// FromDB maps a database error to a client error. Known unique violations
+// become AlreadyExists; everything else is logged and returned as Internal.
+func FromDB(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		switch pg.ConstraintName {
+		case "users_email_key":
+			return New(connect.CodeAlreadyExists, MsgEmailTaken)
+		case "users_display_name_key":
+			return New(connect.CodeAlreadyExists, MsgNameTaken)
+		}
+	}
+	slog.Error("database error", "err", err)
+	return New(connect.CodeInternal, MsgInternal)
+}

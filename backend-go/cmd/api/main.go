@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
+	"connectrpc.com/validate"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
@@ -55,8 +57,9 @@ func run() error {
 
 	redisPing := func(ctx context.Context) error { return rdb.Ping(ctx).Err() }
 	handler := server.NewHandler(server.Deps{
-		Postgres: server.PingFunc(pool.Ping),
-		Redis:    server.PingFunc(redisPing),
+		Postgres:     server.PingFunc(pool.Ping),
+		Redis:        server.PingFunc(redisPing),
+		Interceptors: []connect.Interceptor{validate.NewInterceptor()},
 	})
 
 	apiSrv := &http.Server{
