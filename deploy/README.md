@@ -7,6 +7,7 @@ Mọi lệnh chạy từ thư mục gốc repo.
 ```sh
 make dev          # postgres, redis, mailpit, migrate, api (air), web, admin
 make dev-down
+# catalog asset tự nạp sau migrate ở mỗi lần khởi động (service `seed`, idempotent); `make seed` để chạy lại thủ công
 make migrate      # chạy lại migrate up khi thêm migration
 ```
 
@@ -28,7 +29,7 @@ Smoke test chạy đầu-cuối trên stack dev đang chạy: đăng ký, đọc
 ```sh
 make dev          # terminal 1 (hoặc: docker compose -f deploy/compose.dev.yaml up -d --build)
 curl -sf http://localhost:8080/readyz   # chờ trả "ready"
-make seed         # migrate + nạp catalog asset
+make seed         # chạy lại thủ công; catalog đã tự nạp mỗi lần khởi động (xem bên dưới)
 make smoke        # PASS nếu cả luồng chạy được
 ```
 
@@ -38,7 +39,7 @@ Mailpit UI (http://localhost:8025) sẽ có thư "Xác minh email Monarch". Ki�
 
 1. Trỏ DNS bản ghi A/AAAA của tên miền về IP VPS; mở cổng 80, 443 (TCP và UDP).
 2. `cp deploy/.env.example deploy/.env`, sửa `DOMAIN`, `POSTGRES_PASSWORD` (và `DATABASE_URL` cho khớp), SMTP thật.
-3. `make prod-up`. Caddy tự xin chứng chỉ TLS. Thứ tự khởi động: postgres + redis khoẻ, rồi `migrate` chạy xong, rồi `api`.
+3. `make prod-up`. Caddy tự xin chứng chỉ TLS. Thứ tự khởi động: postgres + redis khoẻ, rồi `migrate` chạy xong, rồi `seed` (nạp catalog asset mặc định) chạy xong, rồi `api`. `seed` idempotent (`ON CONFLICT DO NOTHING`), chạy ở mỗi lần khởi động và giữ nguyên chỉnh sửa của admin.
 4. Kiểm tra: `docker compose -f deploy/compose.yaml --env-file deploy/.env ps` và `https://<DOMAIN>/`.
 
 Tăng số bản sao api: đặt `API_REPLICAS=2` trong `.env` rồi `make prod-up`. Caddy phân tải qua DNS nội bộ của Docker.
@@ -96,6 +97,6 @@ Nên backup trước khi nâng cấp có migration. Redis chỉ giữ trạng th
 
 ## Ghi chú vận hành
 
-- **Healthcheck api:** image distroless không có shell/curl nên compose không có healthcheck cho `api`. `api` chỉ chờ `migrate`, postgres và redis. Kiểm tra từ ngoài: `/readyz` (200 khi Postgres và Redis ổn). Caddy dùng upstream động và tự thử lại khi một bản sao chưa sẵn sàng (`lb_try_duration`).
+- **Healthcheck api:** image distroless không có shell/curl nên compose không có healthcheck cho `api`. `api` chỉ chờ `seed` (sau `migrate`), postgres và redis. Kiểm tra từ ngoài: `/readyz` (200 khi Postgres và Redis ổn). Caddy dùng upstream động và tự thử lại khi một bản sao chưa sẵn sàng (`lb_try_duration`).
 - **h2c và WebSocket:** `/monarch.v1.*` đi h2c tới api; `/ws` đi HTTP/1.1 riêng vì handshake Upgrade không chạy qua h2c.
 - Chỉ `proxy` công bố cổng ra ngoài. `api:9090` (/metrics) chỉ truy cập được trong mạng compose.

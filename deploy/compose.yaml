@@ -50,7 +50,7 @@ services:
       - "9090"
     networks: [internal]
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
@@ -70,6 +70,21 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Nạp catalog asset mặc định; idempotent (ON CONFLICT DO NOTHING), giữ chỉnh sửa của admin.
+  seed:
+    build:
+      context: ..
+      dockerfile: deploy/docker/api.Dockerfile
+    entrypoint: ["/app/migrate"]
+    command: ["seed"]
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    networks: [internal]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   postgres:
     image: postgres:17-alpine

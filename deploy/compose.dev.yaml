@@ -76,6 +76,22 @@ services:
       postgres:
         condition: service_healthy
 
+  # Nạp catalog asset mặc định; idempotent, giữ chỉnh sửa của admin.
+  seed:
+    build:
+      context: ..
+      dockerfile: deploy/docker/api.dev.Dockerfile
+    command: ["go", "run", "./cmd/migrate", "seed"]
+    restart: "no"
+    environment: *api-env
+    volumes:
+      - ..:/src
+      - go_mod:/go/pkg/mod
+      - go_build:/root/.cache/go-build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   api:
     build:
       context: ..
@@ -89,7 +105,7 @@ services:
       - go_mod:/go/pkg/mod
       - go_build:/root/.cache/go-build
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
