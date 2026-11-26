@@ -1,0 +1,11 @@
+# Run from repo root:  cd backend-go && go tool -modfile=tools.mod buf generate .. --template ../buf.gen.go.yaml
+# (or `make gen-go`). Only Go is required: plugins resolve through `go tool`.
+version: v2
+clean: true
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: gen
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-connect-go"]
+    out: gen
+    opt: paths=source_relative

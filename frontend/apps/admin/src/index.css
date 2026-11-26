@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "@monarch/ui/tokens.css";
+
+@theme {
+  --color-background: var(--mk-bg);
+  --color-card: var(--mk-surface);
+  --color-foreground: var(--mk-text);
+  --color-primary: var(--mk-gold);
+  --color-primary-foreground: var(--mk-bg);
+  --color-border: var(--mk-border);
+  --color-muted-foreground: var(--mk-muted);
+  --color-destructive: var(--mk-danger);
+  --font-heading: var(--mk-font-heading);
+  --font-sans: var(--mk-font-body);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+}

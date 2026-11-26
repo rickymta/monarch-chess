@@ -1,0 +1,137 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"connectrpc.com/connect"
+
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/apperr"
+)
+
+// PublicProcedures lists RPCs callable without logging in.
+var PublicProcedures = map[string]bool{
+	monarchv1connect.AuthServiceRegisterProcedure:             true,
+	monarchv1connect.AuthServiceLoginProcedure:                true,
+	monarchv1connect.AuthServiceVerifyEmailProcedure:          true,
+	monarchv1connect.AuthServiceRequestPasswordResetProcedure: true,
+	monarchv1connect.AuthServiceResetPasswordProcedure:        true,
+	monarchv1connect.AuthServiceStartGoogleLoginProcedure:     true,
+	monarchv1connect.AuthServiceCompleteGoogleLoginProcedure:  true,
+	monarchv1connect.AccountServiceGetPublicProfileProcedure:  true,
+}
+
+// NewInterceptor authenticates requests via the session cookie or a Bearer
+// token. Public procedures never fail authentication (a stale cookie or ban
+// must not break them) but still receive the Principal when the token is valid.
+func NewInterceptor(s *Sessions, public map[string]bool, secure bool) connect.Interceptor {
+	return &interceptor{s: s, public: public, secure: secure}
+}
+
+type interceptor struct {
+	s      *Sessions
+	public map[string]bool
+	secure bool
+}
+
+// tokenFrom returns the raw token and whether it came from the cookie.
+func tokenFrom(h http.Header) (string, bool) {
+	if a := h.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "bearer ") {
+		return strings.TrimSpace(a[7:]), false
+	}
+	if c, err := (&http.Request{Header: h}).Cookie(CookieName); err == nil {
+		return c.Value, true
+	}
+	return "", false
+}
+
+// authenticate returns the enriched context and, when the cookie's lifetime
+// slid, the refreshed cookie to send back (nil otherwise).
+func (i *interceptor) authenticate(ctx context.Context, procedure string, h http.Header) (context.Context, *http.Cookie, error) {
+	isPublic := i.public[procedure]
+	raw, fromCookie := tokenFrom(h)
+	if raw == "" {
+		if isPublic {
+			return ctx, nil, nil
+		}
+		return ctx, nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	}
+	p, touched, err := i.s.Authenticate(ctx, raw)
+	if err != nil {
+		if isPublic {
+			return ctx, nil, nil
+		}
+		var be *BanError
+		switch {
+		case errors.As(err, &be):
+			return ctx, nil, apperr.Banned(be.Until, be.Reason)
+		case errors.Is(err, ErrNoSession):
+			return ctx, nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+		default:
+			return ctx, nil, apperr.FromDB(err)
+		}
+	}
+	var refreshed *http.Cookie
+	if touched && fromCookie {
+		refreshed = SessionCookie(raw, i.secure)
+	}
+	return WithPrincipal(ctx, p), refreshed, nil
+}
+
+// setsSessionCookie reports whether h already carries a Set-Cookie for the
+// session cookie (e.g. Login issuing a new one, Logout clearing it).
+func setsSessionCookie(h http.Header) bool {
+	for _, c := range (&http.Response{Header: h}).Cookies() {
+		if c.Name == CookieName {
+			return true
+		}
+	}
+	return false
+}
+
+func setCookieOnError(err error, c *http.Cookie) {
+	var ce *connect.Error
+	// Errors must be per-request (never a shared package-level *connect.Error):
+	// the session token is written into their metadata.
+	if errors.As(err, &ce) && !setsSessionCookie(ce.Meta()) {
+		ce.Meta().Add("Set-Cookie", c.String())
+	}
+}
+
+func (i *interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		ctx, c, err := i.authenticate(ctx, req.Spec().Procedure, req.Header())
+		if err != nil {
+			return nil, err
+		}
+		resp, err := next(ctx, req)
+		if c != nil {
+			if err != nil {
+				setCookieOnError(err, c)
+			} else if resp != nil && !setsSessionCookie(resp.Header()) {
+				resp.Header().Add("Set-Cookie", c.String())
+			}
+		}
+		return resp, err
+	}
+}
+
+func (i *interceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
+}
+
+func (i *interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
+		ctx, c, err := i.authenticate(ctx, conn.Spec().Procedure, conn.RequestHeader())
+		if err != nil {
+			return err
+		}
+		if c != nil {
+			conn.ResponseHeader().Add("Set-Cookie", c.String())
+		}
+		return next(ctx, conn)
+	}
+}

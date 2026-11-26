@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+service AdminStatsService {
+  rpc GetDashboard(GetDashboardRequest) returns (GetDashboardResponse);
+  rpc GetTimeSeries(GetTimeSeriesRequest) returns (GetTimeSeriesResponse);
+}
+
+enum StatsMetric {
+  STATS_METRIC_UNSPECIFIED = 0;
+  STATS_METRIC_SIGNUPS = 1;
+  STATS_METRIC_GAMES = 2;
+  STATS_METRIC_POINTS_ISSUED = 3;
+  STATS_METRIC_POINTS_SPENT = 4;
+}
+
+message GetDashboardRequest {}
+
+message GetDashboardResponse {
+  uint32 online_users = 1;
+  uint32 active_games = 2;
+  uint32 queue_length = 3;
+}
+
+message TimePoint {
+  google.protobuf.Timestamp day = 1;
+  int64 value = 2;
+}
+
+message GetTimeSeriesRequest {
+  StatsMetric metric = 1;
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+}
+
+message GetTimeSeriesResponse {
+  repeated TimePoint points = 1;
+}

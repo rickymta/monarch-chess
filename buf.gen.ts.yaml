@@ -1,0 +1,12 @@
+# Run from repo root after `pnpm install` in frontend/:
+#   go tool -modfile=backend-go/tools.mod buf generate --template buf.gen.ts.yaml   (or `make gen-ts`)
+# Output paths are relative to the working directory.
+version: v2
+clean: true
+plugins:
+  - local: frontend/node_modules/.bin/protoc-gen-es
+    out: frontend/packages/api/src/gen
+    include_imports: true # protovalidate annotations import buf/validate/validate.proto
+    opt:
+      - target=ts
+      - import_extension=js

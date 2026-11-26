@@ -1,0 +1,82 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/validation"
+)
+
+func ok(context.Context) error  { return nil }
+func bad(context.Context) error { return errors.New("down") }
+
+func get(t *testing.T, h http.Handler, path string) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec.Code
+}
+
+func TestHealthz(t *testing.T) {
+	h := NewHandler(Deps{})
+	if c := get(t, h, "/healthz"); c != 200 {
+		t.Fatalf("healthz=%d", c)
+	}
+}
+
+func TestReadyz(t *testing.T) {
+	if c := get(t, NewHandler(Deps{Postgres: PingFunc(ok), Redis: PingFunc(ok)}), "/readyz"); c != 200 {
+		t.Fatalf("ready=%d", c)
+	}
+	if c := get(t, NewHandler(Deps{Postgres: PingFunc(ok), Redis: PingFunc(bad)}), "/readyz"); c != 503 {
+		t.Fatalf("redis down=%d", c)
+	}
+	if c := get(t, NewHandler(Deps{}), "/readyz"); c != 503 {
+		t.Fatalf("nil deps=%d", c)
+	}
+}
+
+func TestWSNotImplemented(t *testing.T) {
+	if c := get(t, NewHandler(Deps{}), "/ws"); c != http.StatusNotImplemented {
+		t.Fatalf("ws=%d", c)
+	}
+}
+
+func TestUnimplementedRPC(t *testing.T) {
+	srv := httptest.NewServer(NewHandler(Deps{}))
+	defer srv.Close()
+	client := monarchv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
+	_, err := client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{Email: "a@b.c", Password: "x"}))
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+}
+
+func TestValidateInterceptorRejectsOversizedEmail(t *testing.T) {
+	vi, err := validation.NewInterceptor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewHandler(Deps{Interceptors: []connect.Interceptor{vi}}))
+	defer srv.Close()
+	client := monarchv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
+	_, err = client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{
+		Email: strings.Repeat("a", 255), Password: "x",
+	}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Message() != apperr.MsgInvalidInput {
+		t.Fatalf("message=%v", err)
+	}
+}

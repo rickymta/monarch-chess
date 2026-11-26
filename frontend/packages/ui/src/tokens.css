@@ -1,0 +1,28 @@
+/* Fonts (Cinzel, Be Vietnam Pro) are loaded via <link> in each app index.html. */
+:root {
+  --mk-bg: #130d0e;
+  --mk-surface: #1c1415;
+  --mk-gold: #e1be7a;
+  --mk-border: #574234;
+  --mk-muted: #c2b3a5;
+  --mk-text: #f4e9d7;
+  --mk-danger: #d46a5a;
+  --mk-radius: 10px;
+  --mk-font-heading: "Cinzel", Georgia, serif;
+  --mk-font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  background: var(--mk-bg);
+  color: var(--mk-text);
+  font-family: var(--mk-font-body);
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--mk-font-heading);
+  color: var(--mk-gold);
+}

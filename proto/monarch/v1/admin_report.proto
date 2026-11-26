@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+import "monarch/v1/common.proto";
+import "monarch/v1/report.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+service AdminReportService {
+  rpc ListReports(ListReportsRequest) returns (ListReportsResponse);
+  rpc ResolveReport(ResolveReportRequest) returns (ResolveReportResponse);
+  rpc DismissReport(DismissReportRequest) returns (DismissReportResponse);
+}
+
+message ListReportsRequest {
+  PageRequest page = 1;
+  ReportStatus status = 2;
+}
+
+message ListReportsResponse {
+  repeated Report reports = 1;
+  PageInfo page = 2;
+}
+
+message ResolveReportRequest {
+  string report_id = 1;
+  string note = 2;
+}
+
+message ResolveReportResponse {
+  Report report = 1;
+}
+
+message DismissReportRequest {
+  string report_id = 1;
+  string note = 2;
+}
+
+message DismissReportResponse {
+  Report report = 1;
+}
