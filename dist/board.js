@@ -1,5 +1,17 @@
 import * as T from 'three';
-import {createPieces} from './pieces.js';
+import {createPieces as emerald} from './pieces.js';
+import {createPieces as classic} from './sets/classic.js';
+import {createPieces as spires} from './sets/spires.js';
+import {createPieces as guard} from './sets/guard.js';
+import {createPieces as regalia} from './sets/regalia.js';
+import {DEFAULT_PIECES,DEFAULT_BOARD} from './catalog.js';
+
+const factories={classic,spires,guard,regalia,emerald};
+const boardFinishes={
+  royal:{light:0xd0ae79,dark:0x6f3841,frame:0x472221,trim:0xb57c36},
+  forest:{light:0xd7cba4,dark:0x315b4c,frame:0x1d342b,trim:0xb79955},
+  midnight:{light:0xcac2cf,dark:0x465474,frame:0x272b42,trim:0xaba8ba}
+};
 export function createBoard(container, choose) {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(34, 1, .1, 100);
@@ -25,7 +37,8 @@ export function createBoard(container, choose) {
   const material = (color,metalness=.15,roughness=.38) => new T.MeshStandardMaterial({color,metalness,roughness});
   const gold=material(0xb57c36,.65), wood=material(0x472221);
   const squares=[], pieces=new T.Group(), labels=new T.Group();
-  const buildPiece=createPieces(), occupied=new Map(), motions=new Map();
+  const builders=new Map(), occupied=new Map(), motions=new Map();
+  let appearance={w:DEFAULT_PIECES,b:DEFAULT_PIECES,board:DEFAULT_BOARD};
   scene.add(pieces,labels);
   function mesh(parent,geometry,mat,x,y,z,shadow=true) {
     const m=new T.Mesh(geometry,mat);
@@ -49,7 +62,9 @@ export function createBoard(container, choose) {
   const surface=.043;
   const squarePosition=square=>new T.Vector3(square.charCodeAt(0)-100.5,surface,4.5-Number(square[1]));
   function addPiece(p) {
-    const group=buildPiece(p.type,p.color);
+    const set=appearance[p.color];
+    if(!builders.has(set))builders.set(set,factories[set]());
+    const group=builders.get(set)(p.type,p.color);
     group.userData={square:p.square,type:p.type,color:p.color};
     group.position.copy(squarePosition(p.square));
     pieces.add(group);
@@ -243,7 +258,37 @@ export function createBoard(container, choose) {
     renderer.shadowMap.needsUpdate=true;
   }
 
-  return {resize,orient,update(board,selected,legalTargets,last,move,side){
+  function setAppearance({w=DEFAULT_PIECES,b=DEFAULT_PIECES,board=DEFAULT_BOARD}={}){
+    const next={w:Object.hasOwn(factories,w)?w:DEFAULT_PIECES,
+      b:Object.hasOwn(factories,b)?b:DEFAULT_PIECES,board:Object.hasOwn(boardFinishes,board)?board:DEFAULT_BOARD};
+    if(appearance.w===next.w&&appearance.b===next.b&&appearance.board===next.board)return;
+    const changed=appearance.w!==next.w||appearance.b!==next.b;
+    appearance=next;
+    if(changed){
+      for(const [group,motion] of motions){
+        if(motion.capture)pieces.remove(group);
+        else group.position.copy(motion.to);
+      }
+      motions.clear();
+      for(const [square,old] of occupied){
+        pieces.remove(old);
+        occupied.set(square,addPiece(old.userData));
+      }
+    }
+    const finish=boardFinishes[next.board];
+    gold.color.setHex(finish.trim);
+    wood.color.setHex(finish.frame);
+    for(const tile of squares){
+      const label=tile.userData.square;
+      const dark=(label.charCodeAt(0)-97+8-Number(label[1]))%2;
+      tile.userData.color=dark?finish.dark:finish.light;
+      tile.material.color.setHex(tile.userData.color);
+    }
+    glowStart=null;
+    renderer.shadowMap.needsUpdate=true;
+    render();
+  }
+  return {resize,orient,setAppearance,update(board,selected,legalTargets,last,move,side){
     targets=legalTargets;
     turn=side;
     const now=performance.now();

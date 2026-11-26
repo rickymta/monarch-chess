@@ -1,0 +1,5 @@
+#flat[data-theme="forest"] .grid button{background:linear-gradient(145deg,#37685a,#23463d);color:#f5e4b8}
+#flat[data-theme="forest"] .grid .ivory{background:linear-gradient(145deg,#e3d6ae,#cab98d);color:#355347}
+#flat[data-theme="midnight"] .grid button{background:linear-gradient(145deg,#485471,#30394f);color:#e4e3ef}
+#flat[data-theme="midnight"] .grid .ivory{background:linear-gradient(145deg,#e5dee1,#b4adbd);color:#3c4664}
+#flat[data-theme] .grid .selected{background:#996f37;color:#fff2c9}

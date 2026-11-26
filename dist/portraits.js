@@ -33,7 +33,16 @@ const carving = {
 
 const images=new Map();
 
-export function portrait(type, color){
+export function piecePreview(type,color,set){
+  const image=document.createElement('img');
+  image.alt='';
+  image.draggable=false;
+  image.src=new URL('./sets/'+set+'-'+color+type+'.webp',import.meta.url).href;
+  return image;
+}
+
+export function portrait(type,color,set='regalia'){
+  if(set!=='regalia')return piecePreview(type,color,set);
   const key=type+color;
   if(!images.has(key)){
     const raster=document.createElement('canvas');

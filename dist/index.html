@@ -1,11 +1,20 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Monarch, cờ vua 3D phong cách cung đình."><title>Monarch · Cờ vua 3D</title><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./three.module.js"}}</script></head>
-<body><header><a class="brand" href="./"><span>♔</span> MONARCH</a><span class="edition">CỜ VUA 3D</span></header>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Monarch, cờ vua 3D phong cách cung đình."><title>Monarch · Cờ vua 3D</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="online.css"><link rel="stylesheet" href="themes.css"><script type="importmap">{"imports":{"three":"./three.module.js"}}</script></head>
+<body><header><a class="brand" href="./"><span>♔</span> MONARCH</a><nav class="account-nav" aria-label="Tài khoản"><button id="library">Bộ sưu tập &amp; cửa hàng</button><button id="archive">Lịch sử</button><span id="wallet" aria-label="Số điểm">— điểm</span></nav></header>
 <main><section class="hero"><div class="ornament">──────── ◆ ────────</div><h1>Monarch</h1><p>Cờ vua trong đại sảnh hoàng gia</p></section>
 <div class="arena"><section class="stage" aria-label="Bàn cờ"><div id="scene"></div><div id="flat" hidden></div><div class="view"><button id="flip" title="Xoay bàn 180°">↻ <span>Xoay bàn</span></button><button id="toggle" aria-pressed="false">2D</button></div></section>
-<aside><div class="panel"><label for="mode">CHẾ ĐỘ CHƠI</label><select id="mode"><option value="cpu">Đấu với máy</option><option value="local">Hai người cùng máy</option></select>
+<aside><div class="panel"><label for="mode">CHẾ ĐỘ CHƠI</label><select id="mode"><option value="online">Đấu online</option><option value="cpu">Đấu với máy</option><option value="local">Hai người cùng máy</option></select>
+<section id="lobby" aria-label="Sảnh online">
+<div id="setup">
+<div class="gear"><label>BỘ QUÂN<select id="loadout-piece"></select></label><label>BÀN CỜ<select id="loadout-board"></select></label></div>
+<button id="host" class="primary">Tạo phòng</button>
+<form id="join-form"><label for="room-code">MÃ PHÒNG</label><div class="code-row"><input id="room-code" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Nhập mã phòng" maxlength="80" required><button>Vào phòng</button></div></form>
+</div>
+<div id="match" hidden><span class="kicker">PHÒNG ĐẤU</span><div class="room-line"><strong id="current-code"></strong><button id="copy-room">Sao chép link</button></div><p id="seat"></p><div class="room-actions"><button id="exit-room">Về sảnh</button><button id="end-room"></button></div></div>
+<p id="network-note" role="status"></p><a id="signin" hidden target="_top">Đăng nhập để chơi online</a>
+</section>
 <div class="status" role="status"><span id="indicator">♔</span><div><strong id="turn"></strong><small id="state"></small></div></div>
 <h2>BIÊN BẢN VÁN ĐẤU</h2><div class="history" id="history"></div>
-<div class="actions"><button id="undo" disabled>↶ Hoàn tác</button><button id="reset">Ván mới</button></div></div>
+<div class="actions" id="local-actions"><button id="undo" disabled>↶ Hoàn tác</button><button id="reset">Ván mới</button></div></div>
 <p class="hint">Chọn quân rồi chọn ô đích. Ở chế độ 3D, giữ chuột phải và kéo để xoay góc nhìn.</p></aside></div></main>
 <footer><span>◆</span> MONARCH <span>◆</span></footer>
 <dialog id="promotion" aria-labelledby="promotion-title">
@@ -17,4 +26,6 @@
     <button value="n" aria-label="Mã" title="Mã"></button>
   </form>
 </dialog>
+<dialog id="account-dialog" aria-labelledby="account-title"><div class="promotion-heading"><h2 id="account-title"></h2><button id="close-account" aria-label="Đóng">×</button></div><p id="account-note" role="status"></p><div id="account-content"></div></dialog>
+<dialog id="end-dialog" aria-labelledby="end-title"><h2 id="end-title"></h2><p id="end-description"></p><form method="dialog" class="room-actions"><button value="no" autofocus>Quay lại</button><button value="yes">Xác nhận</button></form></dialog>
 <script type="module" src="game.js"></script></body></html>
