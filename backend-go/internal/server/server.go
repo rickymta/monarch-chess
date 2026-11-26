@@ -1,5 +1,5 @@
 // Package server assembles the HTTP handler: Connect services, health checks
-// and the WebSocket placeholder.
+// and the WebSocket endpoint.
 package server
 
 import (
@@ -34,6 +34,10 @@ type Deps struct {
 	Auth monarchv1connect.AuthServiceHandler
 	// Account serves AccountService; nil mounts the Unimplemented handler.
 	Account monarchv1connect.AccountServiceHandler
+	// Realtime serves RealtimeService; nil mounts the Unimplemented handler.
+	Realtime monarchv1connect.RealtimeServiceHandler
+	// WS serves GET /ws; nil answers 501.
+	WS http.Handler
 	// Origins are the browser origins allowed to send the session cookie.
 	Origins []string
 }
@@ -60,7 +64,11 @@ func NewHandler(d Deps) http.Handler {
 	mount(monarchv1connect.NewLeaderboardServiceHandler(monarchv1connect.UnimplementedLeaderboardServiceHandler{}, opts))
 	mount(monarchv1connect.NewShopServiceHandler(monarchv1connect.UnimplementedShopServiceHandler{}, opts))
 	mount(monarchv1connect.NewReportServiceHandler(monarchv1connect.UnimplementedReportServiceHandler{}, opts))
-	mount(monarchv1connect.NewRealtimeServiceHandler(monarchv1connect.UnimplementedRealtimeServiceHandler{}, opts))
+	var realtimeH monarchv1connect.RealtimeServiceHandler = monarchv1connect.UnimplementedRealtimeServiceHandler{}
+	if d.Realtime != nil {
+		realtimeH = d.Realtime
+	}
+	mount(monarchv1connect.NewRealtimeServiceHandler(realtimeH, opts))
 	mount(monarchv1connect.NewAdminUserServiceHandler(monarchv1connect.UnimplementedAdminUserServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminGameServiceHandler(monarchv1connect.UnimplementedAdminGameServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminReportServiceHandler(monarchv1connect.UnimplementedAdminReportServiceHandler{}, opts))
@@ -84,8 +92,12 @@ func NewHandler(d Deps) http.Handler {
 		}
 		_, _ = w.Write([]byte("ready"))
 	})
-	mux.HandleFunc("/ws", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "websocket not implemented", http.StatusNotImplemented)
-	})
+	if d.WS != nil {
+		mux.Handle("/ws", d.WS)
+	} else {
+		mux.HandleFunc("/ws", func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "websocket not implemented", http.StatusNotImplemented)
+		})
+	}
 	return auth.OriginGuard(d.Origins, mux)
 }

@@ -17,6 +17,7 @@ import (
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/ratelimit"
+	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/server"
 	"monarch/backend/internal/validation"
 )
@@ -72,15 +73,27 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 		interceptors = append(interceptors, ratelimit.NewInterceptor(
 			ratelimit.NewLimiter(env.Redis, slog.New(slog.NewTextHandler(io.Discard, nil))), trusted))
 	}
+	tickets := realtime.NewTickets(env.Redis, 0)
+	hub := realtime.NewHub(realtime.HubOptions{
+		Redis: env.Redis, Tickets: tickets, AllowedOrigins: []string{BrowserOrigin},
+		Users: realtime.StoreUsers{Queries: env.Queries, Now: cfg.now},
+		Log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	hubDone := make(chan struct{})
+	go func() { defer close(hubDone); _ = hub.Run(hubCtx) }()
 	srv := httptest.NewServer(server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(func(ctxt context.Context) error { return env.Pool.Ping(ctxt) }),
 		Redis:        server.PingFunc(func(ctxt context.Context) error { return env.Redis.Ping(ctxt).Err() }),
 		Interceptors: interceptors,
 		Auth:         svc,
 		Account:      account.NewService(env.Queries, nil),
+		Realtime:     realtime.NewService(tickets),
+		WS:           hub,
 		Origins:      []string{BrowserOrigin},
 	}))
 	t.Cleanup(srv.Close)
+	t.Cleanup(func() { stopHub(); <-hubDone }) // runs before srv.Close
 	jar, _ := cookiejar.New(nil)
 	return &API{URL: srv.URL, HTTP: &http.Client{Jar: jar}, Mail: fake, Env: env}
 }

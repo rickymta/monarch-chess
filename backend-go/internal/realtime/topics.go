@@ -1,0 +1,31 @@
+package realtime
+
+import "github.com/google/uuid"
+
+// SystemTopic carries events for every connected client.
+const SystemTopic = "system"
+
+const (
+	eventChannelPrefix = "rt:ev:"
+	ctlChannel         = "rt:ctl"
+	seqKeyPrefix       = "rt:seq:"
+	presenceKeyPrefix  = "presence:"
+	ticketKeyPrefix    = "ws:ticket:"
+)
+
+// UserTopic is the private topic of one user.
+func UserTopic(id uuid.UUID) string { return "user:" + id.String() }
+
+func eventChannel(topic string) string { return eventChannelPrefix + topic }
+
+func seqKey(topic string) string { return seqKeyPrefix + topic }
+
+func presenceKey(id uuid.UUID) string { return presenceKeyPrefix + id.String() }
+
+// ctlMessage is the JSON payload on the control channel.
+type ctlMessage struct {
+	Kind   string `json:"kind"`
+	UserID string `json:"user_id,omitempty"`
+}
+
+const ctlDisconnectUser = "disconnect_user"

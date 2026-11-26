@@ -1,0 +1,298 @@
+package realtime
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+)
+
+// HubOptions configures a Hub. Zero values take the defaults in brackets.
+type HubOptions struct {
+	Redis           *redis.Client
+	Tickets         *Tickets
+	Users           UserLookup
+	AllowedOrigins  []string
+	SendBuffer      int           // per-connection queue [64]
+	PingInterval    time.Duration // [20s]
+	PresenceTTL     time.Duration // [15s]
+	PresenceRefresh time.Duration // [5s]
+	Log             *slog.Logger
+}
+
+type topicState struct {
+	conns map[*conn]struct{}
+	ready chan struct{} // closed once Redis confirmed the subscription
+	acked bool
+}
+
+// Hub fans Redis pub/sub events out to the WebSocket connections of this
+// instance. Create it with NewHub, run it with Run and mount it at /ws.
+type Hub struct {
+	o  HubOptions
+	id string
+
+	ps   *redis.PubSub
+	done chan struct{} // closed when Run returns
+
+	subMu sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
+	mu    sync.Mutex
+	topic map[string]*topicState
+	users map[uuid.UUID]map[*conn]struct{}
+	all   map[*conn]struct{}
+
+	wg sync.WaitGroup // serving goroutines
+}
+
+// NewHub builds a Hub. It subscribes to the control channel immediately so
+// that no control message published after NewHub returns is missed.
+func NewHub(o HubOptions) *Hub {
+	if o.SendBuffer <= 0 {
+		o.SendBuffer = 64
+	}
+	if o.PingInterval <= 0 {
+		o.PingInterval = 20 * time.Second
+	}
+	if o.PresenceTTL <= 0 {
+		o.PresenceTTL = 15 * time.Second
+	}
+	if o.PresenceRefresh <= 0 {
+		o.PresenceRefresh = 5 * time.Second
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	id, _ := uuid.NewV7()
+	return &Hub{
+		o:     o,
+		id:    id.String(),
+		ps:    o.Redis.Subscribe(context.Background(), ctlChannel),
+		done:  make(chan struct{}),
+		topic: map[string]*topicState{},
+		users: map[uuid.UUID]map[*conn]struct{}{},
+		all:   map[*conn]struct{}{},
+	}
+}
+
+// Connections returns the number of live connections on this instance.
+func (h *Hub) Connections() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.all)
+}
+
+// Run processes Redis pub/sub until ctx is cancelled, then closes every
+// connection and the subscription. It must be called once.
+func (h *Hub) Run(ctx context.Context) error {
+	var bg sync.WaitGroup
+	// Receive does not honour ctx while blocked on the socket; closing the
+	// subscription is what unblocks it.
+	bg.Add(2)
+	go func() { defer bg.Done(); <-ctx.Done(); _ = h.ps.Close() }()
+	go func() { defer bg.Done(); h.presenceLoop(ctx) }()
+
+	for ctx.Err() == nil {
+		msg, err := h.ps.Receive(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			h.o.Log.Warn("realtime: pubsub receive", "err", err)
+			select {
+			case <-ctx.Done():
+			case <-time.After(100 * time.Millisecond):
+			}
+			continue
+		}
+		switch m := msg.(type) {
+		case *redis.Subscription:
+			if m.Kind == "subscribe" {
+				h.markReady(strings.TrimPrefix(m.Channel, eventChannelPrefix))
+			}
+		case *redis.Message:
+			if m.Channel == ctlChannel {
+				h.handleControl(m.Payload)
+			} else if strings.HasPrefix(m.Channel, eventChannelPrefix) {
+				h.dispatch(strings.TrimPrefix(m.Channel, eventChannelPrefix), m.Payload)
+			}
+		}
+	}
+
+	close(h.done)
+	_ = h.ps.Close()
+	h.mu.Lock()
+	for c := range h.all {
+		c.kick(1001, "server shutting down")
+	}
+	h.mu.Unlock()
+	bg.Wait()
+	h.wg.Wait()
+	return nil
+}
+
+func (h *Hub) markReady(topic string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if st := h.topic[topic]; st != nil && !st.acked {
+		st.acked = true
+		close(st.ready)
+	}
+}
+
+func (h *Hub) dispatch(topic, payload string) {
+	var ev monarchv1.ServerEvent
+	if err := protojson.Unmarshal([]byte(payload), &ev); err != nil {
+		h.o.Log.Warn("realtime: dropping malformed event", "topic", topic, "err", err)
+		return
+	}
+	msg := []byte(payload)
+	h.mu.Lock()
+	var conns []*conn
+	if st := h.topic[topic]; st != nil {
+		conns = make([]*conn, 0, len(st.conns))
+		for c := range st.conns {
+			conns = append(conns, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range conns {
+		c.enqueue(msg)
+	}
+}
+
+func (h *Hub) handleControl(payload string) {
+	var m ctlMessage
+	if err := json.Unmarshal([]byte(payload), &m); err != nil {
+		return
+	}
+	if m.Kind != ctlDisconnectUser {
+		return
+	}
+	uid, err := uuid.Parse(m.UserID)
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	conns := make([]*conn, 0, len(h.users[uid]))
+	for c := range h.users[uid] {
+		conns = append(conns, c)
+	}
+	h.mu.Unlock()
+	for _, c := range conns {
+		c.kick(4001, "disconnected by server")
+	}
+}
+
+// register adds c to its topics and returns the channels that confirm the
+// Redis subscriptions. The user's presence is set when it is their first
+// connection on this instance.
+func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
+	topics := []string{UserTopic(c.userID), SystemTopic}
+	h.subMu.Lock()
+	var ready []chan struct{}
+	var subscribe []string
+	h.mu.Lock()
+	h.all[c] = struct{}{}
+	if h.users[c.userID] == nil {
+		h.users[c.userID] = map[*conn]struct{}{}
+	}
+	first := len(h.users[c.userID]) == 0
+	h.users[c.userID][c] = struct{}{}
+	for _, t := range topics {
+		st := h.topic[t]
+		if st == nil {
+			st = &topicState{conns: map[*conn]struct{}{}, ready: make(chan struct{})}
+			h.topic[t] = st
+			subscribe = append(subscribe, eventChannel(t))
+		}
+		st.conns[c] = struct{}{}
+		ready = append(ready, st.ready)
+	}
+	h.mu.Unlock()
+	var err error
+	if len(subscribe) > 0 {
+		err = h.ps.Subscribe(ctx, subscribe...)
+	}
+	h.subMu.Unlock()
+	if err != nil {
+		h.unregister(c)
+		return nil, err
+	}
+	if first {
+		h.setPresence(ctx, c.userID)
+	}
+	return ready, nil
+}
+
+func (h *Hub) unregister(c *conn) {
+	topics := []string{UserTopic(c.userID), SystemTopic}
+	h.subMu.Lock()
+	var unsubscribe []string
+	h.mu.Lock()
+	delete(h.all, c)
+	for _, t := range topics {
+		if st := h.topic[t]; st != nil {
+			delete(st.conns, c)
+			if len(st.conns) == 0 {
+				delete(h.topic, t)
+				unsubscribe = append(unsubscribe, eventChannel(t))
+			}
+		}
+	}
+	last := false
+	if set := h.users[c.userID]; set != nil {
+		delete(set, c)
+		if len(set) == 0 {
+			delete(h.users, c.userID)
+			last = true
+		}
+	}
+	h.mu.Unlock()
+	if len(unsubscribe) > 0 {
+		_ = h.ps.Unsubscribe(context.Background(), unsubscribe...)
+	}
+	h.subMu.Unlock()
+	if last {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = delIfOwner.Run(ctx, h.o.Redis, []string{presenceKey(c.userID)}, h.id).Err()
+	}
+}
+
+func (h *Hub) setPresence(ctx context.Context, id uuid.UUID) {
+	if err := h.o.Redis.Set(ctx, presenceKey(id), h.id, h.o.PresenceTTL).Err(); err != nil {
+		h.o.Log.Warn("realtime: set presence", "err", err)
+	}
+}
+
+func (h *Hub) presenceLoop(ctx context.Context) {
+	t := time.NewTicker(h.o.PresenceRefresh)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			h.mu.Lock()
+			ids := make([]uuid.UUID, 0, len(h.users))
+			for id := range h.users {
+				ids = append(ids, id)
+			}
+			h.mu.Unlock()
+			for _, id := range ids {
+				h.setPresence(ctx, id)
+			}
+		}
+	}
+}
+
+// Tickets returns the ticket store the hub redeems from.
+func (h *Hub) Tickets() *Tickets { return h.o.Tickets }
