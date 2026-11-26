@@ -1,4 +1,4 @@
-# Run from repo root:  cd backend-go && go tool buf generate .. --template ../buf.gen.go.yaml
+# Run from repo root:  cd backend-go && go tool -modfile=tools.mod buf generate .. --template ../buf.gen.go.yaml
 # (or `make gen-go`). Only Go is required: plugins resolve through `go tool`.
 version: v2
 clean: true

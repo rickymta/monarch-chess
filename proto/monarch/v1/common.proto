@@ -2,9 +2,9 @@ syntax = "proto3";
 
 package monarch.v1;
 
-option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
-
 import "google/protobuf/timestamp.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
 
 enum Role {
   ROLE_UNSPECIFIED = 0;

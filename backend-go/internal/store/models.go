@@ -3,3 +3,20 @@
 //   sqlc v1.31.1
 
 package store
+
+type AssetVersion struct {
+	ItemID   string
+	Version  int32
+	Format   string
+	Manifest []byte
+}
+
+type CatalogItem struct {
+	ID        string
+	Kind      string
+	Name      string
+	Price     int32
+	SortOrder int32
+	Enabled   bool
+	IsDefault bool
+}

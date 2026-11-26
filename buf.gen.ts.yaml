@@ -1,5 +1,5 @@
 # Run from repo root after `pnpm install` in frontend/:
-#   go tool -modfile=backend-go/go.mod buf generate --template buf.gen.ts.yaml   (or `make gen-ts`)
+#   go tool -modfile=backend-go/tools.mod buf generate --template buf.gen.ts.yaml   (or `make gen-ts`)
 # Output paths are relative to the working directory.
 version: v2
 clean: true

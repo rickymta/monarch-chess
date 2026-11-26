@@ -2,9 +2,9 @@ syntax = "proto3";
 
 package monarch.v1;
 
-option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
-
 import "monarch/v1/common.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
 
 service GameService {
   rpc CreateRoom(CreateRoomRequest) returns (CreateRoomResponse);
