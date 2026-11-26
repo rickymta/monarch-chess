@@ -9,10 +9,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"connectrpc.com/validate"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/validation"
 )
 
 func ok(context.Context) error  { return nil }
@@ -61,13 +62,21 @@ func TestUnimplementedRPC(t *testing.T) {
 }
 
 func TestValidateInterceptorRejectsOversizedEmail(t *testing.T) {
-	srv := httptest.NewServer(NewHandler(Deps{Interceptors: []connect.Interceptor{validate.NewInterceptor()}}))
+	vi, err := validation.NewInterceptor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewHandler(Deps{Interceptors: []connect.Interceptor{vi}}))
 	defer srv.Close()
 	client := monarchv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
-	_, err := client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{
+	_, err = client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{
 		Email: strings.Repeat("a", 255), Password: "x",
 	}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Message() != apperr.MsgInvalidInput {
+		t.Fatalf("message=%v", err)
 	}
 }

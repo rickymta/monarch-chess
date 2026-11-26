@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"connectrpc.com/validate"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
@@ -23,6 +22,7 @@ import (
 	mlog "monarch/backend/internal/platform/log"
 	mredis "monarch/backend/internal/platform/redis"
 	"monarch/backend/internal/server"
+	"monarch/backend/internal/validation"
 )
 
 func main() {
@@ -55,11 +55,15 @@ func run() error {
 	}
 	defer rdb.Close()
 
+	validator, err := validation.NewInterceptor()
+	if err != nil {
+		return fmt.Errorf("validator: %w", err)
+	}
 	redisPing := func(ctx context.Context) error { return rdb.Ping(ctx).Err() }
 	handler := server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(pool.Ping),
 		Redis:        server.PingFunc(redisPing),
-		Interceptors: []connect.Interceptor{validate.NewInterceptor()},
+		Interceptors: []connect.Interceptor{validator},
 	})
 
 	apiSrv := &http.Server{

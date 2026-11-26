@@ -60,28 +60,36 @@ func NormalizeDisplayName(s string) (string, error) {
 	if n := utf8.RuneCountInString(s); n < 3 || n > 20 {
 		return "", invalid(msgName)
 	}
+	prevLetter, marks := false, 0
 	for _, r := range s {
-		if !allowedNameRune(r) {
+		switch {
+		case unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r),
+			unicode.Is(unicode.Variation_Selector, r),
+			unicode.Is(unicode.Me, r):
+			return "", invalid(msgName)
+		case unicode.IsMark(r):
+			// A mark must follow a letter (or a previous mark) and stacks are
+			// capped, which blocks invisible and Zalgo-style names.
+			marks++
+			if !prevLetter || marks > maxStackedMarks {
+				return "", invalid(msgName)
+			}
+			continue
+		case unicode.IsLetter(r):
+			prevLetter = true
+		case unicode.IsDigit(r), r == ' ', r == '_', r == '-', r == '.':
+			prevLetter = false
+		default:
+			// Control, format/zero-width, symbols and emoji.
 			return "", invalid(msgName)
 		}
+		marks = 0
 	}
 	return s, nil
 }
 
-func allowedNameRune(r rune) bool {
-	switch {
-	case r == ' ' || r == '_' || r == '-' || r == '.':
-		return true
-	case unicode.IsLetter(r), unicode.IsDigit(r):
-		return true
-	case unicode.IsMark(r):
-		// Combining marks are fine, but variation selectors (emoji
-		// presentation) are not.
-		return !(r >= 0xFE00 && r <= 0xFE0F)
-	}
-	// Everything else (control, zero-width/format, symbols/emoji) is rejected.
-	return false
-}
+// maxStackedMarks bounds consecutive combining marks after a letter.
+const maxStackedMarks = 2
 
 // ValidateAvatar checks the avatar identifier against Avatars.
 func ValidateAvatar(s string) error {

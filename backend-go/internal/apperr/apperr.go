@@ -22,6 +22,7 @@ const (
 	MsgLoginRequired  = "Bạn cần đăng nhập."
 	MsgBadLink        = "Liên kết đã hết hạn hoặc không hợp lệ."
 	MsgBadOrigin      = "Nguồn yêu cầu không hợp lệ."
+	MsgInvalidInput   = "Dữ liệu gửi lên không hợp lệ."
 	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
 )
 

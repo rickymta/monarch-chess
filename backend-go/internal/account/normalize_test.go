@@ -37,7 +37,8 @@ func TestNormalizeDisplayName(t *testing.T) {
 	if got, err := NormalizeDisplayName("Cổ vua"); err != nil || got != "Cổ vua" {
 		t.Fatalf("%q %v", got, err)
 	}
-	for _, in := range []string{"ab", "a​bc", "tên\u0007x", "👑king", strings.Repeat("a", 21), "a!bc", "   "} {
+	for _, in := range []string{"ab", "a​bc", "tên\u0007x", "👑king", strings.Repeat("a", 21), "a!bc", "   ",
+		"Qu\u034fan", "\u3164\u3164\u3164", "abc\U000E0100", "abc\u180b", "\u0300\u0301\u0302", "1\u20e3ab", "a\u0300\u0301\u0302\u0303bc", "ab\u0300 \u0301c"} {
 		_, err := NormalizeDisplayName(in)
 		isInvalid(t, err, "Tên hiển thị cần 3–20 ký tự: chữ, số, dấu cách, _ - .")
 	}
