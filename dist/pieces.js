@@ -3,10 +3,10 @@ import * as T from 'three';
 const heights = {k:1.05,q:.99,b:.93,n:.90,r:.83,p:.76};
 
 export function createPieces() {
-  const material = (color, roughness) => new T.MeshStandardMaterial({color, roughness, metalness:.09});
-  const palettes = {
-    w:[material(0xc5b79e,.55),material(0xdeceb1,.49),material(0x7a6852,.65)],
-    b:[material(0x3b383b,.55),material(0x615b5b,.46),material(0x211c20,.65)]
+  const material=(color,roughness,metalness)=>new T.MeshStandardMaterial({color,roughness,metalness});
+  const palettes={
+    w:[material(0xe6cda3,.32,.13),material(0xe1a747,.28,.52),material(0x644436,.54,.16),material(0x963949,.31,.22)],
+    b:[material(0x332d39,.35,.22),material(0xc29358,.31,.49),material(0x18131d,.48,.19),material(0x9d354d,.30,.25)]
   };
   const geometryByType = new Map();
 
@@ -50,9 +50,17 @@ export function createPieces() {
       add(new T.ExtrudeGeometry(face,{depth,bevelEnabled:true,bevelThickness:.011,bevelSize:.009,bevelSegments:2})
         .translate(0,0,z),tone);
     }
+    function jewel(x,y,z,r,scaleY=1) {
+      add(new T.OctahedronGeometry(r).scale(1,scaleY,.64).translate(x,y,z),3);
+    }
     const base=type==='p'?.256:.267;
     rings([[0,0],[0,base-.014],[.025,base],[.058,base],[.075,base-.018],[.094,base-.024],[.094,0]]);
     rings([[.025,base-.004],[.034,base+.003],[.046,base+.003],[.051,base-.005]],8,0,1);
+
+    rings([[.063,base-.003],[.068,base-.002],[.076,base-.013],[.08,base-.024]],8,0,1);
+    for(const side of [-1,1]){
+      add(new T.OctahedronGeometry(.024).scale(1,.65,.38).translate(0,.047,side*base),1);
+    }
 
     if(type==='n'){
       const head=new T.Shape();
@@ -69,6 +77,9 @@ export function createPieces() {
         .translate(0,0,-.095));
       for(const side of [-1,1]){
         const z=side*.119;
+        line([[-.185,.164,z],[-.077,.177,z],[.05,.221,z],[.113,.253,z]],.014);
+        jewel(-.086,.23,z,.035);
+
         line([[-.175,.18,z],[-.147,.32,z],[-.241,.51,z],[-.176,.684,z],[-.056,.768,z]],.017);
         line([[-.07,.20,z],[-.05,.33,z],[-.164,.50,z],[-.107,.66,z]],.011);
         line([[.088,.655,z],[.112,.665,z],[.141,.645,z]],.011,2);
@@ -83,10 +94,13 @@ export function createPieces() {
       }
       for(const y of [.246,.317,.388,.459,.530,.688]){
         const radius=y>=.688?.231:y===.246?.188:.172;
-        rings([[y,radius-.006],[y+.007,radius+.004],[y+.012,radius-.004]],8,0,1);
+        rings([[y,radius-.006],[y+.007,radius+.004],[y+.012,radius-.004]],8,0,y===.246||y===.688?1:2);
       }
       for(const side of [-1,1]){
         add(new T.BoxGeometry(.070,.123,.012).translate(0,.473,side*.169),2);
+        line([[-.046,.415,side*.177],[-.046,.518,side*.177],[0,.569,side*.169],
+          [.046,.518,side*.177],[.046,.415,side*.177]],.009);
+        jewel(0,.188,side*.218,.039,.92);
         add(new T.SphereGeometry(.035,12,8,0,Math.PI*2,0,Math.PI/2).scale(1,1,.25).translate(0,.535,side*.174),2);
       }
     }else if(type==='p'){
@@ -102,6 +116,7 @@ export function createPieces() {
       relief(shield,.034,.143,1);
       relief(shield.map(([x,y])=>[x*.77,.339+(y-.339)*.77]),.016,.182);
       relief([[0,.435],[.054,.369],[0,.299],[-.054,.369]],.013,.198,1);
+      jewel(0,.370,.218,.034,1.32);
     }else{
       const shoulder=type==='k'?.65:type==='q'?.61:.57;
       const width=type==='k'?.227:type==='q'?.186:.198;
@@ -111,6 +126,9 @@ export function createPieces() {
       for(const side of [-1,1]){
         line([[side*.159,.115,.157],[side*.102,.289,.126],[side*.067,.454,.111],
           [side*.178,shoulder-.015,.105]],.012);
+        line([[side*.148,.128,-.164],[side*.119,.287,-.128],[side*.120,.451,-.108],
+          [side*.17,shoulder-.010,-.108]],.010);
+        jewel(side*(width-.025),shoulder+.003,.093,.031,.72);
       }
       rings([[shoulder+.018,0],[shoulder+.018,.071],[shoulder+.069,.092],[shoulder+.165,.088],
         [shoulder+.20,.047],[shoulder+.20,0]],5);
@@ -118,15 +136,21 @@ export function createPieces() {
         rings([[.696,0],[.696,.102],[.766,.122,.02],[.83,.106,.024],[height,.002],[height,0]],4);
         line([[-.06,.715,.088],[0,.757,.127],[.056,.819,.089]],.012,2);
         relief([[-.054,.53],[.054,.53],[.042,.311],[0,.264],[-.042,.311]],.018,.121,1);
+        jewel(0,.493,.148,.035,1.3);
       }else{
-        const rim=type==='k'?.127:.116, y=height-.084;
+        const rim=type==='k'?.132:.127, y=height-.084;
         rings([[y-.057,.068],[y-.053,.104],[y,rim,.018,.018],[y+.014,rim+.006,.016,.071],
           [y+.013,rim-.021,.017,.066],[y-.032,.063],[y-.039,0]],type==='k'?6:5,0,1);
         if(type==='k'){
-          block(.040,.343,.031,0,.365,.157,1);
-          block(.146,.035,.032,0,.532,.157,1);
+          relief([[0,.164],[-.033,.22],[-.021,.51],[.021,.51],[.033,.22]],.026,.150,1);
+          block(.147,.036,.036,0,.532,.156,1);
+          block(.032,.080,.035,0,.579,.156,2);
+          jewel(0,.536,.180,.035,.9);
+          block(.035,.130,.037,0,.981,0,1);
+          block(.105,.032,.036,0,1.012,0,1);
         }else{
           relief([[0,.575],[.065,.525],[0,.443],[-.065,.525]],.016,.116,1);
+          jewel(0,.525,.143,.041,1.2);
           line([[-.191,.607,.056],[-.109,.497,.116],[0,.447,.129],
             [.109,.497,.116],[.191,.607,.056]],.012);
         }
@@ -141,7 +165,7 @@ export function createPieces() {
       const layers=[];
       // Batch each material into one draw call per piece while retaining the
       // normals of the individually sculpted surfaces.
-      for(const tone of [0,1,2]){
+      for(const tone of [0,1,2,3]){
         const matching=source.filter(layer=>layer.tone===tone);
         if(!matching.length)continue;
         const positions=[], normals=[], indices=[];

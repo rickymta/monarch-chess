@@ -8,5 +8,13 @@
 <div class="actions"><button id="undo" disabled>↶ Hoàn tác</button><button id="reset">Ván mới</button></div></div>
 <p class="hint">Chọn quân cờ, rồi chọn ô đích được đánh dấu.</p></aside></div></main>
 <footer><span>◆</span> MONARCH <span>◆</span></footer>
-<dialog id="promotion"><h2>Phong cấp tốt</h2><p>Chọn quân thay thế</p><form method="dialog"><button value="q">Hậu</button><button value="r">Xe</button><button value="b">Tượng</button><button value="n">Mã</button></form></dialog>
+<dialog id="promotion" aria-labelledby="promotion-title">
+  <div class="promotion-heading"><h2 id="promotion-title">Phong cấp tốt</h2><button type="button" id="cancel-promotion" aria-label="Đóng">×</button></div>
+  <form method="dialog" class="promotion-pieces">
+    <button value="q" aria-label="Hậu" title="Hậu" autofocus></button>
+    <button value="r" aria-label="Xe" title="Xe"></button>
+    <button value="b" aria-label="Tượng" title="Tượng"></button>
+    <button value="n" aria-label="Mã" title="Mã"></button>
+  </form>
+</dialog>
 <script type="module" src="game.js"></script></body></html>

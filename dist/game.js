@@ -1,9 +1,10 @@
 import {Chess} from './chess.js';
 import {createBoard} from './board.js';
+import {portrait} from './portraits.js';
 
 const byId=id=>document.getElementById(id);
 const game=new Chess(), mode=byId('mode'), dialog=byId('promotion'), flat=byId('flat'), scene=byId('scene');
-const glyph={w:'♙♘♗♖♕♔',b:'♟♞♝♜♛♚'}, names={p:'Tốt',n:'Mã',b:'Tượng',r:'Xe',q:'Hậu',k:'Vua'};
+const names={p:'Tốt',n:'Mã',b:'Tượng',r:'Xe',q:'Hậu',k:'Vua'};
 let selected=null, legal=[], flipped=false, flatView=false, pending=null, timer, board3d;
 const computerTurn=()=>mode.value==='cpu'&&game.turn()==='b'&&!game.isGameOver();
 
@@ -23,6 +24,9 @@ function choose(square){
   if(choices.length){
     if(choices[0].promotion){
       pending={from:selected,to:square};
+      for(const button of dialog.querySelectorAll('form button')){
+        button.replaceChildren(portrait(button.value,game.turn()));
+      }
       dialog.returnValue='';
       dialog.showModal();
     }else play({from:selected,to:square});
@@ -32,6 +36,7 @@ function choose(square){
   legal=selected?game.moves({square:selected,verbose:true}):[];
   draw();
 }
+byId('cancel-promotion').addEventListener('click',()=>dialog.close(''));
 dialog.addEventListener('close',()=>{
   const move=pending;
   pending=null;
@@ -80,12 +85,19 @@ function draw(move){
       const square='abcdefgh'[c]+(8-r), p=board[r][c], button=document.createElement('button');
       button.dataset.square=square;
       button.classList.toggle('ivory',(r+c)%2===0);
-      button.classList.toggle('white',p?.color==='w');
+      button.classList.toggle('last',Boolean(last?.has(square)));
+      button.classList.toggle('occupied',Boolean(p));
+      if(col===0)button.dataset.rank=String(8-r);
+      if(row===7)button.dataset.file='abcdefgh'[c];
       button.classList.toggle('selected',selected===square);
-      button.classList.toggle('target',targets.has(square));
       button.setAttribute('aria-label',square+(p?' '+names[p.type]+(p.color==='w'?' trắng':' đen'):'')+(targets.has(square)?', nước đi hợp lệ':''));
       button.setAttribute('aria-pressed',String(selected===square));
-      button.textContent=p?glyph[p.color]['pnbrqk'.indexOf(p.type)]:'';
+      if(p)button.append(portrait(p.type,p.color));
+      if(targets.has(square)){
+        const marker=document.createElement('i');
+        marker.setAttribute('aria-hidden','true');
+        button.append(marker);
+      }
       button.addEventListener('click',()=>choose(square));
       cells.push(button);
     }
