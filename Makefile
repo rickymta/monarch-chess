@@ -59,6 +59,10 @@ prod-up: ## Khởi động production (cần deploy/.env)
 prod-down: ## Dừng production
 	$(COMPOSE_PROD) down
 
+.PHONY: smoke
+smoke: ## Smoke test đầu-cuối trên stack dev đang chạy (cần make dev + make seed)
+	cd backend-go && go test -tags smoke ./internal/smoke/ -base=http://localhost:8080 -mailpit=http://localhost:8025 -count=1 -v
+
 .PHONY: seed
 seed: migrate ## Nạp catalog asset vào PostgreSQL dev
 	$(COMPOSE_DEV) run --rm migrate go run ./cmd/migrate seed

@@ -38,8 +38,11 @@ type Sessions struct {
 	now func() time.Time
 }
 
-// NewSessions returns a Sessions using now as its clock.
+// NewSessions returns a Sessions using now as its clock (nil means UTC wall time).
 func NewSessions(q *store.Queries, now func() time.Time) *Sessions {
+	if now == nil {
+		now = func() time.Time { return time.Now().UTC() }
+	}
 	return &Sessions{q: q, now: now}
 }
 

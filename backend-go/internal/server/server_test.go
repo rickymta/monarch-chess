@@ -80,3 +80,56 @@ func TestValidateInterceptorRejectsOversizedEmail(t *testing.T) {
 		t.Fatalf("message=%v", err)
 	}
 }
+
+// countingInterceptor stands in for auth/ratelimit: it counts how many
+// requests got past the interceptors placed before it.
+type countingInterceptor struct{ n *int }
+
+func (c countingInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+		*c.n++
+		return next(ctx, req)
+	}
+}
+func (countingInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
+}
+func (countingInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return next
+}
+
+func TestInterceptorOrder(t *testing.T) {
+	vi, err := validation.NewInterceptor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reached int
+	srv := httptest.NewServer(NewHandler(Deps{Interceptors: []connect.Interceptor{vi, countingInterceptor{&reached}}}))
+	defer srv.Close()
+	client := monarchv1connect.NewAuthServiceClient(srv.Client(), srv.URL)
+
+	_, err = client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{
+		Email: strings.Repeat("a", 255), Password: "x",
+	}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+	if reached != 0 {
+		t.Fatalf("invalid request reached later interceptors %d times", reached)
+	}
+
+	_, err = client.Login(context.Background(), connect.NewRequest(&monarchv1.LoginRequest{Email: "a@b.c", Password: "x"}))
+	if connect.CodeOf(err) != connect.CodeUnimplemented || reached != 1 {
+		t.Fatalf("valid request: code=%v reached=%d", connect.CodeOf(err), reached)
+	}
+}
+
+func TestOtherServicesStayUnimplemented(t *testing.T) {
+	srv := httptest.NewServer(NewHandler(Deps{}))
+	defer srv.Close()
+	_, err := monarchv1connect.NewGameServiceClient(srv.Client(), srv.URL).
+		GetGame(context.Background(), connect.NewRequest(&monarchv1.GetGameRequest{}))
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+}

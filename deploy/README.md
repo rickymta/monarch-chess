@@ -21,6 +21,19 @@ make migrate      # chạy lại migrate up khi thêm migration
 
 Lần chạy đầu `web`/`admin` tải pnpm và cài dependency nên hơi lâu; `node_modules` nằm trong volume riêng nên không đụng thư mục trên máy.
 
+## Kiểm tra nhanh
+
+Smoke test chạy đầu-cuối trên stack dev đang chạy: đăng ký, đọc thư xác minh qua API của Mailpit, `VerifyEmail`, `Login` (client native, không Origin), `GetMe`, `IssueTicket`, rồi mở `/ws` và chờ khung `hello`.
+
+```sh
+make dev          # terminal 1 (hoặc: docker compose -f deploy/compose.dev.yaml up -d --build)
+curl -sf http://localhost:8080/readyz   # chờ trả "ready"
+make seed         # migrate + nạp catalog asset
+make smoke        # PASS nếu cả luồng chạy được
+```
+
+Mailpit UI (http://localhost:8025) sẽ có thư "Xác minh email Monarch". Kiểm tra thêm quyền admin: tạo admin bằng `docker compose -f deploy/compose.dev.yaml exec api go run ./cmd/api admin create ...`, rồi chạy `go test -tags smoke ./internal/smoke/ -run TestAdminRole -admin-email=... -admin-password=...` trong `backend-go/`.
+
 ## Production lần đầu (một VPS)
 
 1. Trỏ DNS bản ghi A/AAAA của tên miền về IP VPS; mở cổng 80, 443 (TCP và UDP).

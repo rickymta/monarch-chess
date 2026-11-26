@@ -431,7 +431,9 @@ func TestIssueTicketRequiresLogin(t *testing.T) {
 func TestConcurrentPublishSeqInOrder(t *testing.T) {
 	env := testenv.New(t)
 	a := newInstance(t, env, nil)
-	b := newInstance(t, env, nil)
+	// The send buffer must hold the whole burst: this test checks ordering, not
+	// slow-consumer eviction, and a loaded runner can lag behind 200 events.
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.SendBuffer = 256 })
 	user := uuid.New()
 	c := b.connect(t, env, user)
 	readEvent(t, c)
