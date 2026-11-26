@@ -127,15 +127,7 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	}
 	c.send <- hello // first in the queue, so it is always the first message
 
-	var extra []string
-	if h.o.Topics != nil {
-		if extra, err = h.o.Topics.UserTopics(ctx, userID); err != nil {
-			h.o.Log.Error("realtime: user topics", "err", err)
-			_ = ws.Close(websocket.StatusInternalError, "internal error")
-			return
-		}
-	}
-	ready, err := h.register(ctx, c, extra)
+	ready, err := h.register(ctx, c)
 	if errors.Is(err, errShuttingDown) {
 		_ = ws.Close(websocket.StatusGoingAway, "server shutting down")
 		return
@@ -146,6 +138,24 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	}
 	defer h.wg.Done()
 	defer h.unregister(c)
+
+	// The connection is visible to join_topic now, so a join that lands while
+	// the lookup runs is applied; the lookup result is added idempotently.
+	if h.o.Topics != nil {
+		extra, err := h.o.Topics.UserTopics(ctx, userID)
+		if err != nil {
+			h.o.Log.Error("realtime: user topics", "err", err)
+			_ = ws.Close(websocket.StatusInternalError, "internal error")
+			return
+		}
+		more, err := h.addConnTopics(ctx, c, extra)
+		if err != nil {
+			h.o.Log.Error("realtime: subscribe user topics", "err", err)
+			_ = ws.Close(websocket.StatusInternalError, "internal error")
+			return
+		}
+		ready = append(ready, more...)
+	}
 
 	// Do not release the hello until Redis confirmed the subscriptions, so an
 	// event published after the client saw hello is never missed.

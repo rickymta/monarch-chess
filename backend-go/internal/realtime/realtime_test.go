@@ -458,16 +458,6 @@ func TestTicketSessionCheckAgainstDB(t *testing.T) {
 // realtimeDBUsers is the real StoreUsers (clock defaults to time.Now).
 type realtimeDBUsers struct{ realtime.StoreUsers }
 
-// expectNoEvent fails if c delivers anything within d.
-func expectNoEvent(t *testing.T, c *websocket.Conn, d time.Duration) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), d)
-	defer cancel()
-	if _, b, err := c.Read(ctx); err == nil {
-		t.Fatalf("unexpected message %s", b)
-	}
-}
-
 func TestJoinTopicAcrossInstances(t *testing.T) {
 	env := testenv.New(t)
 	a := newInstance(t, env, nil)
@@ -509,23 +499,72 @@ loop:
 	if ev == nil || ev.Topic != topic {
 		t.Fatalf("event = %v, want one on %s", ev, topic)
 	}
-	// Drain duplicates from the retry loop, then leave.
-	time.Sleep(200 * time.Millisecond)
+	// Drain duplicates from the retry loop up to a sentinel on the user topic
+	// (Redis keeps publish order per subscriber connection). Never read with
+	// an expiring context: coder/websocket closes the connection when it fires.
+	awaitSentinel := func(what string, forbidden string) {
+		t.Helper()
+		if err := b.bus.Publish(ctx, realtime.UserTopic(user), pointsEvent("sentinel")); err != nil {
+			t.Fatal(err)
+		}
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		for {
+			_, msg, err := c.Read(rctx)
+			if err != nil {
+				t.Fatalf("%s: read: %v", what, err)
+			}
+			var e monarchv1.ServerEvent
+			if err := protojson.Unmarshal(msg, &e); err != nil {
+				t.Fatal(err)
+			}
+			if e.Topic == realtime.UserTopic(user) {
+				return
+			}
+			if e.Topic == forbidden {
+				t.Fatalf("%s: unexpected event on %s: %v", what, forbidden, &e)
+			}
+		}
+	}
+	awaitSentinel("drain", "")
 	if err := b.bus.LeaveTopic(ctx, user, topic); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
-	drain, dcancel := context.WithTimeout(ctx, 300*time.Millisecond)
-	for {
-		if _, _, err := c.Read(drain); err != nil {
-			break
-		}
-	}
-	dcancel()
 	if err := b.bus.Publish(ctx, topic, pointsEvent("after leave")); err != nil {
 		t.Fatal(err)
 	}
-	expectNoEvent(t, c, 500*time.Millisecond)
+	awaitSentinel("after leave", topic)
+}
+
+// lateJoinTopics simulates a game created while the connection is being set
+// up: during the lookup it triggers a JoinTopic it does not return.
+type lateJoinTopics struct {
+	bus   *realtime.Bus
+	topic string
+}
+
+func (l lateJoinTopics) UserTopics(ctx context.Context, user uuid.UUID) ([]string, error) {
+	if err := l.bus.JoinTopic(ctx, user, l.topic); err != nil {
+		return nil, err
+	}
+	time.Sleep(300 * time.Millisecond) // let the join be handled and subscribed
+	return nil, nil
+}
+
+func TestJoinDuringTopicLookupIsNotLost(t *testing.T) {
+	env := testenv.New(t)
+	topic := realtime.GameTopic(uuid.New())
+	b := newInstance(t, env, func(o *realtime.HubOptions) {
+		o.Topics = lateJoinTopics{bus: realtime.NewBus(env.Redis), topic: topic}
+	})
+	c := b.connect(t, env, uuid.New())
+	readEvent(t, c) // hello
+	if err := b.bus.Publish(context.Background(), topic, pointsEvent("late")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, c); ev.Topic != topic {
+		t.Fatalf("event = %v, want one on %s", ev, topic)
+	}
 }
 
 func TestInitialTopicsOnConnect(t *testing.T) {

@@ -315,11 +315,8 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 // register adds c to its topics and returns the channels that confirm the
 // Redis subscriptions. The user's presence is set when it is their first
 // connection on this instance.
-func (h *Hub) register(ctx context.Context, c *conn, extra []string) ([]chan struct{}, error) {
-	topics := append([]string{UserTopic(c.userID), SystemTopic}, extra...)
+func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 	h.subMu.Lock()
-	var ready []chan struct{}
-	var subscribe []string
 	h.mu.Lock()
 	if h.closing {
 		h.mu.Unlock()
@@ -333,16 +330,7 @@ func (h *Hub) register(ctx context.Context, c *conn, extra []string) ([]chan str
 	}
 	first := len(h.users[c.userID]) == 0
 	h.users[c.userID][c] = struct{}{}
-	for _, t := range topics {
-		if _, dup := c.topics[t]; dup {
-			continue
-		}
-		r, sub := h.addTopicLocked(c, t)
-		if sub {
-			subscribe = append(subscribe, eventChannel(t))
-		}
-		ready = append(ready, r)
-	}
+	ready, subscribe := h.addTopicsLocked(c, []string{UserTopic(c.userID), SystemTopic})
 	h.mu.Unlock()
 	var err error
 	if len(subscribe) > 0 {
@@ -356,6 +344,42 @@ func (h *Hub) register(ctx context.Context, c *conn, extra []string) ([]chan str
 	}
 	if first {
 		h.syncPresence(ctx, c.userID)
+	}
+	return ready, nil
+}
+
+// addTopicsLocked adds c to topics it is not on yet. Caller holds mu.
+func (h *Hub) addTopicsLocked(c *conn, topics []string) (ready []chan struct{}, subscribe []string) {
+	for _, t := range topics {
+		if _, dup := c.topics[t]; dup {
+			continue
+		}
+		r, sub := h.addTopicLocked(c, t)
+		if sub {
+			subscribe = append(subscribe, eventChannel(t))
+		}
+		ready = append(ready, r)
+	}
+	return ready, subscribe
+}
+
+// addConnTopics adds an already registered connection to extra topics and
+// returns the channels that confirm their Redis subscriptions. Topics the
+// connection is already on are skipped (join is idempotent).
+func (h *Hub) addConnTopics(ctx context.Context, c *conn, topics []string) ([]chan struct{}, error) {
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	if h.closing {
+		h.mu.Unlock()
+		return nil, errShuttingDown
+	}
+	ready, subscribe := h.addTopicsLocked(c, topics)
+	h.mu.Unlock()
+	if len(subscribe) > 0 {
+		if err := h.ps.Subscribe(ctx, subscribe...); err != nil {
+			return nil, err
+		}
 	}
 	return ready, nil
 }
