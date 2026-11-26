@@ -18,10 +18,17 @@ x-node: &node
   working_dir: /src/frontend
   volumes:
     - ..:/src
+    # Keep every node_modules inside named volumes so Linux binaries never touch the host checkout.
     - frontend_node_modules:/src/frontend/node_modules
-    - pnpm_store:/root/.local/share/pnpm/store
+    - admin_node_modules:/src/frontend/apps/admin/node_modules
+    - web_node_modules:/src/frontend/apps/web/node_modules
+    - api_pkg_node_modules:/src/frontend/packages/api/node_modules
+    - ui_pkg_node_modules:/src/frontend/packages/ui/node_modules
+    - pnpm_store:/pnpm-store
   environment:
     VITE_API_PROXY: http://api:8080
+    npm_config_store_dir: /pnpm-store
+    npm_config_package_import_method: copy
 
 services:
   postgres:
@@ -90,21 +97,39 @@ services:
       mailpit:
         condition: service_started
 
+  # Installs dependencies once; web and admin only start after it succeeds (avoids concurrent installs).
+  frontend-deps:
+    <<: *node
+    command: sh -c "npm i -g pnpm@9.15.0 && pnpm install --frozen-lockfile"
+    restart: "no"
+
   web:
     <<: *node
-    command: sh -c "npm i -g pnpm@9.15.0 && pnpm install && pnpm --filter @monarch/web dev --host 0.0.0.0"
+    command: sh -c "npm i -g pnpm@9.15.0 && pnpm --filter @monarch/web dev --host 0.0.0.0"
     ports: ["5173:5173"]
-    depends_on: [api]
+    depends_on:
+      api:
+        condition: service_started
+      frontend-deps:
+        condition: service_completed_successfully
 
   admin:
     <<: *node
-    command: sh -c "npm i -g pnpm@9.15.0 && pnpm install && pnpm --filter @monarch/admin dev --host 0.0.0.0"
+    command: sh -c "npm i -g pnpm@9.15.0 && pnpm --filter @monarch/admin dev --host 0.0.0.0"
     ports: ["5174:5174"]
-    depends_on: [api]
+    depends_on:
+      api:
+        condition: service_started
+      frontend-deps:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
   go_mod:
   go_build:
   frontend_node_modules:
+  admin_node_modules:
+  web_node_modules:
+  api_pkg_node_modules:
+  ui_pkg_node_modules:
   pnpm_store:

@@ -11,3 +11,4 @@ backend-go/bin/
 .env
 deploy/.env
 .DS_Store
+.pnpm-store/
