@@ -20,6 +20,9 @@ type stubAccount struct {
 	monarchv1connect.UnimplementedAccountServiceHandler
 	got   *Principal
 	calls int
+	// cookie, when set, is emitted by the handler itself (Login/Logout style).
+	cookie *http.Cookie
+	fail   bool
 }
 
 func (s *stubAccount) GetMe(ctx context.Context, _ *connect.Request[monarchv1.GetMeRequest]) (*connect.Response[monarchv1.GetMeResponse], error) {
@@ -29,7 +32,18 @@ func (s *stubAccount) GetMe(ctx context.Context, _ *connect.Request[monarchv1.Ge
 	} else {
 		s.got = nil
 	}
-	return connect.NewResponse(&monarchv1.GetMeResponse{}), nil
+	if s.fail {
+		e := connect.NewError(connect.CodeInternal, errors.New("boom"))
+		if s.cookie != nil {
+			e.Meta().Add("Set-Cookie", s.cookie.String())
+		}
+		return nil, e
+	}
+	resp := connect.NewResponse(&monarchv1.GetMeResponse{})
+	if s.cookie != nil {
+		resp.Header().Add("Set-Cookie", s.cookie.String())
+	}
+	return resp, nil
 }
 
 func TestInterceptor(t *testing.T) {
@@ -164,5 +178,49 @@ func TestInterceptorSlidingCookie(t *testing.T) {
 	clk.advance(6 * time.Minute)
 	if c := call(false); c != "" {
 		t.Fatalf("bearer got cookie %q", c)
+	}
+}
+
+func TestInterceptorKeepsHandlerSessionCookie(t *testing.T) {
+	cases := map[string]*http.Cookie{
+		"login":  SessionCookie("new-token", true),
+		"logout": ClearSessionCookie(true),
+	}
+	for name, hc := range cases {
+		for _, fail := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				_, s, clk, uid := setup(t)
+				ctx := context.Background()
+				raw, _, err := s.Create(ctx, uid, "ua", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				clk.advance(6 * time.Minute) // refresh would normally be due
+				mux := http.NewServeMux()
+				mux.Handle(monarchv1connect.NewAccountServiceHandler(&stubAccount{cookie: hc, fail: fail},
+					connect.WithInterceptors(NewInterceptor(s, PublicProcedures, true))))
+				srv := httptest.NewServer(mux)
+				defer srv.Close()
+				req := connect.NewRequest(&monarchv1.GetMeRequest{})
+				req.Header().Set("Cookie", CookieName+"="+raw)
+				resp, err := monarchv1connect.NewAccountServiceClient(srv.Client(), srv.URL).GetMe(ctx, req)
+				var got []string
+				if fail {
+					var ce *connect.Error
+					if !errors.As(err, &ce) {
+						t.Fatalf("err = %v", err)
+					}
+					got = ce.Meta().Values("Set-Cookie")
+				} else {
+					if err != nil {
+						t.Fatal(err)
+					}
+					got = resp.Header().Values("Set-Cookie")
+				}
+				if len(got) != 1 || got[0] != hc.String() {
+					t.Fatalf("fail=%v Set-Cookie = %q, want only %q", fail, got, hc.String())
+				}
+			})
+		}
 	}
 }

@@ -81,9 +81,22 @@ func (i *interceptor) authenticate(ctx context.Context, procedure string, h http
 	return WithPrincipal(ctx, p), refreshed, nil
 }
 
+// setsSessionCookie reports whether h already carries a Set-Cookie for the
+// session cookie (e.g. Login issuing a new one, Logout clearing it).
+func setsSessionCookie(h http.Header) bool {
+	for _, c := range (&http.Response{Header: h}).Cookies() {
+		if c.Name == CookieName {
+			return true
+		}
+	}
+	return false
+}
+
 func setCookieOnError(err error, c *http.Cookie) {
 	var ce *connect.Error
-	if errors.As(err, &ce) {
+	// Errors must be per-request (never a shared package-level *connect.Error):
+	// the session token is written into their metadata.
+	if errors.As(err, &ce) && !setsSessionCookie(ce.Meta()) {
 		ce.Meta().Add("Set-Cookie", c.String())
 	}
 }
@@ -98,7 +111,7 @@ func (i *interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 		if c != nil {
 			if err != nil {
 				setCookieOnError(err, c)
-			} else if resp != nil {
+			} else if resp != nil && !setsSessionCookie(resp.Header()) {
 				resp.Header().Add("Set-Cookie", c.String())
 			}
 		}
