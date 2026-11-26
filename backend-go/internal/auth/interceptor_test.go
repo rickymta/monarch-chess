@@ -1,4 +1,4 @@
-package auth
+package auth_test
 
 import (
 	"context"
@@ -14,11 +14,12 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/auth"
 )
 
 type stubAccount struct {
 	monarchv1connect.UnimplementedAccountServiceHandler
-	got   *Principal
+	got   *auth.Principal
 	calls int
 	// cookie, when set, is emitted by the handler itself (Login/Logout style).
 	cookie *http.Cookie
@@ -27,7 +28,7 @@ type stubAccount struct {
 
 func (s *stubAccount) GetMe(ctx context.Context, _ *connect.Request[monarchv1.GetMeRequest]) (*connect.Response[monarchv1.GetMeResponse], error) {
 	s.calls++
-	if p, ok := PrincipalFrom(ctx); ok {
+	if p, ok := auth.PrincipalFrom(ctx); ok {
 		s.got = &p
 	} else {
 		s.got = nil
@@ -57,7 +58,7 @@ func TestInterceptor(t *testing.T) {
 	run := func(public map[string]bool, token string, cookie bool) (*stubAccount, error) {
 		stub := &stubAccount{}
 		mux := http.NewServeMux()
-		mux.Handle(monarchv1connect.NewAccountServiceHandler(stub, connect.WithInterceptors(NewInterceptor(s, public, false))))
+		mux.Handle(monarchv1connect.NewAccountServiceHandler(stub, connect.WithInterceptors(auth.NewInterceptor(s, public, false))))
 		srv := httptest.NewServer(mux)
 		defer srv.Close()
 		var opts []connect.ClientOption
@@ -65,7 +66,7 @@ func TestInterceptor(t *testing.T) {
 		req := connect.NewRequest(&monarchv1.GetMeRequest{})
 		if token != "" {
 			if cookie {
-				req.Header().Set("Cookie", CookieName+"="+token)
+				req.Header().Set("Cookie", auth.CookieName+"="+token)
 			} else {
 				req.Header().Set("Authorization", "Bearer "+token)
 			}
@@ -75,7 +76,7 @@ func TestInterceptor(t *testing.T) {
 	}
 
 	t.Run("no token", func(t *testing.T) {
-		stub, err := run(PublicProcedures, "", false)
+		stub, err := run(auth.PublicProcedures, "", false)
 		if connect.CodeOf(err) != connect.CodeUnauthenticated || stub.calls != 0 {
 			t.Fatalf("err = %v calls=%d", err, stub.calls)
 		}
@@ -85,19 +86,19 @@ func TestInterceptor(t *testing.T) {
 		}
 	})
 	t.Run("bad token", func(t *testing.T) {
-		_, err := run(PublicProcedures, "nope", false)
+		_, err := run(auth.PublicProcedures, "nope", false)
 		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("bearer", func(t *testing.T) {
-		stub, err := run(PublicProcedures, raw, false)
+		stub, err := run(auth.PublicProcedures, raw, false)
 		if err != nil || stub.got == nil || stub.got.UserID != uid || stub.got.SessionID != sid {
 			t.Fatalf("err=%v got=%+v", err, stub.got)
 		}
 	})
 	t.Run("cookie", func(t *testing.T) {
-		stub, err := run(PublicProcedures, raw, true)
+		stub, err := run(auth.PublicProcedures, raw, true)
 		if err != nil || stub.got == nil || stub.got.UserID != uid {
 			t.Fatalf("err=%v got=%+v", err, stub.got)
 		}
@@ -120,7 +121,7 @@ func TestInterceptor(t *testing.T) {
 		if _, err := env.Pool.Exec(ctx, `UPDATE users SET banned_until='infinity', ban_reason='spam' WHERE id=$1`, uid); err != nil {
 			t.Fatal(err)
 		}
-		_, err := run(PublicProcedures, raw, false)
+		_, err := run(auth.PublicProcedures, raw, false)
 		var ce *connect.Error
 		if !errors.As(err, &ce) || ce.Code() != connect.CodePermissionDenied || ce.Message() != apperr.Banned(apperr.Permanent, "spam").Message() {
 			t.Fatalf("err = %v", err)
@@ -142,7 +143,7 @@ func TestInterceptorSlidingCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle(monarchv1connect.NewAccountServiceHandler(&stubAccount{}, connect.WithInterceptors(NewInterceptor(s, PublicProcedures, true))))
+	mux.Handle(monarchv1connect.NewAccountServiceHandler(&stubAccount{}, connect.WithInterceptors(auth.NewInterceptor(s, auth.PublicProcedures, true))))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	client := monarchv1connect.NewAccountServiceClient(srv.Client(), srv.URL)
@@ -150,7 +151,7 @@ func TestInterceptorSlidingCookie(t *testing.T) {
 	call := func(cookie bool) string {
 		req := connect.NewRequest(&monarchv1.GetMeRequest{})
 		if cookie {
-			req.Header().Set("Cookie", CookieName+"="+raw)
+			req.Header().Set("Cookie", auth.CookieName+"="+raw)
 		} else {
 			req.Header().Set("Authorization", "Bearer "+raw)
 		}
@@ -166,7 +167,7 @@ func TestInterceptorSlidingCookie(t *testing.T) {
 	}
 	clk.advance(6 * time.Minute)
 	c := call(true)
-	for _, want := range []string{CookieName + "=" + raw, "Max-Age=2592000", "HttpOnly", "SameSite=Lax", "Path=/", "Secure"} {
+	for _, want := range []string{auth.CookieName + "=" + raw, "Max-Age=2592000", "HttpOnly", "SameSite=Lax", "Path=/", "Secure"} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("Set-Cookie %q missing %q", c, want)
 		}
@@ -183,8 +184,8 @@ func TestInterceptorSlidingCookie(t *testing.T) {
 
 func TestInterceptorKeepsHandlerSessionCookie(t *testing.T) {
 	cases := map[string]*http.Cookie{
-		"login":  SessionCookie("new-token", true),
-		"logout": ClearSessionCookie(true),
+		"login":  auth.SessionCookie("new-token", true),
+		"logout": auth.ClearSessionCookie(true),
 	}
 	for name, hc := range cases {
 		for _, fail := range []bool{false, true} {
@@ -198,11 +199,11 @@ func TestInterceptorKeepsHandlerSessionCookie(t *testing.T) {
 				clk.advance(6 * time.Minute) // refresh would normally be due
 				mux := http.NewServeMux()
 				mux.Handle(monarchv1connect.NewAccountServiceHandler(&stubAccount{cookie: hc, fail: fail},
-					connect.WithInterceptors(NewInterceptor(s, PublicProcedures, true))))
+					connect.WithInterceptors(auth.NewInterceptor(s, auth.PublicProcedures, true))))
 				srv := httptest.NewServer(mux)
 				defer srv.Close()
 				req := connect.NewRequest(&monarchv1.GetMeRequest{})
-				req.Header().Set("Cookie", CookieName+"="+raw)
+				req.Header().Set("Cookie", auth.CookieName+"="+raw)
 				resp, err := monarchv1connect.NewAccountServiceClient(srv.Client(), srv.URL).GetMe(ctx, req)
 				var got []string
 				if fail {

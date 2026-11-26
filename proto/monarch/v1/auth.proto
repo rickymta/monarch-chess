@@ -13,6 +13,7 @@ service AuthService {
   rpc Login(LoginRequest) returns (LoginResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
+  rpc ResendVerificationEmail(ResendVerificationEmailRequest) returns (ResendVerificationEmailResponse);
   rpc RequestPasswordReset(RequestPasswordResetRequest) returns (RequestPasswordResetResponse);
   rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
   rpc StartGoogleLogin(StartGoogleLoginRequest) returns (StartGoogleLoginResponse);
@@ -29,6 +30,9 @@ message RegisterRequest {
 
 message RegisterResponse {
   UserSummary user = 1;
+  // Populated only for native clients (requests without an Origin header);
+  // browsers use the HttpOnly cookie.
+  string session_token = 2;
 }
 
 message LoginRequest {
@@ -38,7 +42,8 @@ message LoginRequest {
 
 message LoginResponse {
   UserSummary user = 1;
-  // Token for native gRPC clients; browsers use the HttpOnly cookie.
+  // Populated only for native clients (requests without an Origin header);
+  // browsers use the HttpOnly cookie.
   string session_token = 2;
 }
 
@@ -51,6 +56,10 @@ message VerifyEmailRequest {
 }
 
 message VerifyEmailResponse {}
+
+message ResendVerificationEmailRequest {}
+
+message ResendVerificationEmailResponse {}
 
 message RequestPasswordResetRequest {
   string email = 1 [(buf.validate.field).string.max_len = 254];

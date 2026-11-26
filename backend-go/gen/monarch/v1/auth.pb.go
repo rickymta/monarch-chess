@@ -84,8 +84,11 @@ func (x *RegisterRequest) GetDisplayName() string {
 }
 
 type RegisterResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *UserSummary           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	User  *UserSummary           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// Populated only for native clients (requests without an Origin header);
+	// browsers use the HttpOnly cookie.
+	SessionToken  string `protobuf:"bytes,2,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -125,6 +128,13 @@ func (x *RegisterResponse) GetUser() *UserSummary {
 		return x.User
 	}
 	return nil
+}
+
+func (x *RegisterResponse) GetSessionToken() string {
+	if x != nil {
+		return x.SessionToken
+	}
+	return ""
 }
 
 type LoginRequest struct {
@@ -182,7 +192,8 @@ func (x *LoginRequest) GetPassword() string {
 type LoginResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	User  *UserSummary           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	// Token for native gRPC clients; browsers use the HttpOnly cookie.
+	// Populated only for native clients (requests without an Origin header);
+	// browsers use the HttpOnly cookie.
 	SessionToken  string `protobuf:"bytes,2,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -384,6 +395,78 @@ func (*VerifyEmailResponse) Descriptor() ([]byte, []int) {
 	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{7}
 }
 
+type ResendVerificationEmailRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResendVerificationEmailRequest) Reset() {
+	*x = ResendVerificationEmailRequest{}
+	mi := &file_monarch_v1_auth_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResendVerificationEmailRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResendVerificationEmailRequest) ProtoMessage() {}
+
+func (x *ResendVerificationEmailRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_auth_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResendVerificationEmailRequest.ProtoReflect.Descriptor instead.
+func (*ResendVerificationEmailRequest) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{8}
+}
+
+type ResendVerificationEmailResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResendVerificationEmailResponse) Reset() {
+	*x = ResendVerificationEmailResponse{}
+	mi := &file_monarch_v1_auth_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResendVerificationEmailResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResendVerificationEmailResponse) ProtoMessage() {}
+
+func (x *ResendVerificationEmailResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_auth_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResendVerificationEmailResponse.ProtoReflect.Descriptor instead.
+func (*ResendVerificationEmailResponse) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{9}
+}
+
 type RequestPasswordResetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Email         string                 `protobuf:"bytes,1,opt,name=email,proto3" json:"email,omitempty"`
@@ -393,7 +476,7 @@ type RequestPasswordResetRequest struct {
 
 func (x *RequestPasswordResetRequest) Reset() {
 	*x = RequestPasswordResetRequest{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[8]
+	mi := &file_monarch_v1_auth_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -405,7 +488,7 @@ func (x *RequestPasswordResetRequest) String() string {
 func (*RequestPasswordResetRequest) ProtoMessage() {}
 
 func (x *RequestPasswordResetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[8]
+	mi := &file_monarch_v1_auth_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -418,7 +501,7 @@ func (x *RequestPasswordResetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestPasswordResetRequest.ProtoReflect.Descriptor instead.
 func (*RequestPasswordResetRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{8}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RequestPasswordResetRequest) GetEmail() string {
@@ -436,7 +519,7 @@ type RequestPasswordResetResponse struct {
 
 func (x *RequestPasswordResetResponse) Reset() {
 	*x = RequestPasswordResetResponse{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[9]
+	mi := &file_monarch_v1_auth_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -448,7 +531,7 @@ func (x *RequestPasswordResetResponse) String() string {
 func (*RequestPasswordResetResponse) ProtoMessage() {}
 
 func (x *RequestPasswordResetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[9]
+	mi := &file_monarch_v1_auth_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -461,7 +544,7 @@ func (x *RequestPasswordResetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestPasswordResetResponse.ProtoReflect.Descriptor instead.
 func (*RequestPasswordResetResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{9}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{11}
 }
 
 type ResetPasswordRequest struct {
@@ -474,7 +557,7 @@ type ResetPasswordRequest struct {
 
 func (x *ResetPasswordRequest) Reset() {
 	*x = ResetPasswordRequest{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[10]
+	mi := &file_monarch_v1_auth_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -486,7 +569,7 @@ func (x *ResetPasswordRequest) String() string {
 func (*ResetPasswordRequest) ProtoMessage() {}
 
 func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[10]
+	mi := &file_monarch_v1_auth_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -499,7 +582,7 @@ func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ResetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{10}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ResetPasswordRequest) GetToken() string {
@@ -524,7 +607,7 @@ type ResetPasswordResponse struct {
 
 func (x *ResetPasswordResponse) Reset() {
 	*x = ResetPasswordResponse{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[11]
+	mi := &file_monarch_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -536,7 +619,7 @@ func (x *ResetPasswordResponse) String() string {
 func (*ResetPasswordResponse) ProtoMessage() {}
 
 func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[11]
+	mi := &file_monarch_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -549,7 +632,7 @@ func (x *ResetPasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordResponse.ProtoReflect.Descriptor instead.
 func (*ResetPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{11}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{13}
 }
 
 type StartGoogleLoginRequest struct {
@@ -561,7 +644,7 @@ type StartGoogleLoginRequest struct {
 
 func (x *StartGoogleLoginRequest) Reset() {
 	*x = StartGoogleLoginRequest{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[12]
+	mi := &file_monarch_v1_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +656,7 @@ func (x *StartGoogleLoginRequest) String() string {
 func (*StartGoogleLoginRequest) ProtoMessage() {}
 
 func (x *StartGoogleLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[12]
+	mi := &file_monarch_v1_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +669,7 @@ func (x *StartGoogleLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartGoogleLoginRequest.ProtoReflect.Descriptor instead.
 func (*StartGoogleLoginRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{12}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *StartGoogleLoginRequest) GetRedirectUri() string {
@@ -606,7 +689,7 @@ type StartGoogleLoginResponse struct {
 
 func (x *StartGoogleLoginResponse) Reset() {
 	*x = StartGoogleLoginResponse{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[13]
+	mi := &file_monarch_v1_auth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -618,7 +701,7 @@ func (x *StartGoogleLoginResponse) String() string {
 func (*StartGoogleLoginResponse) ProtoMessage() {}
 
 func (x *StartGoogleLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[13]
+	mi := &file_monarch_v1_auth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -631,7 +714,7 @@ func (x *StartGoogleLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartGoogleLoginResponse.ProtoReflect.Descriptor instead.
 func (*StartGoogleLoginResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{13}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *StartGoogleLoginResponse) GetAuthorizationUrl() string {
@@ -658,7 +741,7 @@ type CompleteGoogleLoginRequest struct {
 
 func (x *CompleteGoogleLoginRequest) Reset() {
 	*x = CompleteGoogleLoginRequest{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[14]
+	mi := &file_monarch_v1_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -670,7 +753,7 @@ func (x *CompleteGoogleLoginRequest) String() string {
 func (*CompleteGoogleLoginRequest) ProtoMessage() {}
 
 func (x *CompleteGoogleLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[14]
+	mi := &file_monarch_v1_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -683,7 +766,7 @@ func (x *CompleteGoogleLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteGoogleLoginRequest.ProtoReflect.Descriptor instead.
 func (*CompleteGoogleLoginRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{14}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CompleteGoogleLoginRequest) GetCode() string {
@@ -710,7 +793,7 @@ type CompleteGoogleLoginResponse struct {
 
 func (x *CompleteGoogleLoginResponse) Reset() {
 	*x = CompleteGoogleLoginResponse{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[15]
+	mi := &file_monarch_v1_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -722,7 +805,7 @@ func (x *CompleteGoogleLoginResponse) String() string {
 func (*CompleteGoogleLoginResponse) ProtoMessage() {}
 
 func (x *CompleteGoogleLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[15]
+	mi := &file_monarch_v1_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -735,7 +818,7 @@ func (x *CompleteGoogleLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteGoogleLoginResponse.ProtoReflect.Descriptor instead.
 func (*CompleteGoogleLoginResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{15}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CompleteGoogleLoginResponse) GetUser() *UserSummary {
@@ -766,7 +849,7 @@ type SessionInfo struct {
 
 func (x *SessionInfo) Reset() {
 	*x = SessionInfo{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[16]
+	mi := &file_monarch_v1_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -778,7 +861,7 @@ func (x *SessionInfo) String() string {
 func (*SessionInfo) ProtoMessage() {}
 
 func (x *SessionInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[16]
+	mi := &file_monarch_v1_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -791,7 +874,7 @@ func (x *SessionInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionInfo.ProtoReflect.Descriptor instead.
 func (*SessionInfo) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{16}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SessionInfo) GetId() string {
@@ -844,7 +927,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[17]
+	mi := &file_monarch_v1_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +939,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[17]
+	mi := &file_monarch_v1_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +952,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{17}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{19}
 }
 
 type ListSessionsResponse struct {
@@ -881,7 +964,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[18]
+	mi := &file_monarch_v1_auth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +976,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[18]
+	mi := &file_monarch_v1_auth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +989,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{18}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*SessionInfo {
@@ -925,7 +1008,7 @@ type RevokeSessionRequest struct {
 
 func (x *RevokeSessionRequest) Reset() {
 	*x = RevokeSessionRequest{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[19]
+	mi := &file_monarch_v1_auth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -937,7 +1020,7 @@ func (x *RevokeSessionRequest) String() string {
 func (*RevokeSessionRequest) ProtoMessage() {}
 
 func (x *RevokeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[19]
+	mi := &file_monarch_v1_auth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -950,7 +1033,7 @@ func (x *RevokeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionRequest.ProtoReflect.Descriptor instead.
 func (*RevokeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{19}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RevokeSessionRequest) GetSessionId() string {
@@ -968,7 +1051,7 @@ type RevokeSessionResponse struct {
 
 func (x *RevokeSessionResponse) Reset() {
 	*x = RevokeSessionResponse{}
-	mi := &file_monarch_v1_auth_proto_msgTypes[20]
+	mi := &file_monarch_v1_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -980,7 +1063,7 @@ func (x *RevokeSessionResponse) String() string {
 func (*RevokeSessionResponse) ProtoMessage() {}
 
 func (x *RevokeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_auth_proto_msgTypes[20]
+	mi := &file_monarch_v1_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -993,7 +1076,7 @@ func (x *RevokeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSessionResponse.ProtoReflect.Descriptor instead.
 func (*RevokeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{20}
+	return file_monarch_v1_auth_proto_rawDescGZIP(), []int{22}
 }
 
 var File_monarch_v1_auth_proto protoreflect.FileDescriptor
@@ -1005,9 +1088,10 @@ const file_monarch_v1_auth_proto_rawDesc = "" +
 	"\x0fRegisterRequest\x12\x1e\n" +
 	"\x05email\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xfe\x01R\x05email\x12$\n" +
 	"\bpassword\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\bpassword\x12*\n" +
-	"\fdisplay_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\vdisplayName\"?\n" +
+	"\fdisplay_name\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\vdisplayName\"d\n" +
 	"\x10RegisterResponse\x12+\n" +
-	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\"T\n" +
+	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12#\n" +
+	"\rsession_token\x18\x02 \x01(\tR\fsessionToken\"T\n" +
 	"\fLoginRequest\x12\x1e\n" +
 	"\x05email\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xfe\x01R\x05email\x12$\n" +
 	"\bpassword\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\bpassword\"a\n" +
@@ -1018,7 +1102,9 @@ const file_monarch_v1_auth_proto_rawDesc = "" +
 	"\x0eLogoutResponse\"4\n" +
 	"\x12VerifyEmailRequest\x12\x1e\n" +
 	"\x05token\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\x05token\"\x15\n" +
-	"\x13VerifyEmailResponse\"=\n" +
+	"\x13VerifyEmailResponse\" \n" +
+	"\x1eResendVerificationEmailRequest\"!\n" +
+	"\x1fResendVerificationEmailResponse\"=\n" +
 	"\x1bRequestPasswordResetRequest\x12\x1e\n" +
 	"\x05email\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xfe\x01R\x05email\"\x1e\n" +
 	"\x1cRequestPasswordResetResponse\"c\n" +
@@ -1053,12 +1139,13 @@ const file_monarch_v1_auth_proto_rawDesc = "" +
 	"\x14RevokeSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\x17\n" +
-	"\x15RevokeSessionResponse2\xd4\x06\n" +
+	"\x15RevokeSessionResponse2\xc8\a\n" +
 	"\vAuthService\x12E\n" +
 	"\bRegister\x12\x1b.monarch.v1.RegisterRequest\x1a\x1c.monarch.v1.RegisterResponse\x12<\n" +
 	"\x05Login\x12\x18.monarch.v1.LoginRequest\x1a\x19.monarch.v1.LoginResponse\x12?\n" +
 	"\x06Logout\x12\x19.monarch.v1.LogoutRequest\x1a\x1a.monarch.v1.LogoutResponse\x12N\n" +
-	"\vVerifyEmail\x12\x1e.monarch.v1.VerifyEmailRequest\x1a\x1f.monarch.v1.VerifyEmailResponse\x12i\n" +
+	"\vVerifyEmail\x12\x1e.monarch.v1.VerifyEmailRequest\x1a\x1f.monarch.v1.VerifyEmailResponse\x12r\n" +
+	"\x17ResendVerificationEmail\x12*.monarch.v1.ResendVerificationEmailRequest\x1a+.monarch.v1.ResendVerificationEmailResponse\x12i\n" +
 	"\x14RequestPasswordReset\x12'.monarch.v1.RequestPasswordResetRequest\x1a(.monarch.v1.RequestPasswordResetResponse\x12T\n" +
 	"\rResetPassword\x12 .monarch.v1.ResetPasswordRequest\x1a!.monarch.v1.ResetPasswordResponse\x12]\n" +
 	"\x10StartGoogleLogin\x12#.monarch.v1.StartGoogleLoginRequest\x1a$.monarch.v1.StartGoogleLoginResponse\x12f\n" +
@@ -1078,61 +1165,65 @@ func file_monarch_v1_auth_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_auth_proto_rawDescData
 }
 
-var file_monarch_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_monarch_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_monarch_v1_auth_proto_goTypes = []any{
-	(*RegisterRequest)(nil),              // 0: monarch.v1.RegisterRequest
-	(*RegisterResponse)(nil),             // 1: monarch.v1.RegisterResponse
-	(*LoginRequest)(nil),                 // 2: monarch.v1.LoginRequest
-	(*LoginResponse)(nil),                // 3: monarch.v1.LoginResponse
-	(*LogoutRequest)(nil),                // 4: monarch.v1.LogoutRequest
-	(*LogoutResponse)(nil),               // 5: monarch.v1.LogoutResponse
-	(*VerifyEmailRequest)(nil),           // 6: monarch.v1.VerifyEmailRequest
-	(*VerifyEmailResponse)(nil),          // 7: monarch.v1.VerifyEmailResponse
-	(*RequestPasswordResetRequest)(nil),  // 8: monarch.v1.RequestPasswordResetRequest
-	(*RequestPasswordResetResponse)(nil), // 9: monarch.v1.RequestPasswordResetResponse
-	(*ResetPasswordRequest)(nil),         // 10: monarch.v1.ResetPasswordRequest
-	(*ResetPasswordResponse)(nil),        // 11: monarch.v1.ResetPasswordResponse
-	(*StartGoogleLoginRequest)(nil),      // 12: monarch.v1.StartGoogleLoginRequest
-	(*StartGoogleLoginResponse)(nil),     // 13: monarch.v1.StartGoogleLoginResponse
-	(*CompleteGoogleLoginRequest)(nil),   // 14: monarch.v1.CompleteGoogleLoginRequest
-	(*CompleteGoogleLoginResponse)(nil),  // 15: monarch.v1.CompleteGoogleLoginResponse
-	(*SessionInfo)(nil),                  // 16: monarch.v1.SessionInfo
-	(*ListSessionsRequest)(nil),          // 17: monarch.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),         // 18: monarch.v1.ListSessionsResponse
-	(*RevokeSessionRequest)(nil),         // 19: monarch.v1.RevokeSessionRequest
-	(*RevokeSessionResponse)(nil),        // 20: monarch.v1.RevokeSessionResponse
-	(*UserSummary)(nil),                  // 21: monarch.v1.UserSummary
-	(*timestamppb.Timestamp)(nil),        // 22: google.protobuf.Timestamp
+	(*RegisterRequest)(nil),                 // 0: monarch.v1.RegisterRequest
+	(*RegisterResponse)(nil),                // 1: monarch.v1.RegisterResponse
+	(*LoginRequest)(nil),                    // 2: monarch.v1.LoginRequest
+	(*LoginResponse)(nil),                   // 3: monarch.v1.LoginResponse
+	(*LogoutRequest)(nil),                   // 4: monarch.v1.LogoutRequest
+	(*LogoutResponse)(nil),                  // 5: monarch.v1.LogoutResponse
+	(*VerifyEmailRequest)(nil),              // 6: monarch.v1.VerifyEmailRequest
+	(*VerifyEmailResponse)(nil),             // 7: monarch.v1.VerifyEmailResponse
+	(*ResendVerificationEmailRequest)(nil),  // 8: monarch.v1.ResendVerificationEmailRequest
+	(*ResendVerificationEmailResponse)(nil), // 9: monarch.v1.ResendVerificationEmailResponse
+	(*RequestPasswordResetRequest)(nil),     // 10: monarch.v1.RequestPasswordResetRequest
+	(*RequestPasswordResetResponse)(nil),    // 11: monarch.v1.RequestPasswordResetResponse
+	(*ResetPasswordRequest)(nil),            // 12: monarch.v1.ResetPasswordRequest
+	(*ResetPasswordResponse)(nil),           // 13: monarch.v1.ResetPasswordResponse
+	(*StartGoogleLoginRequest)(nil),         // 14: monarch.v1.StartGoogleLoginRequest
+	(*StartGoogleLoginResponse)(nil),        // 15: monarch.v1.StartGoogleLoginResponse
+	(*CompleteGoogleLoginRequest)(nil),      // 16: monarch.v1.CompleteGoogleLoginRequest
+	(*CompleteGoogleLoginResponse)(nil),     // 17: monarch.v1.CompleteGoogleLoginResponse
+	(*SessionInfo)(nil),                     // 18: monarch.v1.SessionInfo
+	(*ListSessionsRequest)(nil),             // 19: monarch.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),            // 20: monarch.v1.ListSessionsResponse
+	(*RevokeSessionRequest)(nil),            // 21: monarch.v1.RevokeSessionRequest
+	(*RevokeSessionResponse)(nil),           // 22: monarch.v1.RevokeSessionResponse
+	(*UserSummary)(nil),                     // 23: monarch.v1.UserSummary
+	(*timestamppb.Timestamp)(nil),           // 24: google.protobuf.Timestamp
 }
 var file_monarch_v1_auth_proto_depIdxs = []int32{
-	21, // 0: monarch.v1.RegisterResponse.user:type_name -> monarch.v1.UserSummary
-	21, // 1: monarch.v1.LoginResponse.user:type_name -> monarch.v1.UserSummary
-	21, // 2: monarch.v1.CompleteGoogleLoginResponse.user:type_name -> monarch.v1.UserSummary
-	22, // 3: monarch.v1.SessionInfo.created_at:type_name -> google.protobuf.Timestamp
-	22, // 4: monarch.v1.SessionInfo.last_seen_at:type_name -> google.protobuf.Timestamp
-	16, // 5: monarch.v1.ListSessionsResponse.sessions:type_name -> monarch.v1.SessionInfo
+	23, // 0: monarch.v1.RegisterResponse.user:type_name -> monarch.v1.UserSummary
+	23, // 1: monarch.v1.LoginResponse.user:type_name -> monarch.v1.UserSummary
+	23, // 2: monarch.v1.CompleteGoogleLoginResponse.user:type_name -> monarch.v1.UserSummary
+	24, // 3: monarch.v1.SessionInfo.created_at:type_name -> google.protobuf.Timestamp
+	24, // 4: monarch.v1.SessionInfo.last_seen_at:type_name -> google.protobuf.Timestamp
+	18, // 5: monarch.v1.ListSessionsResponse.sessions:type_name -> monarch.v1.SessionInfo
 	0,  // 6: monarch.v1.AuthService.Register:input_type -> monarch.v1.RegisterRequest
 	2,  // 7: monarch.v1.AuthService.Login:input_type -> monarch.v1.LoginRequest
 	4,  // 8: monarch.v1.AuthService.Logout:input_type -> monarch.v1.LogoutRequest
 	6,  // 9: monarch.v1.AuthService.VerifyEmail:input_type -> monarch.v1.VerifyEmailRequest
-	8,  // 10: monarch.v1.AuthService.RequestPasswordReset:input_type -> monarch.v1.RequestPasswordResetRequest
-	10, // 11: monarch.v1.AuthService.ResetPassword:input_type -> monarch.v1.ResetPasswordRequest
-	12, // 12: monarch.v1.AuthService.StartGoogleLogin:input_type -> monarch.v1.StartGoogleLoginRequest
-	14, // 13: monarch.v1.AuthService.CompleteGoogleLogin:input_type -> monarch.v1.CompleteGoogleLoginRequest
-	17, // 14: monarch.v1.AuthService.ListSessions:input_type -> monarch.v1.ListSessionsRequest
-	19, // 15: monarch.v1.AuthService.RevokeSession:input_type -> monarch.v1.RevokeSessionRequest
-	1,  // 16: monarch.v1.AuthService.Register:output_type -> monarch.v1.RegisterResponse
-	3,  // 17: monarch.v1.AuthService.Login:output_type -> monarch.v1.LoginResponse
-	5,  // 18: monarch.v1.AuthService.Logout:output_type -> monarch.v1.LogoutResponse
-	7,  // 19: monarch.v1.AuthService.VerifyEmail:output_type -> monarch.v1.VerifyEmailResponse
-	9,  // 20: monarch.v1.AuthService.RequestPasswordReset:output_type -> monarch.v1.RequestPasswordResetResponse
-	11, // 21: monarch.v1.AuthService.ResetPassword:output_type -> monarch.v1.ResetPasswordResponse
-	13, // 22: monarch.v1.AuthService.StartGoogleLogin:output_type -> monarch.v1.StartGoogleLoginResponse
-	15, // 23: monarch.v1.AuthService.CompleteGoogleLogin:output_type -> monarch.v1.CompleteGoogleLoginResponse
-	18, // 24: monarch.v1.AuthService.ListSessions:output_type -> monarch.v1.ListSessionsResponse
-	20, // 25: monarch.v1.AuthService.RevokeSession:output_type -> monarch.v1.RevokeSessionResponse
-	16, // [16:26] is the sub-list for method output_type
-	6,  // [6:16] is the sub-list for method input_type
+	8,  // 10: monarch.v1.AuthService.ResendVerificationEmail:input_type -> monarch.v1.ResendVerificationEmailRequest
+	10, // 11: monarch.v1.AuthService.RequestPasswordReset:input_type -> monarch.v1.RequestPasswordResetRequest
+	12, // 12: monarch.v1.AuthService.ResetPassword:input_type -> monarch.v1.ResetPasswordRequest
+	14, // 13: monarch.v1.AuthService.StartGoogleLogin:input_type -> monarch.v1.StartGoogleLoginRequest
+	16, // 14: monarch.v1.AuthService.CompleteGoogleLogin:input_type -> monarch.v1.CompleteGoogleLoginRequest
+	19, // 15: monarch.v1.AuthService.ListSessions:input_type -> monarch.v1.ListSessionsRequest
+	21, // 16: monarch.v1.AuthService.RevokeSession:input_type -> monarch.v1.RevokeSessionRequest
+	1,  // 17: monarch.v1.AuthService.Register:output_type -> monarch.v1.RegisterResponse
+	3,  // 18: monarch.v1.AuthService.Login:output_type -> monarch.v1.LoginResponse
+	5,  // 19: monarch.v1.AuthService.Logout:output_type -> monarch.v1.LogoutResponse
+	7,  // 20: monarch.v1.AuthService.VerifyEmail:output_type -> monarch.v1.VerifyEmailResponse
+	9,  // 21: monarch.v1.AuthService.ResendVerificationEmail:output_type -> monarch.v1.ResendVerificationEmailResponse
+	11, // 22: monarch.v1.AuthService.RequestPasswordReset:output_type -> monarch.v1.RequestPasswordResetResponse
+	13, // 23: monarch.v1.AuthService.ResetPassword:output_type -> monarch.v1.ResetPasswordResponse
+	15, // 24: monarch.v1.AuthService.StartGoogleLogin:output_type -> monarch.v1.StartGoogleLoginResponse
+	17, // 25: monarch.v1.AuthService.CompleteGoogleLogin:output_type -> monarch.v1.CompleteGoogleLoginResponse
+	20, // 26: monarch.v1.AuthService.ListSessions:output_type -> monarch.v1.ListSessionsResponse
+	22, // 27: monarch.v1.AuthService.RevokeSession:output_type -> monarch.v1.RevokeSessionResponse
+	17, // [17:28] is the sub-list for method output_type
+	6,  // [6:17] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name
 	6,  // [6:6] is the sub-list for extension extendee
 	0,  // [0:6] is the sub-list for field type_name
@@ -1150,7 +1241,7 @@ func file_monarch_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_auth_proto_rawDesc), len(file_monarch_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

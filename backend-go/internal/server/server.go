@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/auth"
 )
 
 // Pinger reports whether a dependency is reachable.
@@ -29,6 +30,10 @@ type Deps struct {
 	Redis    Pinger
 	// Interceptors wrap every mounted Connect handler (e.g. request validation).
 	Interceptors []connect.Interceptor
+	// Auth serves AuthService; nil mounts the Unimplemented handler.
+	Auth monarchv1connect.AuthServiceHandler
+	// Origins are the browser origins allowed to send the session cookie.
+	Origins []string
 }
 
 // NewHandler builds the root handler. Every Connect service is mounted with
@@ -38,7 +43,11 @@ func NewHandler(d Deps) http.Handler {
 	mount := func(path string, h http.Handler) { mux.Handle(path, h) }
 	opts := connect.WithInterceptors(d.Interceptors...)
 
-	mount(monarchv1connect.NewAuthServiceHandler(monarchv1connect.UnimplementedAuthServiceHandler{}, opts))
+	var authH monarchv1connect.AuthServiceHandler = monarchv1connect.UnimplementedAuthServiceHandler{}
+	if d.Auth != nil {
+		authH = d.Auth
+	}
+	mount(monarchv1connect.NewAuthServiceHandler(authH, opts))
 	mount(monarchv1connect.NewAccountServiceHandler(monarchv1connect.UnimplementedAccountServiceHandler{}, opts))
 	mount(monarchv1connect.NewGameServiceHandler(monarchv1connect.UnimplementedGameServiceHandler{}, opts))
 	mount(monarchv1connect.NewMatchmakingServiceHandler(monarchv1connect.UnimplementedMatchmakingServiceHandler{}, opts))
@@ -72,5 +81,5 @@ func NewHandler(d Deps) http.Handler {
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "websocket not implemented", http.StatusNotImplemented)
 	})
-	return mux
+	return auth.OriginGuard(d.Origins, mux)
 }

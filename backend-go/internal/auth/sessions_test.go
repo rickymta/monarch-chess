@@ -1,4 +1,4 @@
-package auth
+package auth_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/auth"
 	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
@@ -35,11 +36,11 @@ func newUser(t *testing.T, env *testenv.Env, name string) uuid.UUID {
 	return id
 }
 
-func setup(t *testing.T) (*testenv.Env, *Sessions, *fakeClock, uuid.UUID) {
+func setup(t *testing.T) (*testenv.Env, *auth.Sessions, *fakeClock, uuid.UUID) {
 	t.Helper()
 	env := testenv.New(t)
 	clk := &fakeClock{t: time.Now().UTC().Truncate(time.Second)}
-	return env, NewSessions(env.Queries, clk.now), clk, newUser(t, env, "alice")
+	return env, auth.NewSessions(env.Queries, clk.now), clk, newUser(t, env, "alice")
 }
 
 func TestSessionLifecycle(t *testing.T) {
@@ -54,12 +55,12 @@ func TestSessionLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.UserID != uid || p.SessionID != sid || p.Role != RolePlayer {
+	if p.UserID != uid || p.SessionID != sid || p.Role != auth.RolePlayer {
 		t.Fatalf("principal = %+v", p)
 	}
 
 	clk.advance(31 * 24 * time.Hour)
-	if _, _, err := s.Authenticate(ctx, raw); !errors.Is(err, ErrNoSession) {
+	if _, _, err := s.Authenticate(ctx, raw); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("expired err = %v", err)
 	}
 
@@ -70,10 +71,10 @@ func TestSessionLifecycle(t *testing.T) {
 	if err := s.Revoke(ctx, uid, sid2); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Authenticate(ctx, raw2); !errors.Is(err, ErrNoSession) {
+	if _, _, err := s.Authenticate(ctx, raw2); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("revoked err = %v", err)
 	}
-	if _, _, err := s.Authenticate(ctx, "garbage"); !errors.Is(err, ErrNoSession) {
+	if _, _, err := s.Authenticate(ctx, "garbage"); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("unknown err = %v", err)
 	}
 }
@@ -83,16 +84,16 @@ func TestRevokeNoMatch(t *testing.T) {
 	ctx := context.Background()
 	_, sid, _ := s.Create(ctx, uid, "ua", "")
 	other := newUser(t, env, "bob")
-	if err := s.Revoke(ctx, other, sid); !errors.Is(err, ErrNoSession) {
+	if err := s.Revoke(ctx, other, sid); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("other user's session: %v", err)
 	}
 	if err := s.Revoke(ctx, uid, sid); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Revoke(ctx, uid, sid); !errors.Is(err, ErrNoSession) {
+	if err := s.Revoke(ctx, uid, sid); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("already revoked: %v", err)
 	}
-	if err := s.Revoke(ctx, uid, uuid.New()); !errors.Is(err, ErrNoSession) {
+	if err := s.Revoke(ctx, uid, uuid.New()); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("unknown: %v", err)
 	}
 }
@@ -112,13 +113,13 @@ func TestRevokeAllAndList(t *testing.T) {
 	if _, _, err := s.Authenticate(ctx, rawA); err != nil {
 		t.Fatalf("kept session: %v", err)
 	}
-	if _, _, err := s.Authenticate(ctx, rawB); !errors.Is(err, ErrNoSession) {
+	if _, _, err := s.Authenticate(ctx, rawB); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("revoked session: %v", err)
 	}
 	if err := s.RevokeAll(ctx, uid, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Authenticate(ctx, rawA); !errors.Is(err, ErrNoSession) {
+	if _, _, err := s.Authenticate(ctx, rawA); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("after revoke all: %v", err)
 	}
 }
@@ -148,7 +149,7 @@ func TestAuthenticateBanned(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err := s.Authenticate(ctx, raw)
-	var be *BanError
+	var be *auth.BanError
 	if !errors.As(err, &be) {
 		t.Fatalf("err = %v", err)
 	}
@@ -176,35 +177,35 @@ func TestAuthenticateBanned(t *testing.T) {
 func TestAuthenticateTouchedFlag(t *testing.T) {
 	env := testenv.New(t)
 	clk := &fakeClock{t: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)} // far from DB now()
-	s := NewSessions(env.Queries, clk.now)
+	s := auth.NewSessions(env.Queries, clk.now)
 	ctx := context.Background()
 	raw, _, err := s.Create(ctx, newUser(t, env, "carol"), "ua", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth := func() bool {
+	touch := func() bool {
 		_, touched, err := s.Authenticate(ctx, raw)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return touched
 	}
-	if auth() {
+	if touch() {
 		t.Fatal("touched right after create")
 	}
 	clk.advance(6 * time.Minute)
-	if !auth() {
+	if !touch() {
 		t.Fatal("expected touch after interval")
 	}
-	if auth() {
+	if touch() {
 		t.Fatal("second call within interval must not touch")
 	}
 	clk.advance(4 * time.Minute)
-	if auth() {
+	if touch() {
 		t.Fatal("4 min after touch must not touch")
 	}
 	clk.advance(2 * time.Minute)
-	if !auth() {
+	if !touch() {
 		t.Fatal("expected touch after another interval")
 	}
 }

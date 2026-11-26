@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/auth.proto.
  */
 export const file_monarch_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChVtb25hcmNoL3YxL2F1dGgucHJvdG8SCm1vbmFyY2gudjEiZQoPUmVnaXN0ZXJSZXF1ZXN0EhcKBWVtYWlsGAEgASgJQgi6SAVyAxj+ARIaCghwYXNzd29yZBgCIAEoCUIIukgFcgMYgAESHQoMZGlzcGxheV9uYW1lGAMgASgJQge6SARyAhhAIjkKEFJlZ2lzdGVyUmVzcG9uc2USJQoEdXNlchgBIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkiQwoMTG9naW5SZXF1ZXN0EhcKBWVtYWlsGAEgASgJQgi6SAVyAxj+ARIaCghwYXNzd29yZBgCIAEoCUIIukgFcgMYgAEiTQoNTG9naW5SZXNwb25zZRIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIVCg1zZXNzaW9uX3Rva2VuGAIgASgJIg8KDUxvZ291dFJlcXVlc3QiEAoOTG9nb3V0UmVzcG9uc2UiLQoSVmVyaWZ5RW1haWxSZXF1ZXN0EhcKBXRva2VuGAEgASgJQgi6SAVyAxiAASIVChNWZXJpZnlFbWFpbFJlc3BvbnNlIjYKG1JlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBIXCgVlbWFpbBgBIAEoCUIIukgFcgMY/gEiHgocUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZSJPChRSZXNldFBhc3N3b3JkUmVxdWVzdBIXCgV0b2tlbhgBIAEoCUIIukgFcgMYgAESHgoMbmV3X3Bhc3N3b3JkGAIgASgJQgi6SAVyAxiAASIXChVSZXNldFBhc3N3b3JkUmVzcG9uc2UiLwoXU3RhcnRHb29nbGVMb2dpblJlcXVlc3QSFAoMcmVkaXJlY3RfdXJpGAEgASgJIkQKGFN0YXJ0R29vZ2xlTG9naW5SZXNwb25zZRIZChFhdXRob3JpemF0aW9uX3VybBgBIAEoCRINCgVzdGF0ZRgCIAEoCSI5ChpDb21wbGV0ZUdvb2dsZUxvZ2luUmVxdWVzdBIMCgRjb2RlGAEgASgJEg0KBXN0YXRlGAIgASgJIlsKG0NvbXBsZXRlR29vZ2xlTG9naW5SZXNwb25zZRIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIVCg1zZXNzaW9uX3Rva2VuGAIgASgJIqwBCgtTZXNzaW9uSW5mbxIKCgJpZBgBIAEoCRISCgp1c2VyX2FnZW50GAIgASgJEgoKAmlwGAMgASgJEg8KB2N1cnJlbnQYBCABKAgSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIVChNMaXN0U2Vzc2lvbnNSZXF1ZXN0IkEKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEikKCHNlc3Npb25zGAEgAygLMhcubW9uYXJjaC52MS5TZXNzaW9uSW5mbyIqChRSZXZva2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhcKFVJldm9rZVNlc3Npb25SZXNwb25zZTLUBgoLQXV0aFNlcnZpY2USRQoIUmVnaXN0ZXISGy5tb25hcmNoLnYxLlJlZ2lzdGVyUmVxdWVzdBocLm1vbmFyY2gudjEuUmVnaXN0ZXJSZXNwb25zZRI8CgVMb2dpbhIYLm1vbmFyY2gudjEuTG9naW5SZXF1ZXN0GhkubW9uYXJjaC52MS5Mb2dpblJlc3BvbnNlEj8KBkxvZ291dBIZLm1vbmFyY2gudjEuTG9nb3V0UmVxdWVzdBoaLm1vbmFyY2gudjEuTG9nb3V0UmVzcG9uc2USTgoLVmVyaWZ5RW1haWwSHi5tb25hcmNoLnYxLlZlcmlmeUVtYWlsUmVxdWVzdBofLm1vbmFyY2gudjEuVmVyaWZ5RW1haWxSZXNwb25zZRJpChRSZXF1ZXN0UGFzc3dvcmRSZXNldBInLm1vbmFyY2gudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0GigubW9uYXJjaC52MS5SZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlElQKDVJlc2V0UGFzc3dvcmQSIC5tb25hcmNoLnYxLlJlc2V0UGFzc3dvcmRSZXF1ZXN0GiEubW9uYXJjaC52MS5SZXNldFBhc3N3b3JkUmVzcG9uc2USXQoQU3RhcnRHb29nbGVMb2dpbhIjLm1vbmFyY2gudjEuU3RhcnRHb29nbGVMb2dpblJlcXVlc3QaJC5tb25hcmNoLnYxLlN0YXJ0R29vZ2xlTG9naW5SZXNwb25zZRJmChNDb21wbGV0ZUdvb2dsZUxvZ2luEiYubW9uYXJjaC52MS5Db21wbGV0ZUdvb2dsZUxvZ2luUmVxdWVzdBonLm1vbmFyY2gudjEuQ29tcGxldGVHb29nbGVMb2dpblJlc3BvbnNlElEKDExpc3RTZXNzaW9ucxIfLm1vbmFyY2gudjEuTGlzdFNlc3Npb25zUmVxdWVzdBogLm1vbmFyY2gudjEuTGlzdFNlc3Npb25zUmVzcG9uc2USVAoNUmV2b2tlU2Vzc2lvbhIgLm1vbmFyY2gudjEuUmV2b2tlU2Vzc2lvblJlcXVlc3QaIS5tb25hcmNoLnYxLlJldm9rZVNlc3Npb25SZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
+  fileDesc("ChVtb25hcmNoL3YxL2F1dGgucHJvdG8SCm1vbmFyY2gudjEiZQoPUmVnaXN0ZXJSZXF1ZXN0EhcKBWVtYWlsGAEgASgJQgi6SAVyAxj+ARIaCghwYXNzd29yZBgCIAEoCUIIukgFcgMYgAESHQoMZGlzcGxheV9uYW1lGAMgASgJQge6SARyAhhAIlAKEFJlZ2lzdGVyUmVzcG9uc2USJQoEdXNlchgBIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSFQoNc2Vzc2lvbl90b2tlbhgCIAEoCSJDCgxMb2dpblJlcXVlc3QSFwoFZW1haWwYASABKAlCCLpIBXIDGP4BEhoKCHBhc3N3b3JkGAIgASgJQgi6SAVyAxiAASJNCg1Mb2dpblJlc3BvbnNlEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5EhUKDXNlc3Npb25fdG9rZW4YAiABKAkiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZSItChJWZXJpZnlFbWFpbFJlcXVlc3QSFwoFdG9rZW4YASABKAlCCLpIBXIDGIABIhUKE1ZlcmlmeUVtYWlsUmVzcG9uc2UiIAoeUmVzZW5kVmVyaWZpY2F0aW9uRW1haWxSZXF1ZXN0IiEKH1Jlc2VuZFZlcmlmaWNhdGlvbkVtYWlsUmVzcG9uc2UiNgobUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXF1ZXN0EhcKBWVtYWlsGAEgASgJQgi6SAVyAxj+ASIeChxSZXF1ZXN0UGFzc3dvcmRSZXNldFJlc3BvbnNlIk8KFFJlc2V0UGFzc3dvcmRSZXF1ZXN0EhcKBXRva2VuGAEgASgJQgi6SAVyAxiAARIeCgxuZXdfcGFzc3dvcmQYAiABKAlCCLpIBXIDGIABIhcKFVJlc2V0UGFzc3dvcmRSZXNwb25zZSIvChdTdGFydEdvb2dsZUxvZ2luUmVxdWVzdBIUCgxyZWRpcmVjdF91cmkYASABKAkiRAoYU3RhcnRHb29nbGVMb2dpblJlc3BvbnNlEhkKEWF1dGhvcml6YXRpb25fdXJsGAEgASgJEg0KBXN0YXRlGAIgASgJIjkKGkNvbXBsZXRlR29vZ2xlTG9naW5SZXF1ZXN0EgwKBGNvZGUYASABKAkSDQoFc3RhdGUYAiABKAkiWwobQ29tcGxldGVHb29nbGVMb2dpblJlc3BvbnNlEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5EhUKDXNlc3Npb25fdG9rZW4YAiABKAkirAEKC1Nlc3Npb25JbmZvEgoKAmlkGAEgASgJEhIKCnVzZXJfYWdlbnQYAiABKAkSCgoCaXAYAyABKAkSDwoHY3VycmVudBgEIAEoCBIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3NlZW5fYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhUKE0xpc3RTZXNzaW9uc1JlcXVlc3QiQQoUTGlzdFNlc3Npb25zUmVzcG9uc2USKQoIc2Vzc2lvbnMYASADKAsyFy5tb25hcmNoLnYxLlNlc3Npb25JbmZvIioKFFJldm9rZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiFwoVUmV2b2tlU2Vzc2lvblJlc3BvbnNlMsgHCgtBdXRoU2VydmljZRJFCghSZWdpc3RlchIbLm1vbmFyY2gudjEuUmVnaXN0ZXJSZXF1ZXN0GhwubW9uYXJjaC52MS5SZWdpc3RlclJlc3BvbnNlEjwKBUxvZ2luEhgubW9uYXJjaC52MS5Mb2dpblJlcXVlc3QaGS5tb25hcmNoLnYxLkxvZ2luUmVzcG9uc2USPwoGTG9nb3V0EhkubW9uYXJjaC52MS5Mb2dvdXRSZXF1ZXN0GhoubW9uYXJjaC52MS5Mb2dvdXRSZXNwb25zZRJOCgtWZXJpZnlFbWFpbBIeLm1vbmFyY2gudjEuVmVyaWZ5RW1haWxSZXF1ZXN0Gh8ubW9uYXJjaC52MS5WZXJpZnlFbWFpbFJlc3BvbnNlEnIKF1Jlc2VuZFZlcmlmaWNhdGlvbkVtYWlsEioubW9uYXJjaC52MS5SZXNlbmRWZXJpZmljYXRpb25FbWFpbFJlcXVlc3QaKy5tb25hcmNoLnYxLlJlc2VuZFZlcmlmaWNhdGlvbkVtYWlsUmVzcG9uc2USaQoUUmVxdWVzdFBhc3N3b3JkUmVzZXQSJy5tb25hcmNoLnYxLlJlcXVlc3RQYXNzd29yZFJlc2V0UmVxdWVzdBooLm1vbmFyY2gudjEuUmVxdWVzdFBhc3N3b3JkUmVzZXRSZXNwb25zZRJUCg1SZXNldFBhc3N3b3JkEiAubW9uYXJjaC52MS5SZXNldFBhc3N3b3JkUmVxdWVzdBohLm1vbmFyY2gudjEuUmVzZXRQYXNzd29yZFJlc3BvbnNlEl0KEFN0YXJ0R29vZ2xlTG9naW4SIy5tb25hcmNoLnYxLlN0YXJ0R29vZ2xlTG9naW5SZXF1ZXN0GiQubW9uYXJjaC52MS5TdGFydEdvb2dsZUxvZ2luUmVzcG9uc2USZgoTQ29tcGxldGVHb29nbGVMb2dpbhImLm1vbmFyY2gudjEuQ29tcGxldGVHb29nbGVMb2dpblJlcXVlc3QaJy5tb25hcmNoLnYxLkNvbXBsZXRlR29vZ2xlTG9naW5SZXNwb25zZRJRCgxMaXN0U2Vzc2lvbnMSHy5tb25hcmNoLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIC5tb25hcmNoLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlElQKDVJldm9rZVNlc3Npb24SIC5tb25hcmNoLnYxLlJldm9rZVNlc3Npb25SZXF1ZXN0GiEubW9uYXJjaC52MS5SZXZva2VTZXNzaW9uUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.RegisterRequest
@@ -52,6 +52,14 @@ export type RegisterResponse = Message<"monarch.v1.RegisterResponse"> & {
    * @generated from field: monarch.v1.UserSummary user = 1;
    */
   user?: UserSummary | undefined;
+
+  /**
+   * Populated only for native clients (requests without an Origin header);
+   * browsers use the HttpOnly cookie.
+   *
+   * @generated from field: string session_token = 2;
+   */
+  sessionToken: string;
 };
 
 /**
@@ -93,7 +101,8 @@ export type LoginResponse = Message<"monarch.v1.LoginResponse"> & {
   user?: UserSummary | undefined;
 
   /**
-   * Token for native gRPC clients; browsers use the HttpOnly cookie.
+   * Populated only for native clients (requests without an Origin header);
+   * browsers use the HttpOnly cookie.
    *
    * @generated from field: string session_token = 2;
    */
@@ -164,6 +173,32 @@ export const VerifyEmailResponseSchema: GenMessage<VerifyEmailResponse> = /*@__P
   messageDesc(file_monarch_v1_auth, 7);
 
 /**
+ * @generated from message monarch.v1.ResendVerificationEmailRequest
+ */
+export type ResendVerificationEmailRequest = Message<"monarch.v1.ResendVerificationEmailRequest"> & {
+};
+
+/**
+ * Describes the message monarch.v1.ResendVerificationEmailRequest.
+ * Use `create(ResendVerificationEmailRequestSchema)` to create a new message.
+ */
+export const ResendVerificationEmailRequestSchema: GenMessage<ResendVerificationEmailRequest> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_auth, 8);
+
+/**
+ * @generated from message monarch.v1.ResendVerificationEmailResponse
+ */
+export type ResendVerificationEmailResponse = Message<"monarch.v1.ResendVerificationEmailResponse"> & {
+};
+
+/**
+ * Describes the message monarch.v1.ResendVerificationEmailResponse.
+ * Use `create(ResendVerificationEmailResponseSchema)` to create a new message.
+ */
+export const ResendVerificationEmailResponseSchema: GenMessage<ResendVerificationEmailResponse> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_auth, 9);
+
+/**
  * @generated from message monarch.v1.RequestPasswordResetRequest
  */
 export type RequestPasswordResetRequest = Message<"monarch.v1.RequestPasswordResetRequest"> & {
@@ -178,7 +213,7 @@ export type RequestPasswordResetRequest = Message<"monarch.v1.RequestPasswordRes
  * Use `create(RequestPasswordResetRequestSchema)` to create a new message.
  */
 export const RequestPasswordResetRequestSchema: GenMessage<RequestPasswordResetRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 8);
+  messageDesc(file_monarch_v1_auth, 10);
 
 /**
  * @generated from message monarch.v1.RequestPasswordResetResponse
@@ -191,7 +226,7 @@ export type RequestPasswordResetResponse = Message<"monarch.v1.RequestPasswordRe
  * Use `create(RequestPasswordResetResponseSchema)` to create a new message.
  */
 export const RequestPasswordResetResponseSchema: GenMessage<RequestPasswordResetResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 9);
+  messageDesc(file_monarch_v1_auth, 11);
 
 /**
  * @generated from message monarch.v1.ResetPasswordRequest
@@ -213,7 +248,7 @@ export type ResetPasswordRequest = Message<"monarch.v1.ResetPasswordRequest"> & 
  * Use `create(ResetPasswordRequestSchema)` to create a new message.
  */
 export const ResetPasswordRequestSchema: GenMessage<ResetPasswordRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 10);
+  messageDesc(file_monarch_v1_auth, 12);
 
 /**
  * @generated from message monarch.v1.ResetPasswordResponse
@@ -226,7 +261,7 @@ export type ResetPasswordResponse = Message<"monarch.v1.ResetPasswordResponse"> 
  * Use `create(ResetPasswordResponseSchema)` to create a new message.
  */
 export const ResetPasswordResponseSchema: GenMessage<ResetPasswordResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 11);
+  messageDesc(file_monarch_v1_auth, 13);
 
 /**
  * @generated from message monarch.v1.StartGoogleLoginRequest
@@ -243,7 +278,7 @@ export type StartGoogleLoginRequest = Message<"monarch.v1.StartGoogleLoginReques
  * Use `create(StartGoogleLoginRequestSchema)` to create a new message.
  */
 export const StartGoogleLoginRequestSchema: GenMessage<StartGoogleLoginRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 12);
+  messageDesc(file_monarch_v1_auth, 14);
 
 /**
  * @generated from message monarch.v1.StartGoogleLoginResponse
@@ -265,7 +300,7 @@ export type StartGoogleLoginResponse = Message<"monarch.v1.StartGoogleLoginRespo
  * Use `create(StartGoogleLoginResponseSchema)` to create a new message.
  */
 export const StartGoogleLoginResponseSchema: GenMessage<StartGoogleLoginResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 13);
+  messageDesc(file_monarch_v1_auth, 15);
 
 /**
  * @generated from message monarch.v1.CompleteGoogleLoginRequest
@@ -287,7 +322,7 @@ export type CompleteGoogleLoginRequest = Message<"monarch.v1.CompleteGoogleLogin
  * Use `create(CompleteGoogleLoginRequestSchema)` to create a new message.
  */
 export const CompleteGoogleLoginRequestSchema: GenMessage<CompleteGoogleLoginRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 14);
+  messageDesc(file_monarch_v1_auth, 16);
 
 /**
  * @generated from message monarch.v1.CompleteGoogleLoginResponse
@@ -309,7 +344,7 @@ export type CompleteGoogleLoginResponse = Message<"monarch.v1.CompleteGoogleLogi
  * Use `create(CompleteGoogleLoginResponseSchema)` to create a new message.
  */
 export const CompleteGoogleLoginResponseSchema: GenMessage<CompleteGoogleLoginResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 15);
+  messageDesc(file_monarch_v1_auth, 17);
 
 /**
  * @generated from message monarch.v1.SessionInfo
@@ -351,7 +386,7 @@ export type SessionInfo = Message<"monarch.v1.SessionInfo"> & {
  * Use `create(SessionInfoSchema)` to create a new message.
  */
 export const SessionInfoSchema: GenMessage<SessionInfo> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 16);
+  messageDesc(file_monarch_v1_auth, 18);
 
 /**
  * @generated from message monarch.v1.ListSessionsRequest
@@ -364,7 +399,7 @@ export type ListSessionsRequest = Message<"monarch.v1.ListSessionsRequest"> & {
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 17);
+  messageDesc(file_monarch_v1_auth, 19);
 
 /**
  * @generated from message monarch.v1.ListSessionsResponse
@@ -381,7 +416,7 @@ export type ListSessionsResponse = Message<"monarch.v1.ListSessionsResponse"> & 
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 18);
+  messageDesc(file_monarch_v1_auth, 20);
 
 /**
  * @generated from message monarch.v1.RevokeSessionRequest
@@ -398,7 +433,7 @@ export type RevokeSessionRequest = Message<"monarch.v1.RevokeSessionRequest"> & 
  * Use `create(RevokeSessionRequestSchema)` to create a new message.
  */
 export const RevokeSessionRequestSchema: GenMessage<RevokeSessionRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 19);
+  messageDesc(file_monarch_v1_auth, 21);
 
 /**
  * @generated from message monarch.v1.RevokeSessionResponse
@@ -411,7 +446,7 @@ export type RevokeSessionResponse = Message<"monarch.v1.RevokeSessionResponse"> 
  * Use `create(RevokeSessionResponseSchema)` to create a new message.
  */
 export const RevokeSessionResponseSchema: GenMessage<RevokeSessionResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_auth, 20);
+  messageDesc(file_monarch_v1_auth, 22);
 
 /**
  * @generated from service monarch.v1.AuthService
@@ -448,6 +483,14 @@ export const AuthService: GenService<{
     methodKind: "unary";
     input: typeof VerifyEmailRequestSchema;
     output: typeof VerifyEmailResponseSchema;
+  },
+  /**
+   * @generated from rpc monarch.v1.AuthService.ResendVerificationEmail
+   */
+  resendVerificationEmail: {
+    methodKind: "unary";
+    input: typeof ResendVerificationEmailRequestSchema;
+    output: typeof ResendVerificationEmailResponseSchema;
   },
   /**
    * @generated from rpc monarch.v1.AuthService.RequestPasswordReset
