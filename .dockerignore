@@ -1,0 +1,15 @@
+# Build context is the repo root; only backend-go/, frontend/ and deploy/ are needed.
+.git
+.Codex
+.claude
+.openai
+**/node_modules
+**/dist
+backend-go/tmp
+backend-go/bin
+docs
+backend
+drizzle
+scripts
+**/.env
+**/.DS_Store
