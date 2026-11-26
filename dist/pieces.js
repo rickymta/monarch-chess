@@ -5,8 +5,8 @@ const heights = {k:1.05,q:.99,b:.93,n:.90,r:.83,p:.76};
 export function createPieces() {
   const material=(color,roughness,metalness)=>new T.MeshStandardMaterial({color,roughness,metalness});
   const palettes={
-    w:[material(0xe6cda3,.32,.13),material(0xe1a747,.28,.52),material(0x644436,.54,.16),material(0x963949,.31,.22)],
-    b:[material(0x332d39,.35,.22),material(0xc29358,.31,.49),material(0x18131d,.48,.19),material(0x9d354d,.30,.25)]
+    w:[material(0xeee0bd,.32,.13),material(0xe1a747,.28,.52),material(0x644436,.54,.16),material(0x963949,.31,.22)],
+    b:[material(0x173b36,.35,.22),material(0xc29358,.31,.49),material(0x18131d,.48,.19),material(0x2cad89,.30,.25)]
   };
   const geometryByType = new Map();
 
@@ -154,6 +154,32 @@ export function createPieces() {
           line([[-.191,.607,.056],[-.109,.497,.116],[0,.447,.129],
             [.109,.497,.116],[.191,.607,.056]],.012);
         }
+      }
+    }
+    // A cut brass plinth and a band of alternating enamel lozenges
+    // carry the heraldic motif around the full circumference.
+    rings([[.077,base-.024],[.086,base-.007,.022],[.105,base-.016,.022],[.115,base-.039]],8,0,1);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      add(new T.OctahedronGeometry(.021).scale(1,.65,.38)
+        .translate(0,.091,base-.009).rotateY(a),3);
+    }
+    if(type==='k'||type==='q'||type==='b'){
+      const mantle=type==='k'?.65:type==='q'?.61:.57;
+      for(let i=0;i<7;i++){
+        const a=Math.PI*.55+i*Math.PI*.15;
+        const fold=new T.Shape();
+        fold.moveTo(-.038,.133);fold.quadraticCurveTo(-.017,.36,-.028,mantle);
+        fold.lineTo(.029,mantle);fold.quadraticCurveTo(.014,.36,.042,.142);
+        fold.lineTo(0,.109);fold.closePath();
+        const cloth=new T.ExtrudeGeometry(fold,{depth:.016,bevelEnabled:false});
+        const vertices=cloth.getAttribute('position');
+        for(let j=0;j<vertices.count;j++){
+          const t=(vertices.getY(j)-.11)/(mantle-.11);
+          vertices.setZ(j,vertices.getZ(j)+.215-.076*Math.sin(Math.PI*t)-.043*t);
+        }
+        cloth.computeVertexNormals();
+        add(cloth.rotateY(a),i%3===0?1:0);
       }
     }
     return layers;

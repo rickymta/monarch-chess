@@ -67,6 +67,7 @@ export function createBoard(container, choose) {
   const boardPlane=new T.Plane(new T.Vector3(0,1,0),-.0375);
   let targets=new Set(), turn='w';
   renderer.domElement.addEventListener('click',event=>{
+    if(event.button!==0)return;
     const bounds=renderer.domElement.getBoundingClientRect();
     pointer.set((event.clientX-bounds.left)/bounds.width*2-1,1-(event.clientY-bounds.top)/bounds.height*2);
     hit.setFromCamera(pointer,camera);
@@ -97,13 +98,42 @@ export function createBoard(container, choose) {
     labels.add(m);
   }
   let angle=0, frame=0, distance=17, rotation, glowStart=null, key;
+  const canvas=renderer.domElement;
+  let elevation=Math.atan2(.82,.60), drag=null;
+  canvas.addEventListener('contextmenu',event=>event.preventDefault());
+  canvas.addEventListener('pointerdown',event=>{
+    if(event.button!==2||drag)return;
+    event.preventDefault();
+    rotation=null;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY};
+    canvas.setPointerCapture(event.pointerId);
+    canvas.style.cursor='grabbing';
+  });
+  canvas.addEventListener('pointermove',event=>{
+    if(drag?.id!==event.pointerId)return;
+    const sensitivity=Math.PI/Math.max(canvas.clientHeight,240);
+    angle-=(event.clientX-drag.x)*sensitivity;
+    elevation=T.MathUtils.clamp(elevation+(event.clientY-drag.y)*sensitivity,.28,1.49);
+    drag.x=event.clientX;drag.y=event.clientY;
+    schedule();
+  });
+  function endDrag(event){
+    if(drag?.id!==event.pointerId)return;
+    drag=null;
+    canvas.style.cursor='';
+    if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
+  }
+  canvas.addEventListener('pointerup',endDrag);
+  canvas.addEventListener('pointercancel',endDrag);
+  canvas.addEventListener('lostpointercapture',endDrag);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const ease=t=>t*t*(3-2*t);
   const progress=(now,start,duration)=>Math.min(1,Math.max(0,(now-start)/duration));
   function render(){
     if(container.hidden)return;
     const framing=distance*(1+.27*Math.abs(Math.sin(2*angle)));
-    camera.position.set(Math.sin(angle)*framing*.60,framing*.82,Math.cos(angle)*framing*.60);
+    const horizontal=framing*Math.cos(elevation);
+    camera.position.set(Math.sin(angle)*horizontal,framing*Math.sin(elevation),Math.cos(angle)*horizontal);
     camera.lookAt(0,.16,0);
     renderer.render(scene,camera);
   }
@@ -162,7 +192,8 @@ export function createBoard(container, choose) {
       label(String(8-i),flipped?4.17:-4.17,i-3.5);
     }
     if(flipped)for(const m of labels.children)m.rotateZ(Math.PI);
-    const end=flipped?Math.PI:0;
+    const facing=flipped?Math.PI:0;
+    const end=angle+Math.atan2(Math.sin(facing-angle),Math.cos(facing-angle));
     if(animate&&!reduced.matches){
       rotation={from:angle,to:end,start:performance.now()};
       schedule();
