@@ -19,21 +19,25 @@ type Bus struct{ rdb *redis.Client }
 // NewBus returns a Bus on rdb.
 func NewBus(rdb *redis.Client) *Bus { return &Bus{rdb: rdb} }
 
+// publishScript increments the topic sequence and publishes in one atomic
+// step, so subscribers see sequence numbers in order and a failed publish
+// cannot leave a gap. The published message is "<seq>\n<protojson>".
+var publishScript = redis.NewScript(`
+local s = redis.call('INCR', KEYS[1])
+redis.call('PUBLISH', KEYS[2], s .. '\n' .. ARGV[1])
+return s`)
+
 // Publish stamps ev with topic and the next per-topic sequence number and
 // fans it out. ev itself is not modified.
 func (b *Bus) Publish(ctx context.Context, topic string, ev *monarchv1.ServerEvent) error {
-	seq, err := b.rdb.Incr(ctx, seqKey(topic)).Result()
-	if err != nil {
-		return fmt.Errorf("realtime: next seq: %w", err)
-	}
 	out := proto.Clone(ev).(*monarchv1.ServerEvent)
 	out.Topic = topic
-	out.Seq = uint64(seq)
+	out.Seq = 0 // assigned by the script
 	payload, err := protojson.Marshal(out)
 	if err != nil {
 		return fmt.Errorf("realtime: encode event: %w", err)
 	}
-	if err := b.rdb.Publish(ctx, eventChannel(topic), payload).Err(); err != nil {
+	if err := publishScript.Run(ctx, b.rdb, []string{seqKey(topic), eventChannel(topic)}, string(payload)).Err(); err != nil {
 		return fmt.Errorf("realtime: publish: %w", err)
 	}
 	return nil

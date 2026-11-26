@@ -3,7 +3,9 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,11 +45,12 @@ type Hub struct {
 	ps   *redis.PubSub
 	done chan struct{} // closed when Run returns
 
-	subMu sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
-	mu    sync.Mutex
-	topic map[string]*topicState
-	users map[uuid.UUID]map[*conn]struct{}
-	all   map[*conn]struct{}
+	subMu   sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
+	mu      sync.Mutex
+	closing bool // set by Run under mu; no registration after this
+	topic   map[string]*topicState
+	users   map[uuid.UUID]map[*conn]struct{}
+	all     map[*conn]struct{}
 
 	wg sync.WaitGroup // serving goroutines
 }
@@ -126,9 +129,10 @@ func (h *Hub) Run(ctx context.Context) error {
 		}
 	}
 
+	h.mu.Lock()
+	h.closing = true
 	close(h.done)
 	_ = h.ps.Close()
-	h.mu.Lock()
 	for c := range h.all {
 		c.kick(1001, "server shutting down")
 	}
@@ -148,12 +152,22 @@ func (h *Hub) markReady(topic string) {
 }
 
 func (h *Hub) dispatch(topic, payload string) {
+	seqStr, body, ok := strings.Cut(payload, "\n")
+	seq, err := strconv.ParseUint(seqStr, 10, 64)
+	if !ok || err != nil {
+		h.o.Log.Warn("realtime: dropping event without sequence", "topic", topic)
+		return
+	}
 	var ev monarchv1.ServerEvent
-	if err := protojson.Unmarshal([]byte(payload), &ev); err != nil {
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(body), &ev); err != nil {
 		h.o.Log.Warn("realtime: dropping malformed event", "topic", topic, "err", err)
 		return
 	}
-	msg := []byte(payload)
+	ev.Seq = seq
+	msg, err := protojson.Marshal(&ev)
+	if err != nil {
+		return
+	}
 	h.mu.Lock()
 	var conns []*conn
 	if st := h.topic[topic]; st != nil {
@@ -200,6 +214,12 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 	var ready []chan struct{}
 	var subscribe []string
 	h.mu.Lock()
+	if h.closing {
+		h.mu.Unlock()
+		h.subMu.Unlock()
+		return nil, errShuttingDown
+	}
+	h.wg.Add(1) // under mu so it cannot race Run's Wait
 	h.all[c] = struct{}{}
 	if h.users[c.userID] == nil {
 		h.users[c.userID] = map[*conn]struct{}{}
@@ -224,6 +244,7 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 	h.subMu.Unlock()
 	if err != nil {
 		h.unregister(c)
+		h.wg.Done()
 		return nil, err
 	}
 	if first {
@@ -293,6 +314,8 @@ func (h *Hub) presenceLoop(ctx context.Context) {
 		}
 	}
 }
+
+var errShuttingDown = errors.New("realtime: hub shutting down")
 
 // Tickets returns the ticket store the hub redeems from.
 func (h *Hub) Tickets() *Tickets { return h.o.Tickets }

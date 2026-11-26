@@ -97,8 +97,6 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept already replied
 	}
-	h.wg.Add(1)
-	defer h.wg.Done()
 	h.serve(r.Context(), ws, userID)
 }
 
@@ -118,10 +116,15 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID uuid.UUID
 	c.send <- hello // first in the queue, so it is always the first message
 
 	ready, err := h.register(ctx, c)
+	if errors.Is(err, errShuttingDown) {
+		_ = ws.Close(websocket.StatusGoingAway, "server shutting down")
+		return
+	}
 	if err != nil {
 		_ = ws.Close(websocket.StatusInternalError, "internal error")
 		return
 	}
+	defer h.wg.Done()
 	defer h.unregister(c)
 
 	// Do not release the hello until Redis confirmed the subscriptions, so an
@@ -164,6 +167,9 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID uuid.UUID
 			return
 		case <-ctx.Done():
 			ws.CloseNow()
+			return
+		case <-h.done:
+			_ = ws.Close(websocket.StatusGoingAway, "server shutting down")
 			return
 		case msg := <-c.send:
 			wctx, wcancel := context.WithTimeout(ctx, writeTimeout)

@@ -427,3 +427,78 @@ func TestIssueTicketRequiresLogin(t *testing.T) {
 		t.Fatal("expected hello")
 	}
 }
+
+func TestConcurrentPublishSeqInOrder(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c)
+	const n = 200
+	var wg sync.WaitGroup
+	for g := 0; g < 20; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < n/20; i++ {
+				if err := a.bus.Publish(context.Background(), realtime.UserTopic(user), pointsEvent("c")); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	for want := uint64(1); want <= n; want++ {
+		if ev := readEvent(t, c); ev.Seq != want {
+			t.Fatalf("seq = %d, want %d", ev.Seq, want)
+		}
+	}
+	wg.Wait()
+}
+
+func TestShutdownRacingNewConnections(t *testing.T) {
+	env := testenv.New(t)
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	for round := 0; round < 5; round++ {
+		hub := realtime.NewHub(realtime.HubOptions{
+			Redis: env.Redis, Tickets: realtime.NewTickets(env.Redis, 0), Users: &fakeUsers{},
+			PingInterval: 50 * time.Millisecond,
+			Log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); _ = hub.Run(ctx) }()
+		srv := httptest.NewServer(hub)
+		var wg sync.WaitGroup
+		for i := 0; i < 10; i++ {
+			tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New())
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				dctx, dcancel := context.WithTimeout(context.Background(), 8*time.Second)
+				defer dcancel()
+				c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
+				if err != nil {
+					return
+				}
+				defer c.CloseNow()
+				for { // keep answering pings like a live client until closed
+					if _, _, err := c.Read(dctx); err != nil {
+						return
+					}
+				}
+			}()
+		}
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("round %d: Run did not return", round)
+		}
+		wg.Wait()
+		srv.Close()
+	}
+}
