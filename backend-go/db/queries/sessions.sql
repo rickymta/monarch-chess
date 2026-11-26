@@ -15,7 +15,7 @@ WHERE s.token_hash = @token_hash;
 UPDATE sessions SET last_seen_at = @last_seen_at, expires_at = @expires_at
 WHERE id = @id;
 
--- name: RevokeSession :exec
+-- name: RevokeSession :execrows
 UPDATE sessions SET revoked_at = @at
 WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL;
 
