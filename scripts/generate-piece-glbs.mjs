@@ -3,6 +3,7 @@ import * as T from '../dist/three.module.js';
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {expandedIds,createExpandedSet} from './models/expanded.mjs';
 
 const models={
   classic:'dist/sets/classic.js',spires:'dist/sets/spires.js',guard:'dist/sets/guard.js',
@@ -87,8 +88,12 @@ function encodeSet(build){
   return Buffer.concat([header,json,Buffer.alloc(jsonSize-json.length,0x20),binaryHeader,...chunks]);
 }
 
-for(const [id,path] of Object.entries(models)){
-  const data=encodeSet(await originalFactory(path));
+const selected=process.argv.slice(2);
+const available=[...Object.keys(models),...expandedIds];
+for(const id of selected.length?selected:available){
+  if(!available.includes(id))throw new Error('Unknown piece set: '+id);
+  const build=expandedIds.includes(id)?createExpandedSet(id):await originalFactory(models[id]);
+  const data=encodeSet(build);
   const destination=new URL('assets/pieces3d/'+id+'/v1/',root);
   await mkdir(destination,{recursive:true});
   await writeFile(new URL('model.glb',destination),data);
