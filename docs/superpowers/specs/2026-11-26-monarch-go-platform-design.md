@@ -334,6 +334,10 @@ Log JSON bằng slog; `/metrics` cho Prometheus (số kết nối WebSocket, vá
 13. Khách chưa đăng nhập được xem ván live và bảng xếp hạng.
 14. Trong ván online, mỗi bên hiện bộ quân của chính mình như hiện tại. Lựa chọn của mỗi bên được lưu vào ván lúc bắt đầu. Mặt bàn lấy theo người tạo phòng; với ván ghép tự động thì lấy theo bên trắng.
 
+## 12b. Thứ tự triển khai (chủ dự án chốt sau khi duyệt)
+
+Làm backend trước, rồi admin, rồi hạ tầng; **frontend người chơi làm cuối cùng**. Bộ giao diện quân cờ đang được làm lại ở chỗ khác, nên chưa port `chess-ui` và chưa sao chép assets cho đến giai đoạn frontend. Lộ trình chi tiết ở `docs/superpowers/plans/2026-11-26-monarch-go-platform-roadmap.md`.
+
 ## 13. Để lại cho builder
 
 - Chọn thư viện luật cờ Go cụ thể, kèm bộ test luật đặc biệt.
