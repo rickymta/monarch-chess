@@ -1,4 +1,4 @@
-// Command migrate runs embedded goose migrations: migrate up|down|status.
+// Command migrate runs embedded goose migrations: migrate up|down|status|seed.
 package main
 
 import (
@@ -10,6 +10,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"monarch/backend/db/assetseed"
 	"monarch/backend/db/migrations"
 )
 
@@ -22,7 +23,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("usage: migrate up|down|status")
+		return fmt.Errorf("usage: migrate up|down|status|seed")
 	}
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -40,6 +41,8 @@ func run(args []string) error {
 	}
 	ctx := context.Background()
 	switch args[0] {
+	case "seed":
+		return assetseed.Apply(ctx, db)
 	case "up":
 		return goose.UpContext(ctx, db, ".")
 	case "down":
@@ -47,6 +50,6 @@ func run(args []string) error {
 	case "status":
 		return goose.StatusContext(ctx, db, ".")
 	default:
-		return fmt.Errorf("unknown command %q (want up|down|status)", args[0])
+		return fmt.Errorf("unknown command %q (want up|down|status|seed)", args[0])
 	}
 }
