@@ -38,59 +38,41 @@ dialog.addEventListener('close',()=>{
   if(move&&['q','r','b','n'].includes(dialog.returnValue))play({...move,promotion:dialog.returnValue});
 });
 function play(move){
-  game.move(move);
+  const played=game.move(move);
   selected=null;legal=[];
-  draw();
-  if(computerTurn())timer=setTimeout(reply,300);
+  draw(played);
+  if(computerTurn())timer=setTimeout(reply,340);
 }
-const value={p:100,n:320,b:330,r:500,q:900,k:0};
-function score(){
-  if(game.isCheckmate())return game.turn()==='w'?100000:-100000;
-  if(game.isDraw())return 0;
-  return game.board().flat().reduce((total,p)=>{
-    if(!p)return total;
-    const x=p.square.charCodeAt(0)-97, y=Number(p.square[1])-1;
-    const center=7-Math.abs(3.5-x)-Math.abs(3.5-y);
-    const bonus=p.type==='p'?(p.color==='w'?y:7-y)*5:p.type==='k'?0:center*4;
-    return total+(p.color==='b'?1:-1)*(value[p.type]+bonus);
-  },0);
-}
+const worker=new Worker(new URL('./computer.js',import.meta.url),{type:'module'});
+let requestId=0;
 function reply(){
-  if(!computerTurn())return;
-  let best, bestScore=-Infinity;
-  for(const move of game.moves({verbose:true})){
-    game.move(move);
-    let worst=Infinity;
-    const replies=game.moves({verbose:true});
-    if(!replies.length)worst=score();
-    for(const response of replies){
-      game.move(response);worst=Math.min(worst,score());game.undo();
-      if(worst<bestScore)break;
-    }
-    game.undo();
-    const adjusted=worst+Math.random()*.8;
-    if(adjusted>bestScore){bestScore=adjusted;best=move;}
-  }
-  if(best)play(best);
+  if(computerTurn())worker.postMessage({id:++requestId,history:game.history()});
+}
+worker.addEventListener('message',({data:{id,move}})=>{
+  if(id===requestId&&move&&computerTurn())play(move);
+});
+function cancelReply(){
+  clearTimeout(timer);
+  requestId++;
 }
 function reset(){
-  clearTimeout(timer);
+  cancelReply();
   pending=null;
   if(dialog.open)dialog.close();
   game.reset();selected=null;legal=[];draw();
 }
-function draw(){
+function draw(move){
   const board=game.board(), targets=new Set(legal.map(m=>m.to)), history=game.history({verbose:true}), previous=history.at(-1);
   const last=previous?new Set([previous.from,previous.to]):null;
+  const viewChanged=scene.hidden!==flatView;
   scene.hidden=flatView;
   flat.hidden=!flatView;
   const toggle=byId('toggle');
   toggle.textContent=flatView?'3D':'2D';
   toggle.setAttribute('aria-pressed',String(flatView));
-  if(!flatView){
-    board3d.resize();
-    board3d.update(board,selected,targets,last);
-  }else{
+  if(viewChanged&&!flatView)board3d.resize();
+  board3d?.update(board,selected,targets,last,move);
+  if(flatView){
     const focused=document.activeElement?.dataset.square;
     const cells=[];
     for(let row=0;row<8;row++)for(let col=0;col<8;col++){
@@ -132,7 +114,7 @@ function draw(){
 mode.addEventListener('change',reset);
 byId('reset').addEventListener('click',reset);
 byId('undo').addEventListener('click',()=>{
-  clearTimeout(timer);
+  cancelReply();
   game.undo();
   if(mode.value==='cpu'&&game.turn()==='b')game.undo();
   selected=null;legal=[];draw();
