@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -41,7 +43,7 @@ func TestInterceptor(t *testing.T) {
 	run := func(public map[string]bool, token string, cookie bool) (*stubAccount, error) {
 		stub := &stubAccount{}
 		mux := http.NewServeMux()
-		mux.Handle(monarchv1connect.NewAccountServiceHandler(stub, connect.WithInterceptors(NewInterceptor(s, public))))
+		mux.Handle(monarchv1connect.NewAccountServiceHandler(stub, connect.WithInterceptors(NewInterceptor(s, public, false))))
 		srv := httptest.NewServer(mux)
 		defer srv.Close()
 		var opts []connect.ClientOption
@@ -116,4 +118,51 @@ func TestInterceptor(t *testing.T) {
 			t.Fatalf("public err=%v calls=%d got=%v", err, stub.calls, stub.got)
 		}
 	})
+}
+
+func TestInterceptorSlidingCookie(t *testing.T) {
+	_, s, clk, uid := setup(t)
+	ctx := context.Background()
+	raw, _, err := s.Create(ctx, uid, "ua", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle(monarchv1connect.NewAccountServiceHandler(&stubAccount{}, connect.WithInterceptors(NewInterceptor(s, PublicProcedures, true))))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	client := monarchv1connect.NewAccountServiceClient(srv.Client(), srv.URL)
+
+	call := func(cookie bool) string {
+		req := connect.NewRequest(&monarchv1.GetMeRequest{})
+		if cookie {
+			req.Header().Set("Cookie", CookieName+"="+raw)
+		} else {
+			req.Header().Set("Authorization", "Bearer "+raw)
+		}
+		resp, err := client.GetMe(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Header().Get("Set-Cookie")
+	}
+
+	if c := call(true); c != "" {
+		t.Fatalf("fresh session got cookie %q", c)
+	}
+	clk.advance(6 * time.Minute)
+	c := call(true)
+	for _, want := range []string{CookieName + "=" + raw, "Max-Age=2592000", "HttpOnly", "SameSite=Lax", "Path=/", "Secure"} {
+		if !strings.Contains(c, want) {
+			t.Fatalf("Set-Cookie %q missing %q", c, want)
+		}
+	}
+	if c := call(true); c != "" {
+		t.Fatalf("second call got cookie %q", c)
+	}
+	// A bearer call that slides the session still never gets a cookie.
+	clk.advance(6 * time.Minute)
+	if c := call(false); c != "" {
+		t.Fatalf("bearer got cookie %q", c)
+	}
 }

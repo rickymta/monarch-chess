@@ -80,18 +80,19 @@ func (s *Sessions) Create(ctx context.Context, userID uuid.UUID, userAgent, ip s
 
 // Authenticate resolves a raw token to a Principal. It returns ErrNoSession
 // for unknown, revoked or expired sessions and *BanError for banned users.
-// Expiry slides: at most every touchInterval it is pushed to now + SessionTTL.
-func (s *Sessions) Authenticate(ctx context.Context, raw string) (Principal, error) {
+// Expiry slides: when it lags now + SessionTTL by at least touchInterval it is
+// pushed forward and touched is true (callers then refresh the cookie).
+func (s *Sessions) Authenticate(ctx context.Context, raw string) (p Principal, touched bool, err error) {
 	row, err := s.q.GetSessionByTokenHash(ctx, HashToken(raw))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Principal{}, ErrNoSession
+		return Principal{}, false, ErrNoSession
 	}
 	if err != nil {
-		return Principal{}, err
+		return Principal{}, false, err
 	}
 	now := s.now()
 	if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(now) {
-		return Principal{}, ErrNoSession
+		return Principal{}, false, ErrNoSession
 	}
 	if row.BannedUntil.Valid {
 		until := row.BannedUntil.Time
@@ -99,20 +100,21 @@ func (s *Sessions) Authenticate(ctx context.Context, raw string) (Principal, err
 			until = apperr.Permanent
 		}
 		if until.After(now) {
-			return Principal{}, &BanError{Until: until, Reason: row.BanReason.String}
+			return Principal{}, false, &BanError{Until: until, Reason: row.BanReason.String}
 		}
 	}
-	if now.Sub(row.LastSeenAt.Time) >= touchInterval {
+	if now.Add(SessionTTL).Sub(row.ExpiresAt.Time) >= touchInterval {
 		err := s.q.TouchSession(ctx, store.TouchSessionParams{
 			ID:         row.ID,
 			LastSeenAt: pgTime(now),
 			ExpiresAt:  pgTime(now.Add(SessionTTL)),
 		})
 		if err != nil {
-			return Principal{}, err
+			return Principal{}, false, err
 		}
+		touched = true
 	}
-	return Principal{UserID: row.UserID.Bytes, SessionID: row.ID.Bytes, Role: Role(row.Role)}, nil
+	return Principal{UserID: row.UserID.Bytes, SessionID: row.ID.Bytes, Role: Role(row.Role)}, touched, nil
 }
 
 // Revoke ends one of userID's sessions. It returns ErrNoSession when no

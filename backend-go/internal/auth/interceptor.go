@@ -27,59 +27,82 @@ var PublicProcedures = map[string]bool{
 // NewInterceptor authenticates requests via the session cookie or a Bearer
 // token. Public procedures never fail authentication (a stale cookie or ban
 // must not break them) but still receive the Principal when the token is valid.
-func NewInterceptor(s *Sessions, public map[string]bool) connect.Interceptor {
-	return &interceptor{s: s, public: public}
+func NewInterceptor(s *Sessions, public map[string]bool, secure bool) connect.Interceptor {
+	return &interceptor{s: s, public: public, secure: secure}
 }
 
 type interceptor struct {
 	s      *Sessions
 	public map[string]bool
+	secure bool
 }
 
-func tokenFrom(h http.Header) string {
+// tokenFrom returns the raw token and whether it came from the cookie.
+func tokenFrom(h http.Header) (string, bool) {
 	if a := h.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "bearer ") {
-		return strings.TrimSpace(a[7:])
+		return strings.TrimSpace(a[7:]), false
 	}
 	if c, err := (&http.Request{Header: h}).Cookie(CookieName); err == nil {
-		return c.Value
+		return c.Value, true
 	}
-	return ""
+	return "", false
 }
 
-func (i *interceptor) authenticate(ctx context.Context, procedure string, h http.Header) (context.Context, error) {
+// authenticate returns the enriched context and, when the cookie's lifetime
+// slid, the refreshed cookie to send back (nil otherwise).
+func (i *interceptor) authenticate(ctx context.Context, procedure string, h http.Header) (context.Context, *http.Cookie, error) {
 	isPublic := i.public[procedure]
-	raw := tokenFrom(h)
+	raw, fromCookie := tokenFrom(h)
 	if raw == "" {
 		if isPublic {
-			return ctx, nil
+			return ctx, nil, nil
 		}
-		return ctx, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+		return ctx, nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
-	p, err := i.s.Authenticate(ctx, raw)
+	p, touched, err := i.s.Authenticate(ctx, raw)
 	if err != nil {
 		if isPublic {
-			return ctx, nil
+			return ctx, nil, nil
 		}
 		var be *BanError
 		switch {
 		case errors.As(err, &be):
-			return ctx, apperr.Banned(be.Until, be.Reason)
+			return ctx, nil, apperr.Banned(be.Until, be.Reason)
 		case errors.Is(err, ErrNoSession):
-			return ctx, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+			return ctx, nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 		default:
-			return ctx, apperr.FromDB(err)
+			return ctx, nil, apperr.FromDB(err)
 		}
 	}
-	return WithPrincipal(ctx, p), nil
+	var refreshed *http.Cookie
+	if touched && fromCookie {
+		refreshed = SessionCookie(raw, i.secure)
+	}
+	return WithPrincipal(ctx, p), refreshed, nil
+}
+
+func setCookieOnError(err error, c *http.Cookie) {
+	var ce *connect.Error
+	if errors.As(err, &ce) {
+		ce.Meta().Add("Set-Cookie", c.String())
+	}
 }
 
 func (i *interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		ctx, err := i.authenticate(ctx, req.Spec().Procedure, req.Header())
+		ctx, c, err := i.authenticate(ctx, req.Spec().Procedure, req.Header())
 		if err != nil {
 			return nil, err
 		}
-		return next(ctx, req)
+		resp, err := next(ctx, req)
+		if c != nil {
+			if err != nil {
+				setCookieOnError(err, c)
+			} else if resp != nil {
+				resp.Header().Add("Set-Cookie", c.String())
+			}
+		}
+		return resp, err
 	}
 }
 
@@ -89,9 +112,12 @@ func (i *interceptor) WrapStreamingClient(next connect.StreamingClientFunc) conn
 
 func (i *interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
-		ctx, err := i.authenticate(ctx, conn.Spec().Procedure, conn.RequestHeader())
+		ctx, c, err := i.authenticate(ctx, conn.Spec().Procedure, conn.RequestHeader())
 		if err != nil {
 			return err
+		}
+		if c != nil {
+			conn.ResponseHeader().Add("Set-Cookie", c.String())
 		}
 		return next(ctx, conn)
 	}
