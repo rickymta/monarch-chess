@@ -2,9 +2,12 @@ package testenv
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/platform/mail"
+	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/server"
 	"monarch/backend/internal/validation"
 )
@@ -29,13 +33,20 @@ type API struct {
 	Env  *Env
 }
 
-type apiConfig struct{ now func() time.Time }
+type apiConfig struct {
+	now       func() time.Time
+	rateLimit bool
+}
 
 // APIOption customises StartAPI.
 type APIOption func(*apiConfig)
 
 // WithClock overrides the service and session clock.
 func WithClock(now func() time.Time) APIOption { return func(c *apiConfig) { c.now = now } }
+
+// WithRateLimit enables the rate-limit interceptor (off by default so tests
+// that hammer one IP are not throttled).
+func WithRateLimit() APIOption { return func(c *apiConfig) { c.rateLimit = true } }
 
 // StartAPI serves the real server.NewHandler (validation, then auth
 // interceptors) on an httptest server and stops it when the test ends.
@@ -45,20 +56,26 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 	for _, o := range opts {
 		o(&cfg)
 	}
+	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}
 	fake := &mail.Fake{}
 	sessions := auth.NewSessions(env.Queries, cfg.now)
 	svc := auth.NewService(auth.ServiceDeps{
 		Pool: env.Pool, Queries: env.Queries, Sessions: sessions, Mailer: fake,
-		PublicURL: BrowserOrigin, CookieSecure: false, Now: cfg.now,
+		PublicURL: BrowserOrigin, TrustedProxies: trusted, CookieSecure: false, Now: cfg.now,
 	})
 	val, err := validation.NewInterceptor()
 	if err != nil {
 		t.Fatalf("testenv: validation interceptor: %v", err)
 	}
+	interceptors := []connect.Interceptor{val, auth.NewInterceptor(sessions, auth.PublicProcedures, false)}
+	if cfg.rateLimit {
+		interceptors = append(interceptors, ratelimit.NewInterceptor(
+			ratelimit.NewLimiter(env.Redis, slog.New(slog.NewTextHandler(io.Discard, nil))), trusted))
+	}
 	srv := httptest.NewServer(server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(func(ctxt context.Context) error { return env.Pool.Ping(ctxt) }),
 		Redis:        server.PingFunc(func(ctxt context.Context) error { return env.Redis.Ping(ctxt).Err() }),
-		Interceptors: []connect.Interceptor{val, auth.NewInterceptor(sessions, auth.PublicProcedures, false)},
+		Interceptors: interceptors,
 		Auth:         svc,
 		Account:      account.NewService(env.Queries, nil),
 		Origins:      []string{BrowserOrigin},

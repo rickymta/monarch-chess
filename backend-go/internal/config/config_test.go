@@ -75,3 +75,20 @@ func TestLoadSMTPCredentials(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestLoadTrustedProxies(t *testing.T) {
+	d, err := Load(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.TrustedProxies) != 6 || d.TrustedProxies[0].String() != "10.0.0.0/8" {
+		t.Fatalf("default TrustedProxies = %v", d.TrustedProxies)
+	}
+	c, err := Load(env(map[string]string{"TRUSTED_PROXIES": "203.0.113.0/24, 2001:db8::/32"}))
+	if err != nil || len(c.TrustedProxies) != 2 {
+		t.Fatalf("override = %v, %v", c.TrustedProxies, err)
+	}
+	if _, err := Load(env(map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8,nope"})); err == nil {
+		t.Fatal("want error for invalid CIDR")
+	}
+}

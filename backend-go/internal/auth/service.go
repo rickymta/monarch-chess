@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/platform/mail"
+	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/store"
 )
 
@@ -41,8 +43,10 @@ type ServiceDeps struct {
 	Mailer       mail.Sender
 	PublicURL    string
 	CookieSecure bool
-	Now          func() time.Time
-	Log          *slog.Logger
+	// TrustedProxies are the reverse-proxy CIDRs whose X-Forwarded-For is honoured.
+	TrustedProxies []netip.Prefix
+	Now            func() time.Time
+	Log            *slog.Logger
 }
 
 // Service implements monarchv1connect.AuthServiceHandler.
@@ -120,7 +124,7 @@ func (s *Service) link(path, token string) string {
 }
 
 func (s *Service) newSession(ctx context.Context, sessions *Sessions, userID uuid.UUID, req connect.AnyRequest) (string, error) {
-	raw, _, err := sessions.Create(ctx, userID, req.Header().Get("User-Agent"), req.Peer().Addr)
+	raw, _, err := sessions.Create(ctx, userID, req.Header().Get("User-Agent"), ratelimit.ClientIP(req.Peer().Addr, req.Header(), s.d.TrustedProxies))
 	return raw, err
 }
 

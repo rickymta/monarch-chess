@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -23,7 +24,11 @@ type Config struct {
 	MailFrom            string
 	LogLevel            slog.Level
 	BootstrapAdminEmail string
+	// TrustedProxies are the CIDRs of reverse proxies whose X-Forwarded-For is honoured.
+	TrustedProxies []netip.Prefix
 }
+
+const defaultTrustedProxies = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7"
 
 // Load reads configuration using getenv (e.g. os.Getenv), applying dev defaults.
 func Load(getenv func(string) string) (Config, error) {
@@ -55,6 +60,16 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("COOKIE_SECURE: %w", err)
 	}
 	c.CookieSecure = secure
+	for _, p := range strings.Split(get("TRUSTED_PROXIES", defaultTrustedProxies), ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		pfx, err := netip.ParsePrefix(p)
+		if err != nil {
+			return Config{}, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+		}
+		c.TrustedProxies = append(c.TrustedProxies, pfx)
+	}
 	if err := c.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("LOG_LEVEL: %w", err)
 	}
