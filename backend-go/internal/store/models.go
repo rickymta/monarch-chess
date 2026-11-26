@@ -4,6 +4,12 @@
 
 package store
 
+import (
+	"net/netip"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
 type AssetVersion struct {
 	ItemID   string
 	Version  int32
@@ -19,4 +25,43 @@ type CatalogItem struct {
 	SortOrder int32
 	Enabled   bool
 	IsDefault bool
+}
+
+type EmailToken struct {
+	TokenHash []byte
+	UserID    pgtype.UUID
+	Purpose   string
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
+type Session struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	TokenHash  []byte
+	UserAgent  string
+	Ip         *netip.Addr
+	CreatedAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+type User struct {
+	ID              pgtype.UUID
+	Email           string
+	PasswordHash    pgtype.Text
+	DisplayName     string
+	Role            string
+	Avatar          string
+	Points          int64
+	LoadoutPieces3d pgtype.Text
+	LoadoutPieces2d pgtype.Text
+	LoadoutBoard    pgtype.Text
+	EmailVerifiedAt pgtype.Timestamptz
+	BannedUntil     pgtype.Timestamptz
+	BanReason       pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
 }
