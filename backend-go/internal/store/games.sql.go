@@ -362,6 +362,38 @@ func (q *Queries) InsertRoom(ctx context.Context, arg InsertRoomParams) (Game, e
 	return i, err
 }
 
+const listExpiredGameIDs = `-- name: ListExpiredGameIDs :many
+SELECT id FROM games
+WHERE status IN ('waiting', 'active') AND deadline_at <= $1
+ORDER BY deadline_at, id
+LIMIT $2
+`
+
+type ListExpiredGameIDsParams struct {
+	Now       pgtype.Timestamptz
+	PageLimit int32
+}
+
+func (q *Queries) ListExpiredGameIDs(ctx context.Context, arg ListExpiredGameIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listExpiredGameIDs, arg.Now, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGameMoves = `-- name: ListGameMoves :many
 SELECT game_id, ply, uci, san, clock_ms, created_at FROM game_moves WHERE game_id = $1 ORDER BY ply
 `
@@ -461,6 +493,54 @@ func (q *Queries) ListUserGames(ctx context.Context, arg ListUserGamesParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockExpiredGame = `-- name: LockExpiredGame :one
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at FROM games
+WHERE id = $1 AND status IN ('waiting', 'active') AND deadline_at <= $2
+FOR UPDATE SKIP LOCKED
+`
+
+type LockExpiredGameParams struct {
+	ID  pgtype.UUID
+	Now pgtype.Timestamptz
+}
+
+func (q *Queries) LockExpiredGame(ctx context.Context, arg LockExpiredGameParams) (Game, error) {
+	row := q.db.QueryRow(ctx, lockExpiredGame, arg.ID, arg.Now)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.CreatorID,
+		&i.WhiteID,
+		&i.BlackID,
+		&i.InitialSeconds,
+		&i.IncrementSeconds,
+		&i.Category,
+		&i.Rated,
+		&i.Status,
+		&i.Result,
+		&i.Termination,
+		&i.Fen,
+		&i.Ply,
+		&i.WhiteMs,
+		&i.BlackMs,
+		&i.TurnStartedAt,
+		&i.DeadlineAt,
+		&i.DrawOffer,
+		&i.WhitePieces3d,
+		&i.WhitePieces2d,
+		&i.BlackPieces3d,
+		&i.BlackPieces2d,
+		&i.Board,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+	)
+	return i, err
 }
 
 const lockGameByCode = `-- name: LockGameByCode :one

@@ -66,6 +66,10 @@ type App struct {
 	Bus     *realtime.Bus
 	// Settings is the shared runtime settings store.
 	Settings *settings.Store
+	// Game is the game service; Sweeper ends expired games and is also
+	// registered as a worker (tests call Sweeper.Tick directly).
+	Game    *game.Service
+	Sweeper *game.Sweeper
 
 	workers        []Worker
 	disableWorkers bool
@@ -118,21 +122,27 @@ func New(o Options) (*App, error) {
 		interceptors = append(interceptors, ratelimit.NewInterceptor(limiter, o.TrustedProxies))
 	}
 
+	gameSvc := game.NewService(game.Deps{
+		Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log,
+	})
+	sweeper := game.NewSweeper(gameSvc, 0)
+
 	handler := server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(o.Pool.Ping),
 		Redis:        server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
 		Interceptors: interceptors,
 		Auth:         authSvc,
 		Account:      account.NewService(o.Pool, queries, o.Log),
-		Game: game.NewService(game.Deps{
-			Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log,
-		}),
-		Shop:     shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
-		Realtime: realtime.NewService(tickets),
-		WS:       hub,
-		Origins:  o.PublicOrigins,
+		Game:         gameSvc,
+		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		Realtime:     realtime.NewService(tickets),
+		WS:           hub,
+		Origins:      o.PublicOrigins,
 	})
-	return &App{Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, disableWorkers: o.DisableWorkers}, nil
+	return &App{
+		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper,
+		workers: []Worker{sweeper}, disableWorkers: o.DisableWorkers,
+	}, nil
 }
 
 // Run drives the realtime hub and every registered worker (unless workers are
@@ -142,9 +152,22 @@ func (a *App) Run(ctx context.Context) error {
 	runners := []namedWorker{{"realtime hub", a.Hub}}
 	if !a.disableWorkers {
 		for i, w := range a.workers {
-			runners = append(runners, namedWorker{fmt.Sprintf("worker %d", i), w})
+			runners = append(runners, namedWorker{workerName(w, i), w})
 		}
 	}
+	return runAll(ctx, runners)
+}
+
+// workerName uses the worker's own Name when it has one.
+func workerName(w Worker, i int) string {
+	if n, ok := w.(interface{ Name() string }); ok {
+		return n.Name()
+	}
+	return fmt.Sprintf("worker %d", i)
+}
+
+// runAll runs every runner until all stop; a failing runner cancels the rest.
+func runAll(ctx context.Context, runners []namedWorker) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (

@@ -49,6 +49,9 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	if err := s.rejectIfExpired(ctx, tx, g, me, snap, now); err != nil {
+		return nil, err
+	}
 	if g.Status != "active" {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
 	}
@@ -88,22 +91,8 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 		clock.State{WhiteMs: g.WhiteMs, BlackMs: g.BlackMs, Ply: int(g.Ply), TurnStartedAt: g.TurnStartedAt.Time},
 		now, snap.FirstMoveTimeout,
 	)
-	if res.Flagged {
-		// The timeout ending is committed; only then is the request refused.
-		if mover == chessrules.White {
-			g.WhiteMs = 0
-		} else {
-			g.BlackMs = 0
-		}
-		e, err := s.finish(ctx, tx, g, lossOutcome(mover, board.CanMate(mover.Opponent()), "timeout"), snap, now)
-		if err != nil {
-			return nil, s.internal(err)
-		}
-		if err := commit(ctx, tx); err != nil {
-			return nil, s.internal(err)
-		}
-		s.announceEnd(ctx, e)
-		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgFlagged)
+	if res.Flagged { // unreachable: an expired deadline was handled above
+		return nil, s.internal(errors.New("clock flagged before deadline_at"))
 	}
 
 	applied, err := board.Apply(req.Msg.Uci)

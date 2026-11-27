@@ -58,6 +58,11 @@ func (s *Service) begin(ctx context.Context, gameID string, me uuid.UUID) (*acti
 	return a, nil
 }
 
+// checkExpired ends the game when its deadline has passed; see rejectIfExpired.
+func (s *Service) checkExpired(ctx context.Context, a *actionTx, snap settings.Snapshot) error {
+	return s.rejectIfExpired(ctx, a.tx, a.g, a.me, snap, s.d.Now())
+}
+
 // replay rebuilds the board and returns the stored moves.
 func (s *Service) replay(ctx context.Context, a *actionTx) (*chessrules.Board, []store.GameMove, error) {
 	moves, err := a.q.ListGameMoves(ctx, a.g.ID)
@@ -117,6 +122,9 @@ func (s *Service) Resign(ctx context.Context, req *connect.Request[monarchv1.Res
 		return nil, err
 	}
 	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := s.checkExpired(ctx, a, snap); err != nil {
+		return nil, err
+	}
 	if err := requirePlayer(a); err != nil {
 		return nil, err
 	}
@@ -150,11 +158,14 @@ func (s *Service) OfferDraw(ctx context.Context, req *connect.Request[monarchv1.
 		return nil, err
 	}
 	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := s.checkExpired(ctx, a, snap); err != nil {
+		return nil, err
+	}
 	if err := requirePlayer(a); err != nil {
 		return nil, err
 	}
 	if a.g.Ply < 2 {
-		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgUseAbort)
 	}
 	switch a.g.DrawOffer.String {
 	case colorName(a.side):
@@ -206,6 +217,9 @@ func (s *Service) RespondDraw(ctx context.Context, req *connect.Request[monarchv
 		return nil, err
 	}
 	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := s.checkExpired(ctx, a, snap); err != nil {
+		return nil, err
+	}
 	if err := requirePlayer(a); err != nil {
 		return nil, err
 	}
@@ -260,6 +274,9 @@ func (s *Service) Abort(ctx context.Context, req *connect.Request[monarchv1.Abor
 		return nil, err
 	}
 	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := s.checkExpired(ctx, a, snap); err != nil {
+		return nil, err
+	}
 	switch a.g.Status {
 	case "waiting":
 		if uuidOf(a.g.CreatorID) != me {

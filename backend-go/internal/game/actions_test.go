@@ -136,7 +136,7 @@ func TestDrawOfferDeclineAccept(t *testing.T) {
 	w, b, id := startGame(t, api, tc(180, 0), false)
 	ww, bw := w.Dial(t), b.Dial(t)
 	mustMove(t, w, id, twentyPlies[0], 0)
-	wantCode(t, offerDraw(b, id), connect.CodeFailedPrecondition, "") // ply < 2
+	wantCode(t, offerDraw(b, id), connect.CodeFailedPrecondition, apperr.MsgUseAbort) // ply < 2
 	mustMove(t, b, id, twentyPlies[1], 1)
 
 	if err := offerDraw(w, id); err != nil {

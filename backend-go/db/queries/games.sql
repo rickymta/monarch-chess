@@ -63,6 +63,17 @@ WHERE (white_id = @user_id OR black_id = @user_id)
 -- name: LockGameByID :one
 SELECT * FROM games WHERE id = @id FOR UPDATE;
 
+-- name: ListExpiredGameIDs :many
+SELECT id FROM games
+WHERE status IN ('waiting', 'active') AND deadline_at <= @now
+ORDER BY deadline_at, id
+LIMIT @page_limit;
+
+-- name: LockExpiredGame :one
+SELECT * FROM games
+WHERE id = @id AND status IN ('waiting', 'active') AND deadline_at <= @now
+FOR UPDATE SKIP LOCKED;
+
 -- name: InsertGameMove :exec
 INSERT INTO game_moves (game_id, ply, uci, san, clock_ms, created_at)
 VALUES (@game_id, @ply, @uci, @san, @clock_ms, @now);

@@ -199,6 +199,23 @@ func (w *WS) WaitFor(t *testing.T, pred func(*monarchv1.ServerEvent) bool) *mona
 	}
 }
 
+// Drain collects the events that arrive within d.
+func (w *WS) Drain(d time.Duration) []*monarchv1.ServerEvent {
+	var out []*monarchv1.ServerEvent
+	timer := time.After(d)
+	for {
+		select {
+		case ev, ok := <-w.ch:
+			if !ok {
+				return out
+			}
+			out = append(out, ev)
+		case <-timer:
+			return out
+		}
+	}
+}
+
 // Close shuts the connection down; it is safe to call more than once.
 func (w *WS) Close() {
 	w.stop()
