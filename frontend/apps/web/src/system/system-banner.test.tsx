@@ -36,7 +36,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(status: { maintenance?: boolean; maintenanceMessage?: string; banner?: string }) {
+type Status = { maintenance?: boolean; maintenanceMessage?: string; banner?: string };
+
+function setup(initial: Status) {
+  let status = initial;
+  const getSystemStatus = vi.fn(() => create(GetSystemStatusResponseSchema, status));
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, {
       getMe: () => ({
@@ -49,10 +53,16 @@ function setup(status: { maintenance?: boolean; maintenanceMessage?: string; ban
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
     service(GameService, {});
     service(SystemService, {
-      getSystemStatus: () => create(GetSystemStatusResponseSchema, status),
+      getSystemStatus,
     });
   });
-  return renderApp("/", transport);
+  return {
+    ...renderApp("/", transport),
+    getSystemStatus,
+    setStatus: (next: Status) => {
+      status = next;
+    },
+  };
 }
 
 async function announce(fields: { message?: string; maintenance?: boolean; banner?: string }) {
@@ -89,9 +99,15 @@ it("maintenance announcement shows alert and disables room creation", async () =
 });
 
 it("maintenance off clears the alert", async () => {
-  setup({ maintenance: true, maintenanceMessage: "Bảo trì" });
-  expect(await screen.findByRole("alert")).toHaveTextContent("Hệ thống đang bảo trì");
+  const { getSystemStatus, setStatus } = setup({
+    maintenance: true,
+    maintenanceMessage: "Bảo trì",
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Hệ thống đang bảo trì.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Bảo trì. Ván đang chơi vẫn tiếp tục.");
+  setStatus({});
   await announce({ maintenance: false });
+  await waitFor(() => expect(getSystemStatus).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByText("Hệ thống đang bảo trì")).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: "Tạo phòng" })).toBeEnabled();
 });
@@ -107,4 +123,23 @@ it("avatar menu closes on Escape and outside click", async () => {
   expect(screen.getByRole("link", { name: "Hồ sơ" })).toBeInTheDocument();
   fireEvent.mouseDown(document.body);
   expect(screen.queryByRole("link", { name: "Hồ sơ" })).not.toBeInTheDocument();
+});
+
+it("a season message keeps an active banner and maintenance alert", async () => {
+  setup({ maintenance: true, maintenanceMessage: "Nâng cấp", banner: "Giải đấu" });
+  expect(await screen.findByText("Giải đấu")).toBeInTheDocument();
+  await announce({ message: "Mùa 2 đã bắt đầu." });
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Nâng cấp"));
+  expect(screen.getByText("Giải đấu")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tạo phòng" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Vào phòng" })).toBeDisabled();
+  expect(screen.queryByText("Mùa 2 đã bắt đầu.")).not.toBeInTheDocument();
+});
+
+it("a season message outside maintenance shows a toast", async () => {
+  setup({});
+  await screen.findByRole("button", { name: "Tạo phòng" });
+  await announce({ message: "Mùa 2 đã bắt đầu." });
+  expect(await screen.findByText("Mùa 2 đã bắt đầu.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tạo phòng" })).toBeEnabled();
 });

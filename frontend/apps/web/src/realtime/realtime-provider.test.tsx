@@ -4,7 +4,6 @@ import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions, TransportProvider } from "@connectrpc/connect-query";
 import {
   AccountService,
-  AnnouncementSchema,
   ClockSchema,
   GameSchema,
   GameService,
@@ -168,23 +167,11 @@ it("RF2 refetches getGame when a topic sequence has a gap", async () => {
   expect(ws.send).not.toHaveBeenCalled();
 });
 
-it("drops garbage frames, accepts unknown fields and ignores announcements it does not own", async () => {
+it("drops garbage frames and accepts unknown fields", async () => {
   setup();
   const ws = await connect();
   act(() => ws.onmessage?.({ data: "not json" }));
   act(() => ws.onmessage?.({ data: JSON.stringify({ topic: "x", seq: "1", mystery: 1 }) }));
-  ws.emit(
-    create(ServerEventSchema, {
-      topic: "broadcast",
-      seq: 1n,
-      payload: {
-        case: "announcement",
-        value: create(AnnouncementSchema, { message: "Bảo trì lúc 2h" }),
-      },
-    }),
-  );
-  // Announcements are handled by the system banner (see system/system-banner.test.tsx).
-  expect(screen.queryByText("Bảo trì lúc 2h")).not.toBeInTheDocument();
 });
 
 it("RF1 reconnects with a fresh ticket after the socket closes", async () => {

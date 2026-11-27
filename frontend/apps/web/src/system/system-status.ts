@@ -10,7 +10,7 @@ export function useSystemStatus(): SystemStatus {
   const { data } = useQuery(
     SystemService.method.getSystemStatus,
     {},
-    { staleTime: 30_000, refetchOnWindowFocus: true },
+    { staleTime: 30_000, refetchOnWindowFocus: true, refetchInterval: 30_000 },
   );
   if (!data) return DEFAULT_STATUS;
   return {
