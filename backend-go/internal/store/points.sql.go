@@ -56,7 +56,7 @@ func (q *Queries) InsertPointTransaction(ctx context.Context, arg InsertPointTra
 }
 
 const lockUser = `-- name: LockUser :one
-SELECT points FROM users WHERE id = $1 FOR UPDATE
+SELECT points FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (int64, error) {

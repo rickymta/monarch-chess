@@ -3,6 +3,7 @@ package game_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -272,5 +273,93 @@ func TestAbortRules(t *testing.T) {
 	}
 	if got := activeGameID(t, c); got != "" {
 		t.Fatalf("active game = %q", got)
+	}
+}
+
+// holdGameLock keeps FOR NO KEY UPDATE on the games row until the test ends.
+func holdGameLock(t *testing.T, api *testenv.API, id string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := api.Env.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM games WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNonPlayerCannotLockGame(t *testing.T) {
+	api, _ := start(t)
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	playPlies(t, w, b, id, twentyPlies[:2])
+	outsider := api.NewPlayer(t, "outsider")
+	holdGameLock(t, api, id)
+
+	done := make(chan error, 1)
+	go func() { _, err := resign(outsider, id); done <- err }()
+	select {
+	case err := <-done:
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("err = %v, want PermissionDenied", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("non-player request blocked on the games row lock")
+	}
+}
+
+func TestNonPlayerOnExpiredGameDoesNotEnd(t *testing.T) {
+	api, clk := start(t)
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	playPlies(t, w, b, id, twentyPlies[:2])
+	outsider := api.NewPlayer(t, "outsider")
+	clk.Advance(time.Hour)
+
+	_, err := move(outsider, id, "e2e4", 2)
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("err = %v, want PermissionDenied", err)
+	}
+	if n := count(t, api, `SELECT count(*) FROM games WHERE id = $1 AND status = 'active'`, id); n != 1 {
+		t.Fatal("a non-player's request ended the expired game")
+	}
+}
+
+func TestGameRateRules(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	api := testenv.StartAPI(t, testenv.New(t), testenv.WithRateLimit())
+	p := api.NewPlayer(t, "limited")
+	var last error
+	for i := 0; i < 11; i++ {
+		_, last = resign(p, uuid.NewString())
+		if i < 10 && connect.CodeOf(last) == connect.CodeResourceExhausted {
+			t.Fatalf("call %d already rate limited", i+1)
+		}
+	}
+	if connect.CodeOf(last) != connect.CodeResourceExhausted {
+		t.Fatalf("11th Resign err = %v, want ResourceExhausted", last)
+	}
+}
+
+// Resign must stay a loss for the resigner even when the opponent has only a
+// king (the insufficient-material draw exception is for timeout/abandon only).
+func TestResignWithBareKingOpponentIsLoss(t *testing.T) {
+	api, _ := start(t)
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	playPlies(t, w, b, id, twentyPlies[:2])
+	// Position: black has only a king; resign does not read the FEN, so seeding
+	// it is enough to model the situation.
+	if _, err := api.Env.Pool.Exec(context.Background(),
+		`UPDATE games SET fen = '4k3/8/8/8/8/8/8/3QK3 w - - 0 40' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	g, err := resign(w, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Result != monarchv1.GameResult_GAME_RESULT_BLACK_WINS || g.Termination != monarchv1.Termination_TERMINATION_RESIGN {
+		t.Fatalf("result = %v termination = %v, want black win by resign", g.Result, g.Termination)
 	}
 }

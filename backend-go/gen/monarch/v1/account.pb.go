@@ -36,6 +36,8 @@ type Me struct {
 	Progress      *Progress              `protobuf:"bytes,9,opt,name=progress,proto3" json:"progress,omitempty"`
 	SeasonRanks   []*SeasonRank          `protobuf:"bytes,10,rep,name=season_ranks,json=seasonRanks,proto3" json:"season_ranks,omitempty"`
 	SeasonId      string                 `protobuf:"bytes,11,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
+	// queue is empty when the caller is not in a matchmaking queue.
+	Queue         *QueueState `protobuf:"bytes,12,opt,name=queue,proto3" json:"queue,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,6 +147,13 @@ func (x *Me) GetSeasonId() string {
 		return x.SeasonId
 	}
 	return ""
+}
+
+func (x *Me) GetQueue() *QueueState {
+	if x != nil {
+		return x.Queue
+	}
+	return nil
 }
 
 type GetMeRequest struct {
@@ -588,7 +597,7 @@ var File_monarch_v1_account_proto protoreflect.FileDescriptor
 const file_monarch_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"\x18monarch/v1/account.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xce\x03\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xfc\x03\n" +
 	"\x02Me\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -602,7 +611,8 @@ const file_monarch_v1_account_proto_rawDesc = "" +
 	"\bprogress\x18\t \x01(\v2\x14.monarch.v1.ProgressR\bprogress\x129\n" +
 	"\fseason_ranks\x18\n" +
 	" \x03(\v2\x16.monarch.v1.SeasonRankR\vseasonRanks\x12\x1b\n" +
-	"\tseason_id\x18\v \x01(\tR\bseasonId\"\x0e\n" +
+	"\tseason_id\x18\v \x01(\tR\bseasonId\x12,\n" +
+	"\x05queue\x18\f \x01(\v2\x16.monarch.v1.QueueStateR\x05queue\"\x0e\n" +
 	"\fGetMeRequest\"/\n" +
 	"\rGetMeResponse\x12\x1e\n" +
 	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"c\n" +
@@ -664,6 +674,7 @@ var file_monarch_v1_account_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),    // 13: google.protobuf.Timestamp
 	(*Progress)(nil),                 // 14: monarch.v1.Progress
 	(*SeasonRank)(nil),               // 15: monarch.v1.SeasonRank
+	(*QueueState)(nil),               // 16: monarch.v1.QueueState
 }
 var file_monarch_v1_account_proto_depIdxs = []int32{
 	10, // 0: monarch.v1.Me.user:type_name -> monarch.v1.UserSummary
@@ -672,29 +683,30 @@ var file_monarch_v1_account_proto_depIdxs = []int32{
 	13, // 3: monarch.v1.Me.created_at:type_name -> google.protobuf.Timestamp
 	14, // 4: monarch.v1.Me.progress:type_name -> monarch.v1.Progress
 	15, // 5: monarch.v1.Me.season_ranks:type_name -> monarch.v1.SeasonRank
-	0,  // 6: monarch.v1.GetMeResponse.me:type_name -> monarch.v1.Me
-	0,  // 7: monarch.v1.UpdateProfileResponse.me:type_name -> monarch.v1.Me
-	11, // 8: monarch.v1.SetLoadoutRequest.loadout:type_name -> monarch.v1.Loadout
-	0,  // 9: monarch.v1.SetLoadoutResponse.me:type_name -> monarch.v1.Me
-	10, // 10: monarch.v1.PublicProfile.user:type_name -> monarch.v1.UserSummary
-	12, // 11: monarch.v1.PublicProfile.ratings:type_name -> monarch.v1.Rating
-	13, // 12: monarch.v1.PublicProfile.created_at:type_name -> google.protobuf.Timestamp
-	14, // 13: monarch.v1.PublicProfile.progress:type_name -> monarch.v1.Progress
-	15, // 14: monarch.v1.PublicProfile.season_ranks:type_name -> monarch.v1.SeasonRank
-	7,  // 15: monarch.v1.GetPublicProfileResponse.profile:type_name -> monarch.v1.PublicProfile
-	1,  // 16: monarch.v1.AccountService.GetMe:input_type -> monarch.v1.GetMeRequest
-	3,  // 17: monarch.v1.AccountService.UpdateProfile:input_type -> monarch.v1.UpdateProfileRequest
-	5,  // 18: monarch.v1.AccountService.SetLoadout:input_type -> monarch.v1.SetLoadoutRequest
-	8,  // 19: monarch.v1.AccountService.GetPublicProfile:input_type -> monarch.v1.GetPublicProfileRequest
-	2,  // 20: monarch.v1.AccountService.GetMe:output_type -> monarch.v1.GetMeResponse
-	4,  // 21: monarch.v1.AccountService.UpdateProfile:output_type -> monarch.v1.UpdateProfileResponse
-	6,  // 22: monarch.v1.AccountService.SetLoadout:output_type -> monarch.v1.SetLoadoutResponse
-	9,  // 23: monarch.v1.AccountService.GetPublicProfile:output_type -> monarch.v1.GetPublicProfileResponse
-	20, // [20:24] is the sub-list for method output_type
-	16, // [16:20] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	16, // 6: monarch.v1.Me.queue:type_name -> monarch.v1.QueueState
+	0,  // 7: monarch.v1.GetMeResponse.me:type_name -> monarch.v1.Me
+	0,  // 8: monarch.v1.UpdateProfileResponse.me:type_name -> monarch.v1.Me
+	11, // 9: monarch.v1.SetLoadoutRequest.loadout:type_name -> monarch.v1.Loadout
+	0,  // 10: monarch.v1.SetLoadoutResponse.me:type_name -> monarch.v1.Me
+	10, // 11: monarch.v1.PublicProfile.user:type_name -> monarch.v1.UserSummary
+	12, // 12: monarch.v1.PublicProfile.ratings:type_name -> monarch.v1.Rating
+	13, // 13: monarch.v1.PublicProfile.created_at:type_name -> google.protobuf.Timestamp
+	14, // 14: monarch.v1.PublicProfile.progress:type_name -> monarch.v1.Progress
+	15, // 15: monarch.v1.PublicProfile.season_ranks:type_name -> monarch.v1.SeasonRank
+	7,  // 16: monarch.v1.GetPublicProfileResponse.profile:type_name -> monarch.v1.PublicProfile
+	1,  // 17: monarch.v1.AccountService.GetMe:input_type -> monarch.v1.GetMeRequest
+	3,  // 18: monarch.v1.AccountService.UpdateProfile:input_type -> monarch.v1.UpdateProfileRequest
+	5,  // 19: monarch.v1.AccountService.SetLoadout:input_type -> monarch.v1.SetLoadoutRequest
+	8,  // 20: monarch.v1.AccountService.GetPublicProfile:input_type -> monarch.v1.GetPublicProfileRequest
+	2,  // 21: monarch.v1.AccountService.GetMe:output_type -> monarch.v1.GetMeResponse
+	4,  // 22: monarch.v1.AccountService.UpdateProfile:output_type -> monarch.v1.UpdateProfileResponse
+	6,  // 23: monarch.v1.AccountService.SetLoadout:output_type -> monarch.v1.SetLoadoutResponse
+	9,  // 24: monarch.v1.AccountService.GetPublicProfile:output_type -> monarch.v1.GetPublicProfileResponse
+	21, // [21:25] is the sub-list for method output_type
+	17, // [17:21] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_account_proto_init() }

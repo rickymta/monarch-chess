@@ -36,6 +36,12 @@ type Player struct {
 	Account monarchv1connect.AccountServiceClient
 	Shop    monarchv1connect.ShopServiceClient
 	Game    monarchv1connect.GameServiceClient
+	// Matchmaking talks to the queue service.
+	Matchmaking monarchv1connect.MatchmakingServiceClient
+	// Leaderboard reads the public leaderboards.
+	Leaderboard monarchv1connect.LeaderboardServiceClient
+	// Report files player reports.
+	Report monarchv1connect.ReportServiceClient
 
 	api      *API
 	realtime monarchv1connect.RealtimeServiceClient
@@ -79,10 +85,13 @@ func (a *API) NewPlayer(t *testing.T, name string, opts ...PlayerOption) *Player
 	}
 	return &Player{
 		ID: id, HTTP: hc, api: a,
-		Account:  monarchv1connect.NewAccountServiceClient(hc, a.URL),
-		Shop:     monarchv1connect.NewShopServiceClient(hc, a.URL),
-		Game:     monarchv1connect.NewGameServiceClient(hc, a.URL),
-		realtime: monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		Account:     monarchv1connect.NewAccountServiceClient(hc, a.URL),
+		Shop:        monarchv1connect.NewShopServiceClient(hc, a.URL),
+		Game:        monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Matchmaking: monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
+		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
+		Report:      monarchv1connect.NewReportServiceClient(hc, a.URL),
+		realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 	}
 }
 
@@ -101,18 +110,31 @@ type WS struct {
 	conn *websocket.Conn
 	ch   chan *monarchv1.ServerEvent
 	stop context.CancelFunc
+	// ConnID is the connection_id from the hello frame.
+	ConnID string
 }
 
 // Dial opens /ws with a fresh ticket.
 func (p *Player) Dial(t *testing.T) *WS {
 	t.Helper()
-	tk, err := p.realtime.IssueTicket(context.Background(), connect.NewRequest(&monarchv1.IssueTicketRequest{}))
+	return dialWS(t, p.api.URL, p.realtime)
+}
+
+// Dial opens /ws with a guest ticket.
+func (g *Guest) Dial(t *testing.T) *WS {
+	t.Helper()
+	return dialWS(t, g.url, g.Realtime)
+}
+
+func dialWS(t *testing.T, baseURL string, rt monarchv1connect.RealtimeServiceClient) *WS {
+	t.Helper()
+	tk, err := rt.IssueTicket(context.Background(), connect.NewRequest(&monarchv1.IssueTicketRequest{}))
 	if err != nil {
 		t.Fatalf("testenv: issue ticket: %v", err)
 	}
 	h := http.Header{}
 	h.Set("Origin", BrowserOrigin)
-	u := "ws" + strings.TrimPrefix(p.api.URL, "http") + "/ws?ticket=" + url.QueryEscape(tk.Msg.Ticket)
+	u := "ws" + strings.TrimPrefix(baseURL, "http") + "/ws?ticket=" + url.QueryEscape(tk.Msg.Ticket)
 	dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer dcancel()
 	conn, _, err := websocket.Dial(dctx, u, &websocket.DialOptions{HTTPHeader: h})
@@ -123,6 +145,7 @@ func (p *Player) Dial(t *testing.T) *WS {
 	ctx, stop := context.WithCancel(context.Background())
 	w := &WS{conn: conn, ch: make(chan *monarchv1.ServerEvent, 256), stop: stop}
 	helloCh := make(chan bool, 1)
+	connID := make(chan string, 1)
 	go func() {
 		defer close(w.ch)
 		first := true
@@ -139,6 +162,7 @@ func (p *Player) Dial(t *testing.T) *WS {
 				// hello is released only after the server confirmed its
 				// subscriptions, so it is the sync point for Dial.
 				first = false
+				connID <- ev.GetHello().GetConnectionId()
 				helloCh <- ev.GetHello() != nil
 				continue
 			}
@@ -158,6 +182,7 @@ func (p *Player) Dial(t *testing.T) *WS {
 		if !ok {
 			t.Fatal("testenv: first websocket frame was not hello")
 		}
+		w.ConnID = <-connID
 	case <-time.After(5 * time.Second):
 		t.Fatal("testenv: timed out waiting for hello")
 	}

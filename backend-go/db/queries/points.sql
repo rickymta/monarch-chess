@@ -6,7 +6,7 @@ VALUES (@id, @user_id, @delta, @reason, @ref, @created_by, @created_at);
 UPDATE users SET points = points + @delta WHERE id = @id RETURNING points;
 
 -- name: LockUser :one
-SELECT points FROM users WHERE id = @id FOR UPDATE;
+SELECT points FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SumPointsSince :one
 SELECT COALESCE(sum(delta), 0)::bigint FROM point_transactions

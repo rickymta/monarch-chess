@@ -184,3 +184,65 @@ func TestOneActiveSeason(t *testing.T) {
 		t.Error("bad season id should be rejected")
 	}
 }
+
+func TestMigration00006(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	db := stdlib.OpenDBFromPool(env.Pool)
+	defer db.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exists := func(q string, args ...any) bool {
+		var n int
+		if err := env.Pool.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n > 0
+	}
+	hasIndex := func(name string) bool {
+		return exists(`SELECT count(*) FROM pg_indexes WHERE indexname = $1`, name)
+	}
+	hasSource := func() bool {
+		return exists(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'games' AND column_name = 'source'`)
+	}
+	if !hasSource() || !hasIndex("games_live_idx") || !hasIndex("rating_changes_user_created_idx") {
+		t.Fatal("00006 objects missing after Up")
+	}
+	var def string
+	if err := env.Pool.QueryRow(ctx,
+		`SELECT column_default FROM information_schema.columns WHERE table_name = 'games' AND column_name = 'source'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if def != "'room'::text" {
+		t.Fatalf("games.source default = %q", def)
+	}
+	if !exists(`SELECT count(*) FROM pg_constraint WHERE conrelid = 'games'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%source%queue%'`) {
+		t.Fatal("games.source CHECK missing")
+	}
+	hasReports := func() bool {
+		return exists(`SELECT count(*) FROM information_schema.tables WHERE table_name = 'reports'`)
+	}
+	if !hasReports() || !hasIndex("reports_open_once") || !hasIndex("reports_status_created_idx") {
+		t.Fatal("reports table or indexes missing after Up")
+	}
+	if _, err := p.DownTo(ctx, 5); err != nil {
+		t.Fatalf("down to 5: %v", err)
+	}
+	if hasReports() {
+		t.Fatal("reports table remains after Down")
+	}
+	if hasSource() || hasIndex("games_live_idx") || hasIndex("rating_changes_user_created_idx") {
+		t.Fatal("00006 objects remain after Down")
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if !hasSource() || !hasIndex("games_live_idx") {
+		t.Fatal("00006 objects missing after re-Up")
+	}
+}

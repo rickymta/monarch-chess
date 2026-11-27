@@ -73,6 +73,9 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	if snap.Maintenance {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgMaintenance)
+	}
 	if !unlimited && !snap.Allows(settings.TimeControl{InitialSeconds: initial, IncrementSeconds: inc}) {
 		return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgBadTimeControl)
 	}
@@ -158,6 +161,7 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err := commit(ctx, tx); err != nil {
 		return nil, s.internal(err)
 	}
+	s.leaveQueue(ctx, me)
 	if err := s.d.Bus.JoinTopic(context.WithoutCancel(ctx), me, realtime.GameTopic(id)); err != nil {
 		s.d.Log.Error("join game topic", "err", err, "game", id)
 	}
@@ -184,6 +188,9 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	snap, err := s.d.Settings.Get(ctx)
 	if err != nil {
 		return nil, s.internal(err)
+	}
+	if snap.Maintenance {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgMaintenance)
 	}
 	now := s.d.Now()
 
@@ -252,6 +259,7 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	// asynchronously on remote instances. GameStarted also goes to both user
 	// topics so a client never misses the start; gaps are recovered by GetGame.
 	gid := uuid.UUID(g.ID.Bytes)
+	s.leaveQueue(ctx, me)
 	if err := s.d.Bus.JoinTopic(context.WithoutCancel(ctx), me, realtime.GameTopic(gid)); err != nil {
 		s.d.Log.Error("join game topic", "err", err, "game", gid)
 	}

@@ -12,6 +12,7 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/progression"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
@@ -299,4 +300,26 @@ func TestRolloverFailsWhenNextSeasonExists(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM item_grants WHERE user_id = $1`, p.ID); n != 0 {
 		t.Fatalf("grants committed = %d", n)
 	}
+}
+
+func TestRolloverRunTicksImmediately(t *testing.T) {
+	f := start(t)
+	f.seedSeason(t)
+	f.pastNovember()
+	a := f.api.App
+	w := progression.NewRolloverWorker(progression.Deps{
+		Pool: f.api.Env.Pool, Queries: store.New(f.api.Env.Pool), Bus: a.Bus, Settings: a.Settings, Now: f.clk.Now,
+	}, time.Hour)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = w.Run(ctx) }()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if f.count(t, `SELECT count(*) FROM seasons WHERE id = '2026-11' AND status = 'closed'`) == 1 {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("season was not closed within 2s of Run starting")
 }

@@ -94,7 +94,7 @@ func quickEnd(termination string) bool {
 
 // XPForGame returns the XP earned for a finished game.
 func XPForGame(r Result, termination string, ply int, p Params) int {
-	if quickEnd(termination) && ply < RewardMinPly {
+	if (quickEnd(termination) || termination == "agreement") && ply < RewardMinPly {
 		return 0
 	}
 	switch r {

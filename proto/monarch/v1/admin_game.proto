@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "monarch/v1/common.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -27,7 +28,7 @@ message ListGamesResponse {
 }
 
 message AdminGameServiceGetGameRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message AdminGameServiceGetGameResponse {
@@ -35,7 +36,7 @@ message AdminGameServiceGetGameResponse {
 }
 
 message ExportPgnRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message ExportPgnResponse {
@@ -43,7 +44,7 @@ message ExportPgnResponse {
 }
 
 message AbortGameRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
   string reason = 2;
 }
 
@@ -52,7 +53,7 @@ message AbortGameResponse {
 }
 
 message AnnulGameRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
   string reason = 2;
 }
 

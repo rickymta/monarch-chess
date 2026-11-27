@@ -394,3 +394,152 @@ func TestAdminRole(t *testing.T) {
 		t.Fatalf("role = %v, want ROLE_ADMIN", got)
 	}
 }
+
+// openGuestEvents opens an anonymous WebSocket (no session) and returns the
+// connection id from hello plus the decoded event stream.
+func openGuestEvents(t *testing.T, ctx context.Context, hc *http.Client) (string, <-chan *monarchv1.ServerEvent) {
+	t.Helper()
+	tk, err := monarchv1connect.NewRealtimeServiceClient(hc, *base).
+		IssueTicket(ctx, connect.NewRequest(&monarchv1.IssueTicketRequest{}))
+	if err != nil {
+		t.Fatalf("guest IssueTicket: %v", err)
+	}
+	wsURL := "ws" + strings.TrimPrefix(*base, "http") + "/ws?ticket=" + url.QueryEscape(tk.Msg.Ticket)
+	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatalf("guest ws dial: %v", err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	_, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("guest ws read: %v", err)
+	}
+	var hello monarchv1.ServerEvent
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, &hello); err != nil || hello.GetHello().GetConnectionId() == "" {
+		t.Fatalf("guest first frame is not hello: %s (%v)", data, err)
+	}
+	ch := make(chan *monarchv1.ServerEvent, 64)
+	go func() {
+		defer close(ch)
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var ev monarchv1.ServerEvent
+			if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, &ev); err != nil {
+				continue
+			}
+			ch <- &ev
+		}
+	}()
+	return hello.GetHello().ConnectionId, ch
+}
+
+// TestSmokeMatchmakingSpectate matches two accounts from the blitz queue, lets
+// a guest watch the live game, and checks the community endpoints.
+func TestSmokeMatchmakingSpectate(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	hc := &http.Client{Timeout: 15 * time.Second}
+
+	a := newAccount(t, ctx, hc, "MA")
+	b := newAccount(t, ctx, hc, "MB")
+	evA := openEvents(t, ctx, hc, a)
+	evB := openEvents(t, ctx, hc, b)
+	mmA := monarchv1connect.NewMatchmakingServiceClient(hc, *base, bearer(a.session))
+	mmB := monarchv1connect.NewMatchmakingServiceClient(hc, *base, bearer(b.session))
+	gameA := monarchv1connect.NewGameServiceClient(hc, *base, bearer(a.session))
+	gameB := monarchv1connect.NewGameServiceClient(hc, *base, bearer(b.session))
+
+	tc := &monarchv1.TimeControl{InitialSeconds: 180}
+	for name, c := range map[string]monarchv1connect.MatchmakingServiceClient{"A": mmA, "B": mmB} {
+		if _, err := c.JoinQueue(ctx, connect.NewRequest(&monarchv1.JoinQueueRequest{TimeControl: tc, Rated: false})); err != nil {
+			t.Fatalf("JoinQueue %s: %v", name, err)
+		}
+	}
+	isMatch := func(e *monarchv1.ServerEvent) bool { return e.GetMatchFound() != nil }
+	mfA := waitEvent(t, evA, 5*time.Second, "MatchFound for A", isMatch).GetMatchFound()
+	mfB := waitEvent(t, evB, 5*time.Second, "MatchFound for B", isMatch).GetMatchFound()
+	if mfA.GameId == "" || mfA.GameId != mfB.GameId {
+		t.Fatalf("game ids differ: %q vs %q", mfA.GameId, mfB.GameId)
+	}
+	if mfA.Color == mfB.Color {
+		t.Fatalf("both players got colour %v", mfA.Color)
+	}
+	gameID := mfA.GameId
+	white, black := gameA, gameB
+	if mfA.Color == monarchv1.Color_COLOR_BLACK {
+		white, black = gameB, gameA
+	}
+
+	// A guest sees the game in the live list and watches it.
+	guestID, evG := openGuestEvents(t, ctx, hc)
+	guestGame := monarchv1connect.NewGameServiceClient(hc, *base)
+	live, err := guestGame.ListLiveGames(ctx, connect.NewRequest(&monarchv1.ListLiveGamesRequest{}))
+	if err != nil {
+		t.Fatalf("ListLiveGames: %v", err)
+	}
+	found := false
+	for _, g := range live.Msg.Games {
+		if g.Id == gameID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("game %s missing from ListLiveGames (%d games)", gameID, len(live.Msg.Games))
+	}
+	if _, err := guestGame.WatchGame(ctx, connect.NewRequest(&monarchv1.WatchGameRequest{GameId: gameID, ConnectionId: guestID})); err != nil {
+		t.Fatalf("WatchGame: %v", err)
+	}
+	// WatchGame is applied asynchronously by the hub; give it a moment.
+	time.Sleep(500 * time.Millisecond)
+
+	move := func(c monarchv1connect.GameServiceClient, uci string, ply uint32) {
+		t.Helper()
+		if _, err := c.MakeMove(ctx, connect.NewRequest(&monarchv1.MakeMoveRequest{GameId: gameID, Uci: uci, ExpectedPly: ply})); err != nil {
+			t.Fatalf("MakeMove %s: %v", uci, err)
+		}
+	}
+	move(white, "e2e4", 0)
+	mm := waitEvent(t, evG, 5*time.Second, "MoveMade for guest", func(e *monarchv1.ServerEvent) bool { return e.GetMoveMade() != nil })
+	if got := mm.GetMoveMade().Move.GetUci(); got != "e2e4" {
+		t.Fatalf("guest saw move %q, want e2e4", got)
+	}
+	// Resign is refused until both sides have moved, so black replies first.
+	move(black, "e7e5", 1)
+	if _, err := black.Resign(ctx, connect.NewRequest(&monarchv1.ResignRequest{GameId: gameID})); err != nil {
+		t.Fatalf("Resign: %v", err)
+	}
+	ended := waitEvent(t, evG, 5*time.Second, "GameEnded for guest", func(e *monarchv1.ServerEvent) bool { return e.GetGameEnded() != nil })
+	if r := ended.GetGameEnded().Result; r != monarchv1.GameResult_GAME_RESULT_WHITE_WINS {
+		t.Fatalf("result = %v, want WHITE_WINS", r)
+	}
+
+	// Community endpoints, as a guest.
+	lb, err := monarchv1connect.NewLeaderboardServiceClient(hc, *base).GetLeaderboard(ctx, connect.NewRequest(&monarchv1.GetLeaderboardRequest{
+		Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ,
+	}))
+	if err != nil {
+		t.Fatalf("GetLeaderboard: %v", err)
+	}
+	t.Logf("leaderboard entries: %d", len(lb.Msg.Entries))
+	st, err := monarchv1connect.NewSystemServiceClient(hc, *base).GetSystemStatus(ctx, connect.NewRequest(&monarchv1.GetSystemStatusRequest{}))
+	if err != nil {
+		t.Fatalf("GetSystemStatus: %v", err)
+	}
+	if st.Msg.Maintenance {
+		t.Fatal("maintenance = true on a fresh dev stack")
+	}
+
+	// A reports B (B was in the game).
+	rep, err := monarchv1connect.NewReportServiceClient(hc, *base, bearer(a.session)).ReportPlayer(ctx, connect.NewRequest(&monarchv1.ReportPlayerRequest{
+		UserId: b.id, GameId: gameID, Reason: monarchv1.ReportReason_REPORT_REASON_OTHER, Details: "smoke test report",
+	}))
+	if err != nil {
+		t.Fatalf("ReportPlayer: %v", err)
+	}
+	if rep.Msg.ReportId == "" {
+		t.Fatal("ReportPlayer returned empty report_id")
+	}
+}

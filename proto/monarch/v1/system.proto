@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+// SystemService exposes public, unauthenticated system state.
+service SystemService {
+  // GetSystemStatus returns the maintenance flag and the announcement banner.
+  rpc GetSystemStatus(GetSystemStatusRequest) returns (GetSystemStatusResponse);
+}
+
+message GetSystemStatusRequest {}
+
+message GetSystemStatusResponse {
+  bool maintenance = 1;
+  string maintenance_message = 2;
+  string banner = 3;
+}

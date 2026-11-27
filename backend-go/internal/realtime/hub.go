@@ -17,6 +17,10 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 )
 
+// presenceStripes is the number of presence mutexes; a user maps to one by
+// the low bits of the last byte of its id.
+const presenceStripes = 16
+
 // HubOptions configures a Hub. Zero values take the defaults in brackets.
 type HubOptions struct {
 	Redis           *redis.Client
@@ -28,6 +32,7 @@ type HubOptions struct {
 	PingInterval    time.Duration // [20s]
 	PresenceTTL     time.Duration // [15s]
 	PresenceRefresh time.Duration // [5s]
+	PresenceTimeout time.Duration // per presence write [2s]
 	Log             *slog.Logger
 }
 
@@ -46,13 +51,14 @@ type Hub struct {
 	ps   *redis.PubSub
 	done chan struct{} // closed when Run returns
 
-	presMu  sync.Mutex // serialises presence writes; always taken before mu
-	subMu   sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
+	presMu  [presenceStripes]sync.Mutex // serialise presence writes per user stripe; always taken before mu
+	subMu   sync.Mutex                  // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
 	mu      sync.Mutex
 	closing bool // set by Run under mu; no registration after this
 	topic   map[string]*topicState
 	users   map[uuid.UUID]map[*conn]struct{}
 	all     map[*conn]struct{}
+	byID    map[uuid.UUID]*conn // every live connection by its hello connection_id
 
 	wg sync.WaitGroup // serving goroutines
 }
@@ -72,6 +78,9 @@ func NewHub(o HubOptions) *Hub {
 	if o.PresenceRefresh <= 0 {
 		o.PresenceRefresh = 5 * time.Second
 	}
+	if o.PresenceTimeout <= 0 {
+		o.PresenceTimeout = 2 * time.Second
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -84,6 +93,7 @@ func NewHub(o HubOptions) *Hub {
 		topic: map[string]*topicState{},
 		users: map[uuid.UUID]map[*conn]struct{}{},
 		all:   map[*conn]struct{}{},
+		byID:  map[uuid.UUID]*conn{},
 	}
 }
 
@@ -204,8 +214,8 @@ func (h *Hub) handleControl(payload string) {
 		h.mu.Unlock()
 	case ctlDisconnectSession:
 		sid, err := uuid.Parse(m.SessionID)
-		if err != nil {
-			return
+		if err != nil || sid == uuid.Nil {
+			return // Nil would match every guest connection
 		}
 		h.mu.Lock()
 		for c := range h.all {
@@ -224,6 +234,12 @@ func (h *Hub) handleControl(payload string) {
 		} else {
 			h.leaveTopic(uid, m.Topic)
 		}
+		return
+	case ctlWatchConn, ctlUnwatchConn:
+		h.handleWatch(m)
+		return
+	case ctlUnwatchTopic:
+		h.unwatchTopic(m.Topic)
 		return
 	default:
 		return
@@ -281,6 +297,9 @@ func (h *Hub) joinTopic(uid uuid.UUID, topic string) {
 			subscribe = true
 		}
 	}
+	for c := range h.users[uid] {
+		c.playing[topic] = struct{}{}
+	}
 	h.mu.Unlock()
 	if subscribe {
 		if err := h.ps.Subscribe(context.Background(), eventChannel(topic)); err != nil {
@@ -299,8 +318,12 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 	h.mu.Lock()
 	unsubscribe := false
 	for c := range h.users[uid] {
+		delete(c.playing, topic)
 		if _, ok := c.topics[topic]; !ok {
 			continue
+		}
+		if _, spectating := c.watched[topic]; spectating {
+			continue // still followed as a spectator on this connection
 		}
 		if h.removeTopicLocked(c, topic) {
 			unsubscribe = true
@@ -309,6 +332,86 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 	h.mu.Unlock()
 	if unsubscribe {
 		_ = h.ps.Unsubscribe(context.Background(), eventChannel(topic))
+	}
+}
+
+// unwatchTopic removes topic from the spectator set of every connection on
+// this instance, so a finished game stops using watch slots and its Redis
+// subscription. Connections that also play the game keep the topic.
+func (h *Hub) unwatchTopic(topic string) {
+	if !strings.HasPrefix(topic, watchTopicPrefix) {
+		return
+	}
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	unsubscribe := false
+	for c := range h.all {
+		if _, ok := c.watched[topic]; !ok {
+			continue
+		}
+		delete(c.watched, topic)
+		if _, playing := c.playing[topic]; !playing {
+			if h.removeTopicLocked(c, topic) {
+				unsubscribe = true
+			}
+		}
+	}
+	h.mu.Unlock()
+	if unsubscribe {
+		_ = h.ps.Unsubscribe(context.Background(), eventChannel(topic))
+	}
+}
+
+// handleWatch applies watch_conn / unwatch_conn. The message is ignored unless
+// the connection lives on this instance and belongs to the claimed user (nil
+// for guests), so one client cannot steer another's connection.
+func (h *Hub) handleWatch(m ctlMessage) {
+	connID, err := uuid.Parse(m.ConnID)
+	if err != nil || !strings.HasPrefix(m.Topic, watchTopicPrefix) {
+		return
+	}
+	uid := uuid.Nil
+	if m.UserID != "" {
+		if uid, err = uuid.Parse(m.UserID); err != nil || uid == uuid.Nil {
+			return
+		}
+	}
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	c := h.byID[connID]
+	if h.closing || c == nil || c.userID != uid {
+		h.mu.Unlock()
+		return
+	}
+	subscribe, unsubscribe := false, false
+	if m.Kind == ctlWatchConn {
+		if _, ok := c.watched[m.Topic]; !ok {
+			if len(c.watched) >= MaxWatchedPerConn {
+				h.mu.Unlock()
+				h.o.Log.Debug("realtime: watch cap reached", "topic", m.Topic)
+				return
+			}
+			c.watched[m.Topic] = struct{}{}
+			if _, on := c.topics[m.Topic]; !on {
+				_, subscribe = h.addTopicLocked(c, m.Topic)
+			}
+		}
+	} else if _, ok := c.watched[m.Topic]; ok {
+		delete(c.watched, m.Topic)
+		if _, playing := c.playing[m.Topic]; !playing {
+			unsubscribe = h.removeTopicLocked(c, m.Topic)
+		}
+	}
+	h.mu.Unlock()
+	if subscribe {
+		if err := h.ps.Subscribe(context.Background(), eventChannel(m.Topic)); err != nil {
+			h.o.Log.Warn("realtime: subscribe on watch", "topic", m.Topic, "err", err)
+		}
+	}
+	if unsubscribe {
+		_ = h.ps.Unsubscribe(context.Background(), eventChannel(m.Topic))
 	}
 }
 
@@ -325,12 +428,18 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 	}
 	h.wg.Add(1) // under mu so it cannot race Run's Wait
 	h.all[c] = struct{}{}
-	if h.users[c.userID] == nil {
-		h.users[c.userID] = map[*conn]struct{}{}
+	h.byID[c.id] = c
+	first := false
+	topics := []string{SystemTopic}
+	if !c.guest() { // guests are not users: no users entry, user topic or presence
+		if h.users[c.userID] == nil {
+			h.users[c.userID] = map[*conn]struct{}{}
+		}
+		first = len(h.users[c.userID]) == 0
+		h.users[c.userID][c] = struct{}{}
+		topics = []string{UserTopic(c.userID), SystemTopic}
 	}
-	first := len(h.users[c.userID]) == 0
-	h.users[c.userID][c] = struct{}{}
-	ready, subscribe := h.addTopicsLocked(c, []string{UserTopic(c.userID), SystemTopic})
+	ready, subscribe := h.addTopicsLocked(c, topics)
 	h.mu.Unlock()
 	var err error
 	if len(subscribe) > 0 {
@@ -379,6 +488,9 @@ func (h *Hub) addConnTopics(ctx context.Context, c *conn, topics []string) ([]ch
 		return nil, errShuttingDown
 	}
 	ready, subscribe := h.addTopicsLocked(c, topics)
+	for _, t := range topics {
+		c.playing[t] = struct{}{}
+	}
 	h.mu.Unlock()
 	if len(subscribe) > 0 {
 		if err := h.ps.Subscribe(ctx, subscribe...); err != nil {
@@ -393,13 +505,14 @@ func (h *Hub) unregister(c *conn) {
 	var unsubscribe []string
 	h.mu.Lock()
 	delete(h.all, c)
+	delete(h.byID, c.id)
 	for t := range c.topics {
 		if h.removeTopicLocked(c, t) {
 			unsubscribe = append(unsubscribe, eventChannel(t))
 		}
 	}
 	last := false
-	if set := h.users[c.userID]; set != nil {
+	if set := h.users[c.userID]; set != nil && !c.guest() {
 		delete(set, c)
 		if len(set) == 0 {
 			delete(h.users, c.userID)
@@ -412,18 +525,22 @@ func (h *Hub) unregister(c *conn) {
 	}
 	h.subMu.Unlock()
 	if last {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		h.syncPresence(ctx, c.userID)
+		h.syncPresence(context.Background(), c.userID)
 	}
 }
 
 // syncPresence makes this instance's presence member match whether the user
 // still has connections here. The check happens under presMu right before the
 // write, so concurrent register/unregister calls cannot leave a stale state.
+// Only users on the same stripe contend, and the script call is bounded by
+// PresenceTimeout regardless of ctx, so a hung Redis delays a stripe by at
+// most that long.
 func (h *Hub) syncPresence(ctx context.Context, id uuid.UUID) {
-	h.presMu.Lock()
-	defer h.presMu.Unlock()
+	m := &h.presMu[id[15]&(presenceStripes-1)]
+	m.Lock()
+	defer m.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.o.PresenceTimeout)
+	defer cancel()
 	h.mu.Lock()
 	connected := len(h.users[id]) > 0
 	h.mu.Unlock()
@@ -464,3 +581,16 @@ var errShuttingDown = errors.New("realtime: hub shutting down")
 
 // Tickets returns the ticket store the hub redeems from.
 func (h *Hub) Tickets() *Tickets { return h.o.Tickets }
+
+// PresenceScore returns the expiry score (Redis clock) of this hub's presence
+// member for the user, and whether the member exists. Intended for tests.
+func (h *Hub) PresenceScore(ctx context.Context, userID uuid.UUID) (time.Time, bool, error) {
+	score, err := h.o.Redis.ZScore(ctx, presenceKey(userID), h.id).Result()
+	if errors.Is(err, redis.Nil) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(int64(score)), true, nil
+}

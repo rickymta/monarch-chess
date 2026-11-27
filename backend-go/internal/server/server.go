@@ -45,8 +45,16 @@ type Deps struct {
 	Shop monarchv1connect.ShopServiceHandler
 	// Game serves GameService; nil mounts the Unimplemented handler.
 	Game monarchv1connect.GameServiceHandler
+	// Matchmaking serves MatchmakingService; nil mounts the Unimplemented handler.
+	Matchmaking monarchv1connect.MatchmakingServiceHandler
+	// Leaderboard serves LeaderboardService; nil mounts the Unimplemented handler.
+	Leaderboard monarchv1connect.LeaderboardServiceHandler
 	// Season serves SeasonService; nil mounts the Unimplemented handler.
 	Season monarchv1connect.SeasonServiceHandler
+	// System serves SystemService; nil mounts the Unimplemented handler.
+	System monarchv1connect.SystemServiceHandler
+	// Report serves ReportService; nil mounts the Unimplemented handler.
+	Report monarchv1connect.ReportServiceHandler
 	// WS serves GET /ws; nil answers 501.
 	WS http.Handler
 	// Origins are the browser origins allowed to send the session cookie.
@@ -80,14 +88,26 @@ func NewHandler(d Deps) http.Handler {
 		gameH = d.Game
 	}
 	mount(monarchv1connect.NewGameServiceHandler(gameH, opts))
-	mount(monarchv1connect.NewMatchmakingServiceHandler(monarchv1connect.UnimplementedMatchmakingServiceHandler{}, opts))
-	mount(monarchv1connect.NewLeaderboardServiceHandler(monarchv1connect.UnimplementedLeaderboardServiceHandler{}, opts))
+	var mmH monarchv1connect.MatchmakingServiceHandler = monarchv1connect.UnimplementedMatchmakingServiceHandler{}
+	if d.Matchmaking != nil {
+		mmH = d.Matchmaking
+	}
+	mount(monarchv1connect.NewMatchmakingServiceHandler(mmH, opts))
+	var reportH monarchv1connect.ReportServiceHandler = monarchv1connect.UnimplementedReportServiceHandler{}
+	if d.Report != nil {
+		reportH = d.Report
+	}
+	mount(monarchv1connect.NewReportServiceHandler(reportH, opts))
+	var lbH monarchv1connect.LeaderboardServiceHandler = monarchv1connect.UnimplementedLeaderboardServiceHandler{}
+	if d.Leaderboard != nil {
+		lbH = d.Leaderboard
+	}
+	mount(monarchv1connect.NewLeaderboardServiceHandler(lbH, opts))
 	var shopH monarchv1connect.ShopServiceHandler = monarchv1connect.UnimplementedShopServiceHandler{}
 	if d.Shop != nil {
 		shopH = d.Shop
 	}
 	mount(monarchv1connect.NewShopServiceHandler(shopH, opts))
-	mount(monarchv1connect.NewReportServiceHandler(monarchv1connect.UnimplementedReportServiceHandler{}, opts))
 	var realtimeH monarchv1connect.RealtimeServiceHandler = monarchv1connect.UnimplementedRealtimeServiceHandler{}
 	if d.Realtime != nil {
 		realtimeH = d.Realtime
@@ -98,6 +118,11 @@ func NewHandler(d Deps) http.Handler {
 		seasonH = d.Season
 	}
 	mount(monarchv1connect.NewSeasonServiceHandler(seasonH, opts))
+	var systemH monarchv1connect.SystemServiceHandler = monarchv1connect.UnimplementedSystemServiceHandler{}
+	if d.System != nil {
+		systemH = d.System
+	}
+	mount(monarchv1connect.NewSystemServiceHandler(systemH, opts))
 	mount(monarchv1connect.NewAdminUserServiceHandler(monarchv1connect.UnimplementedAdminUserServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminGameServiceHandler(monarchv1connect.UnimplementedAdminGameServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminReportServiceHandler(monarchv1connect.UnimplementedAdminReportServiceHandler{}, opts))

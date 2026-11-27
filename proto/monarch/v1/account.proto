@@ -27,6 +27,8 @@ message Me {
   Progress progress = 9;
   repeated SeasonRank season_ranks = 10;
   string season_id = 11;
+  // queue is empty when the caller is not in a matchmaking queue.
+  QueueState queue = 12;
 }
 
 message GetMeRequest {}

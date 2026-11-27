@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listRewardOnlyItemIDs = `-- name: ListRewardOnlyItemIDs :many
@@ -60,4 +62,28 @@ func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertSetting = `-- name: UpsertSetting :exec
+INSERT INTO settings (key, value, updated_at, updated_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (key) DO UPDATE
+SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
+`
+
+type UpsertSettingParams struct {
+	Key       string
+	Value     []byte
+	Now       pgtype.Timestamptz
+	UpdatedBy pgtype.UUID
+}
+
+func (q *Queries) UpsertSetting(ctx context.Context, arg UpsertSettingParams) error {
+	_, err := q.db.Exec(ctx, upsertSetting,
+		arg.Key,
+		arg.Value,
+		arg.Now,
+		arg.UpdatedBy,
+	)
+	return err
 }

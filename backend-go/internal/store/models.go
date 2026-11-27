@@ -67,6 +67,7 @@ type Game struct {
 	UpdatedAt        pgtype.Timestamptz
 	StartedAt        pgtype.Timestamptz
 	EndedAt          pgtype.Timestamptz
+	Source           string
 }
 
 type GameMove struct {
@@ -138,6 +139,19 @@ type RatingChange struct {
 	RatingAfter  int32
 	Delta        int32
 	CreatedAt    pgtype.Timestamptz
+}
+
+type Report struct {
+	ID         pgtype.UUID
+	ReporterID pgtype.UUID
+	TargetID   pgtype.UUID
+	GameID     pgtype.UUID
+	Reason     string
+	Details    string
+	Status     string
+	CreatedAt  pgtype.Timestamptz
+	HandledAt  pgtype.Timestamptz
+	HandledBy  pgtype.UUID
 }
 
 type Season struct {

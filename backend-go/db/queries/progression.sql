@@ -7,7 +7,7 @@ LIMIT 50;
 -- name: LockProgressionOutbox :one
 SELECT * FROM progression_outbox
 WHERE game_id = @game_id AND kind = @kind AND processed_at IS NULL AND attempts < 10 AND next_attempt_at <= @now
-FOR UPDATE SKIP LOCKED;
+FOR NO KEY UPDATE SKIP LOCKED;
 
 -- name: MarkProgressionProcessed :exec
 UPDATE progression_outbox SET processed_at = @now
@@ -26,7 +26,7 @@ WHERE game_id = @game_id AND kind = 'finish';
 -- name: LockPendingFinishOutbox :one
 SELECT game_id FROM progression_outbox
 WHERE game_id = @game_id AND kind = 'finish' AND processed_at IS NULL
-FOR UPDATE SKIP LOCKED;
+FOR NO KEY UPDATE SKIP LOCKED;
 
 -- name: SumUserXPSince :one
 SELECT COALESCE(sum(xp), 0)::bigint AS total FROM xp_awards
@@ -69,7 +69,7 @@ SELECT * FROM season_ranks WHERE season_id = @season_id AND user_id = @user_id;
 -- name: LockSeasonRank :one
 SELECT * FROM season_ranks
 WHERE season_id = @season_id AND user_id = @user_id AND category = @category
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: GetPriorSeasonPoints :one
 SELECT points FROM season_ranks
@@ -95,13 +95,13 @@ VALUES (@game_id, @user_id, @opponent_id, @season_id, @category, @points_before,
 ON CONFLICT (game_id, user_id) DO NOTHING;
 
 -- name: GetSeasonForUpdate :one
-SELECT * FROM seasons WHERE id = @id FOR UPDATE;
+SELECT * FROM seasons WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: LockSeasonUsers :many
 SELECT id, banned_until FROM users
 WHERE id IN (SELECT user_id FROM season_ranks WHERE season_id = @season_id)
 ORDER BY id
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: ListSeasonRanks :many
 SELECT * FROM season_ranks WHERE season_id = @season_id ORDER BY user_id, category;
