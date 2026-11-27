@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
   AdminReportService,
@@ -20,15 +20,17 @@ const REPORT_ID = "44444444-4444-4444-8444-444444444444";
 const TARGET_ID = "55555555-5555-4555-8555-555555555555";
 const GAME_ID = "66666666-6666-4666-8666-666666666666";
 
-const report = create(ReportSchema, {
+const mkReport = (extra: MessageInitShape<typeof ReportSchema> = {}) => create(ReportSchema, {
   id: REPORT_ID,
   reporter: create(UserSummarySchema, { id: "r1", displayName: "Alice" }),
-  target: create(UserSummarySchema, { id: TARGET_ID, displayName: "Bob" }),
+  target: create(UserSummarySchema, { id: TARGET_ID, displayName: "Bob", role: Role.PLAYER }),
   gameId: GAME_ID,
   reason: ReportReason.CHEATING,
   details: "Dùng engine",
   status: ReportStatus.OPEN,
+  ...extra,
 });
+const report = mkReport();
 
 function setup(opts: {
   onList?: (r: ListReportsRequest) => void;
@@ -36,13 +38,19 @@ function setup(opts: {
   onDismiss?: (r: DismissReportRequest) => void;
   onBan?: (r: BanUserRequest) => void;
   resolveError?: boolean;
+  role?: Role;
+  reports?: (req: ListReportsRequest) => { reports: (typeof report)[]; total: number };
 }) {
   return createTestTransport({
-    role: Role.MODERATOR,
+    role: opts.role ?? Role.MODERATOR,
     routes: ({ service }) => {
       service(AdminReportService, {
         listReports: (req) => {
           opts.onList?.(req);
+          if (opts.reports) {
+            const r = opts.reports(req);
+            return { reports: r.reports, page: { page: req.page?.page ?? 1, pageSize: 20, total: r.total } };
+          }
           return { reports: [report], page: { page: 1, pageSize: 20, total: 1 } };
         },
         resolveReport: (req) => {
@@ -91,7 +99,7 @@ describe("reports queue", () => {
     const calls: ResolveReportRequest[] = [];
     renderAdmin("/admin/reports", setup({ onResolve: (r) => calls.push(r) }));
     fireEvent.click(await screen.findByRole("button", { name: "Đã xử lý" }));
-    fireEvent.change(screen.getByLabelText(/Lý do|Ghi chú/), { target: { value: "Đã cảnh cáo" } });
+    fireEvent.change(screen.getByLabelText("Ghi chú (không bắt buộc)"), { target: { value: "Đã cảnh cáo" } });
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận đã xử lý" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ reportId: REPORT_ID, note: "Đã cảnh cáo" });
@@ -121,5 +129,63 @@ describe("reports queue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Khoá người dùng" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ userId: TARGET_ID, reason: "Gian lận" });
+  });
+
+  it("accepts and sends a note longer than 500 characters", async () => {
+    const calls: ResolveReportRequest[] = [];
+    renderAdmin("/admin/reports", setup({ onResolve: (r) => calls.push(r) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Đã xử lý" }));
+    const note = "a".repeat(900);
+    fireEvent.change(screen.getByLabelText("Ghi chú (không bắt buộc)"), { target: { value: note } });
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận đã xử lý" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.note).toBe(note);
+  });
+
+  it("hides the ban button when the staff cannot act on the target", async () => {
+    const peer = mkReport({ target: create(UserSummarySchema, { id: TARGET_ID, displayName: "Bob", role: Role.MODERATOR }) });
+    renderAdmin("/admin/reports", setup({ reports: () => ({ reports: [peer], total: 1 }) }));
+    await screen.findByText("Dùng engine");
+    expect(screen.getByRole("button", { name: "Bỏ qua" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Khoá người này" })).not.toBeInTheDocument();
+  });
+
+  it("shows note and handler columns on handled tabs", async () => {
+    const handled = mkReport({
+      status: ReportStatus.RESOLVED,
+      note: "Đã cảnh cáo",
+      handledBy: create(UserSummarySchema, { id: "m1", displayName: "Mod Minh" }),
+    });
+    renderAdmin("/admin/reports", setup({ reports: () => ({ reports: [handled], total: 1 }) }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Đã xử lý" }));
+    expect(await screen.findByRole("columnheader", { name: "Ghi chú" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Xử lý bởi" })).toBeInTheDocument();
+    expect(screen.getByText("Đã cảnh cáo")).toBeInTheDocument();
+    expect(screen.getByText("Mod Minh")).toBeInTheDocument();
+  });
+
+  it("steps back to the last valid page when a mutation empties the current one", async () => {
+    let handled = false;
+    const lists: ListReportsRequest[] = [];
+    renderAdmin(
+      "/admin/reports",
+      setup({
+        onList: (r) => lists.push(r),
+        reports: (req) => {
+          const p = req.page?.page ?? 1;
+          if (handled) return p === 1 ? { reports: [report], total: 20 } : { reports: [], total: 20 };
+          return p === 1 ? { reports: [report], total: 21 } : { reports: [mkReport({ details: "Trang hai" })], total: 21 };
+        },
+        onResolve: () => {
+          handled = true;
+        },
+      }),
+    );
+    await screen.findByText("Dùng engine");
+    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Đã xử lý" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận đã xử lý" }));
+    expect(await screen.findByText("Dùng engine")).toBeInTheDocument();
+    expect(screen.getByText("Trang 1 / 1")).toBeInTheDocument();
   });
 });

@@ -12,9 +12,13 @@ import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
+import { useClampPage } from "@/lib/use-clamp-page";
 import { BanDialog } from "@/pages/users/ban-dialog";
+import { canActOn } from "@/pages/users/user-actions";
 
 const PAGE_SIZE = 20;
+const MAX_NOTE = 1000;
 
 const TABS = [
   { value: "open", label: "Đang mở" },
@@ -42,6 +46,7 @@ export function ReportsPage() {
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<Action>();
   const [banning, setBanning] = useState<Report>();
+  const { role, me } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
   const resolve = useMutation(AdminReportService.method.resolveReport);
@@ -51,6 +56,8 @@ export function ReportsPage() {
     page: { page, pageSize: PAGE_SIZE },
     status: STATUS_BY_TAB[tab] ?? ReportStatus.OPEN,
   });
+
+  useClampPage(list.data?.reports.length, list.data?.page?.total, PAGE_SIZE, page, setPage);
 
   const refresh = () =>
     queryClient.invalidateQueries({
@@ -105,7 +112,8 @@ export function ReportsPage() {
                 <Button size="sm" variant="outline" onClick={() => setAction({ kind: "dismiss", report: row.original })}>
                   Bỏ qua
                 </Button>
-                {row.original.target && (
+                {row.original.target &&
+                  canActOn(role, me?.user?.id, { id: row.original.target.id, role: row.original.target.role }) && (
                   <Button size="sm" variant="destructive" onClick={() => setBanning(row.original)}>
                     Khoá người này
                   </Button>
@@ -159,6 +167,8 @@ export function ReportsPage() {
         description={action ? `Báo cáo về ${action.report.target?.displayName ?? "người chơi"}` : undefined}
         confirmLabel={resolving ? "Xác nhận đã xử lý" : "Xác nhận bỏ qua"}
         requireReason={false}
+        label="Ghi chú"
+        maxLength={MAX_NOTE}
         onClose={() => setAction(undefined)}
         onConfirm={confirm}
       />

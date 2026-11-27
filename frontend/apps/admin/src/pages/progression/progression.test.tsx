@@ -20,12 +20,13 @@ const rows = [
 ];
 
 function setup(opts: {
+  role?: Role;
   onList?: (r: ListOutboxRequest) => void;
   onRetry?: (r: RetryOutboxRequest) => void;
   retryError?: boolean;
 }) {
   return createTestTransport({
-    role: Role.ADMIN,
+    role: opts.role ?? Role.ADMIN,
     routes: ({ service }) => {
       service(AdminProgressionService, {
         listOutbox: (req) => {
@@ -78,5 +79,10 @@ describe("progression outbox", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận thử lại" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Dòng đã xử lý xong");
+  });
+
+  it("is not reachable by a moderator", async () => {
+    renderAdmin("/admin/progression", setup({ role: Role.MODERATOR }));
+    expect(await screen.findByText(/không có quyền/i)).toBeInTheDocument();
   });
 });

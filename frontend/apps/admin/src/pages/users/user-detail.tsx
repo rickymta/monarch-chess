@@ -17,7 +17,8 @@ import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatNumber } from "@/lib/format";
-import { RATING_CATEGORIES, ROLE_LABEL } from "@/lib/role";
+import { useAuth } from "@/lib/auth";
+import { hasRole, RATING_CATEGORIES, Role, ROLE_LABEL } from "@/lib/role";
 import { BanBadge } from "./ban-badge";
 import { UserActions } from "./user-actions";
 
@@ -209,6 +210,7 @@ function Panel({ tab, data }: { tab: string; data: GetUserResponse }) {
 }
 
 export function UserDetailPage() {
+  const { role } = useAuth();
   const { id } = useParams({ strict: false }) as { id: string };
   const [tab, setTab] = useState<string>("overview");
   const query = useQuery(AdminUserService.method.getUser, { userId: id });
@@ -228,8 +230,13 @@ export function UserDetailPage() {
       <p className="mb-4 text-sm text-muted-foreground">
         {user.email} · {ROLE_LABEL[user.user?.role ?? 0]}
       </p>
-      <div className="mb-6">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <UserActions user={user} />
+        {hasRole(role, Role.ADMIN) && (
+          <Link to="/audit" search={{ actor: user.user?.id }} className="text-sm text-primary underline">
+            Xem audit log
+          </Link>
+        )}
       </div>
       <Tabs tabs={TABS} value={tab} onValueChange={setTab} aria-label="Hồ sơ người dùng">
         <Panel tab={tab} data={query.data} />

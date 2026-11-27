@@ -73,7 +73,17 @@ const routeTree = rootRoute.addChildren([
     page("/reports", Role.MODERATOR, <ReportsPage />),
     page("/shop", Role.ADMIN, <PlaceholderPage title="Cửa hàng" />),
     page("/settings", Role.ADMIN, <PlaceholderPage title="Cài đặt" />),
-    page("/audit", Role.ADMIN, <AuditPage />),
+    createRoute({
+      getParentRoute: () => layoutRoute,
+      path: "/audit",
+      validateSearch: (s: Record<string, unknown>): { actor?: string } =>
+        typeof s.actor === "string" && s.actor ? { actor: s.actor } : {},
+      component: () => (
+        <RoleGate min={Role.ADMIN}>
+          <AuditPage />
+        </RoleGate>
+      ),
+    }),
     page("/progression", Role.ADMIN, <ProgressionPage />),
   ]),
 ]);

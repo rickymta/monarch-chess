@@ -18,9 +18,13 @@ const MAX_DELTA = 1_000_000;
 type Action = "ban" | "unban" | "revoke" | "points" | "rating" | "verify" | "role";
 
 /** Staff may only act on other accounts with a strictly lower role (the backend enforces it too). */
-export function canActOn(actorRole: Role, actorId: string | undefined, target: AdminUser): boolean {
-  const targetRole = target.user?.role ?? Role.UNSPECIFIED;
-  if (!hasRole(actorRole, Role.MODERATOR) || target.user?.id === actorId) return false;
+export function canActOn(
+  actorRole: Role,
+  actorId: string | undefined,
+  target: { id: string; role: Role },
+): boolean {
+  const targetRole = target.role;
+  if (!hasRole(actorRole, Role.MODERATOR) || target.id === actorId) return false;
   return hasRole(actorRole, targetRole) && !hasRole(targetRole, actorRole);
 }
 
@@ -41,7 +45,9 @@ export function UserActions({ user }: { user: AdminUser }) {
   const verify = useMutation(AdminUserService.method.verifyUserEmail);
   const setRole = useMutation(AdminUserService.method.setUserRole);
 
-  if (!canActOn(role, me?.user?.id, user)) return null;
+  if (!canActOn(role, me?.user?.id, { id: user.user?.id ?? "", role: user.user?.role ?? Role.UNSPECIFIED })) {
+    return null;
+  }
   const isAdmin = hasRole(role, Role.ADMIN);
   const userId = user.user?.id ?? "";
   const close = () => {

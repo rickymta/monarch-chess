@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
+import { useClampPage } from "@/lib/use-clamp-page";
 
 const PAGE_SIZE = 20;
 /** Mirrors progression.maxAttempts: an unprocessed row at this count is "failed". */
@@ -43,6 +44,8 @@ export function ProgressionPage() {
     page: { page, pageSize: PAGE_SIZE },
     filter: FILTER_BY_TAB[tab] ?? OutboxFilter.FAILED,
   });
+
+  useClampPage(list.data?.rows.length, list.data?.page?.total, PAGE_SIZE, page, setPage);
 
   const confirm = async (reason: string) => {
     if (!retrying) return;

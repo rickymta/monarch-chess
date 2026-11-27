@@ -1,6 +1,13 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
-type Props = { open: boolean; title: string; onClose: () => void; children: ReactNode };
+type Props = {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** "lg" for side-by-side content such as diffs. */
+  size?: "md" | "lg";
+};
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -9,7 +16,7 @@ const FOCUSABLE =
  * Minimal modal: backdrop click and Escape close it, Tab stays inside, focus starts on the
  * first control and returns to the previously focused element on close.
  */
-export function Dialog({ open, title, onClose, children }: Props) {
+export function Dialog({ open, title, onClose, children, size = "md" }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -47,7 +54,7 @@ export function Dialog({ open, title, onClose, children }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-md rounded-lg border bg-card p-5 text-foreground"
+        className={`w-full ${size === "lg" ? "max-w-4xl" : "max-w-md"} rounded-lg border bg-card p-5 text-foreground`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
       >

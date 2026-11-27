@@ -76,11 +76,27 @@ describe("audit log", () => {
 
   it("shows before and after JSON when a row is opened", async () => {
     renderAdmin("/admin/audit", setup(() => {}));
-    fireEvent.click(await screen.findByText("Quản trị A"));
-    const dialog = await screen.findByRole("dialog", { name: /Chi tiết/ }).catch(() => null);
-    const scope = dialog ?? document.body;
+    fireEvent.click(await screen.findByText("Gian lận"));
+    const scope = await screen.findByRole("dialog", { name: "Chi tiết thay đổi" });
     expect(within(scope).getByText(/"banned": false/)).toBeInTheDocument();
     expect(within(scope).getByText(/"banned": true/)).toBeInTheDocument();
+  });
+
+  it("pre-fills the actor filter from the actor search param", async () => {
+    const lists: ListAuditLogRequest[] = [];
+    renderAdmin(`/admin/audit?actor=${ACTOR}`, setup((r) => lists.push(r)));
+    expect(await screen.findByLabelText("Id người làm")).toHaveValue(ACTOR);
+    await waitFor(() => expect(lists.at(-1)).toMatchObject({ actorId: ACTOR }));
+  });
+
+  it("filters by actor when the actor cell is clicked", async () => {
+    const lists: ListAuditLogRequest[] = [];
+    renderAdmin("/admin/audit", setup((r) => lists.push(r)));
+    fireEvent.click(await screen.findByRole("button", { name: "Quản trị A" }));
+    await waitFor(() => expect(lists.at(-1)).toMatchObject({ actorId: ACTOR }));
+    expect(screen.getByLabelText("Id người làm")).toHaveValue(ACTOR);
+    // The click filters; it must not open the detail dialog.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("is not reachable by a moderator", async () => {

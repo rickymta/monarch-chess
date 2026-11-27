@@ -2,6 +2,7 @@ import { toJson } from "@bufbuild/protobuf";
 import { timestampFromDate, ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@connectrpc/connect-query";
 import { AdminAuditService, type AuditEntry } from "@monarch/api";
+import { useSearch } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useState } from "react";
 import { DataTable } from "@/components/data-table";
@@ -44,9 +45,21 @@ const valid = (d: Date | undefined) => (d && !Number.isNaN(d.getTime()) ? d : un
 
 const pretty = (v: AuditEntry["before"]) => (v ? JSON.stringify(toJson(ValueSchema, v), null, 2) : "—");
 
-const columns: ColumnDef<AuditEntry>[] = [
+const makeColumns = (filterActor: (id: string) => void): ColumnDef<AuditEntry>[] => [
   { header: "Thời điểm", cell: ({ row }) => formatDateTime(row.original.createdAt) },
-  { header: "Người làm", cell: ({ row }) => row.original.actor?.displayName ?? "Hệ thống" },
+  {
+    header: "Người làm",
+    cell: ({ row }) => {
+      const actor = row.original.actor;
+      return actor ? (
+        <button type="button" className="text-primary underline" onClick={() => filterActor(actor.id)}>
+          {actor.displayName || actor.id}
+        </button>
+      ) : (
+        "Hệ thống"
+      );
+    },
+  },
   { header: "Action", cell: ({ row }) => row.original.action },
   { header: "Đối tượng", cell: ({ row }) => `${row.original.targetType} ${row.original.targetId}`.trim() },
   { header: "Lý do", cell: ({ row }) => row.original.reason || "—" },
@@ -54,13 +67,19 @@ const columns: ColumnDef<AuditEntry>[] = [
 ];
 
 export function AuditPage() {
-  const [text, setText] = useState({ actor: "", targetType: "", targetId: "" });
+  const { actor: actorParam = "" } = useSearch({ strict: false }) as { actor?: string };
+  const [text, setText] = useState({ actor: actorParam, targetType: "", targetId: "" });
   const [debounced, setDebounced] = useState(text);
   const [action, setAction] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AuditEntry>();
+
+  // Arriving from a profile link while already on the page changes the param, not the mount.
+  useEffect(() => {
+    if (actorParam) setText((t) => ({ ...t, actor: actorParam }));
+  }, [actorParam]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -90,6 +109,7 @@ export function AuditPage() {
     { enabled: !rangeBad },
   );
 
+  const columns = makeColumns((id) => setText((t) => ({ ...t, actor: id })));
   const set = (k: keyof typeof text) => (e: { target: { value: string } }) =>
     setText((t) => ({ ...t, [k]: e.target.value }));
 
@@ -188,7 +208,7 @@ export function AuditPage() {
         empty="Không có bản ghi nào"
         onRowClick={setSelected}
       />
-      <Dialog open={!!selected} title="Chi tiết thay đổi" onClose={() => setSelected(undefined)}>
+      <Dialog open={!!selected} size="lg" title="Chi tiết thay đổi" onClose={() => setSelected(undefined)}>
         {selected && (
           <div>
             <p className="mb-2 text-sm text-muted-foreground">

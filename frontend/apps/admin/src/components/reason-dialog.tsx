@@ -17,6 +17,10 @@ type Props = {
   extra?: ReactNode;
   /** Extra reason to keep confirm disabled (e.g. an invalid amount in `extra`). */
   confirmDisabled?: boolean;
+  /** Field label; defaults to "Lý do". */
+  label?: string;
+  /** Max characters of the field; defaults to MAX_REASON. */
+  maxLength?: number;
   /** Close without confirming. Also called after a successful confirm. */
   onClose: () => void;
   /** Receives the trimmed reason; a rejection keeps the dialog open and shows its message. */
@@ -32,6 +36,8 @@ export function ReasonDialog({
   requireReason,
   extra,
   confirmDisabled,
+  label = "Lý do",
+  maxLength = MAX_REASON,
   onClose,
   onConfirm,
 }: Props) {
@@ -67,12 +73,12 @@ export function ReasonDialog({
       {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
       {extra && <div className="mb-3">{extra}</div>}
       <label className="mb-1 block text-sm" htmlFor={inputId}>
-        Lý do{requireReason ? "" : " (không bắt buộc)"}
+        {label}{requireReason ? "" : " (không bắt buộc)"}
       </label>
       <Textarea
         id={inputId}
         value={reason}
-        maxLength={MAX_REASON}
+        maxLength={maxLength}
         onChange={(e) => setReason(e.target.value)}
       />
       {error && (

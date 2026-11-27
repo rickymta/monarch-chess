@@ -250,3 +250,13 @@ it("preselects the current role after a role change", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Đổi vai trò" }));
   expect(screen.getByLabelText("Vai trò mới")).toHaveValue(String(Role.MODERATOR));
 });
+
+it("shows an audit log link to admins only", async () => {
+  const { unmount } = renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN }));
+  const link = await screen.findByRole("link", { name: "Xem audit log" });
+  expect(link).toHaveAttribute("href", `/admin/audit?actor=${player.user!.id}`);
+  unmount();
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.MODERATOR }));
+  await screen.findByRole("tab", { name: "Tổng quan" });
+  expect(screen.queryByRole("link", { name: "Xem audit log" })).not.toBeInTheDocument();
+});
