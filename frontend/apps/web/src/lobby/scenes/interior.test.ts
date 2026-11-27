@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Mesh, Vector3 } from "three";
 import { DEFAULT_LOOK } from "../avatar";
+import { fakes, resetFakes } from "../models/fake-character";
 import { LOBBY_ZONES, type LobbyZone } from "../zones";
 import { buildInterior } from "./interior";
+
+vi.mock("../models/character-model", () => import("../models/fake-character"));
+
+afterEach(resetFakes);
 
 const ZONES: readonly LobbyZone[] = LOBBY_ZONES.filter((z) => z.scene === "interior");
 
@@ -61,6 +66,34 @@ describe("buildInterior", () => {
     expect(tr.x).toBeGreaterThan(tl.x);
     expect(tl.y).toBeGreaterThan(bl.y);
     expect(br.x).toBe(tr.x);
+    room.dispose();
+  });
+
+  it("builds the NPC at full detail, and the player at the scene's quality", () => {
+    const zone = ZONES[0] as LobbyZone;
+    const room = buildInterior(zone, DEFAULT_LOOK, "low");
+    const [npc, player] = fakes;
+    expect(npc?.opts).toMatchObject({ role: "npc", lod: 0, quality: "low" });
+    expect(player?.opts).toMatchObject({ quality: "low" });
+    expect(player?.look).toBe(DEFAULT_LOOK);
+    room.setLook({ ...DEFAULT_LOOK, body: "nu" });
+    expect(player?.look.body).toBe("nu");
+    room.dispose();
+    expect(npc?.disposed && player?.disposed).toBe(true);
+  });
+
+  it("makes the NPC talk for a few seconds after greeting", () => {
+    const zone = ZONES[0] as LobbyZone;
+    const room = buildInterior(zone, DEFAULT_LOOK, "low");
+    const npc = fakes[0];
+    const talk = () => npc?.updates.at(-1)?.pose?.talk ?? 0;
+    for (let i = 0; i < 20; i++) room.update(0.05);
+    expect(talk()).toBeLessThan(0.05);
+    room.greet();
+    for (let i = 0; i < 40; i++) room.update(0.05);
+    expect(talk()).toBeGreaterThan(0.5);
+    for (let i = 0; i < 160; i++) room.update(0.05);
+    expect(talk()).toBeLessThan(0.05);
     room.dispose();
   });
 });

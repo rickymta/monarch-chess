@@ -169,7 +169,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
       },
       weights: (t, a) => {
         // Hem follows the legs (front/back centre shared, sides committed to one thigh).
-        const legs = (o.legFollow ?? 0.7) * Math.pow(t, 1.1);
+        const legs = (o.legFollow ?? 0.9) * Math.pow(t, 0.7);
         const l = Math.min(1, Math.max(0, 0.5 + 0.9 * Math.sin(a)));
         return wm({ pelvis: 1 - legs, thigh_l: legs * l, thigh_r: legs * (1 - l) });
       },
@@ -396,7 +396,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
       pieces.push(...belt(tr.mesh, yb + 0.012, 0.034, "M_Shoe", true));
       hide.push(REGION.hips, REGION.thighTop, REGION.thighLow, REGION.calf);
     }
-    out.push({ id: "thuong-phuc", pieces, hideRegions: hide, armSpread: female ? 0.1 : 0 });
+    out.push({ id: "thuong-phuc", pieces, hideRegions: hide, armSpread: female ? 0.2 : 0 });
   }
 
   {
@@ -471,11 +471,12 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
       over: coat.mesh,
       folds: 0.004,
       thickness: 0.008,
+      clearance: 0.022,
     });
     const sh = shoes({ shaft: 0, thickness: 0.008 });
     out.push({
       id: "le-phuc",
-      armSpread: 0.07,
+      armSpread: 0.16,
       pieces: [
         { part: "coat", slot: "M_Top", mesh: coat.mesh },
         { part: "tail", slot: "M_Top", mesh: concat(tail) },
@@ -519,7 +520,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
     const boots = shoes({ shaft: 0.55, thickness: 0.016 });
     out.push({
       id: "hoang-gia",
-      armSpread: 0.12,
+      armSpread: 0.18,
       pieces: [
         { part: "tunic", slot: "M_Top", mesh: tunic.mesh },
         { part: "skirt", slot: "M_Top", mesh: concat(tskirt) },

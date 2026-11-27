@@ -24,7 +24,6 @@ import { DEFAULT_LOOK, parseLook, type AvatarLook } from "./avatar-data";
 
 const KEY_PREFIX = "monarch.lobbyAvatar.";
 
-
 // One cache entry per user id so every subscriber sees the same object until it changes.
 const cache = new Map<string, AvatarLook>();
 const listeners = new Set<() => void>();

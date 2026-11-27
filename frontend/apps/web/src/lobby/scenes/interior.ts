@@ -25,8 +25,8 @@ import {
   type Texture,
 } from "three";
 import type { AvatarLook } from "../avatar";
-import { createCharacter, type Character } from "../hall/character";
 import { createNpc, type Npc } from "../hall/npc";
+import { createCharacter, type Character } from "../models/character-model";
 import type { LobbyZone, ZoneProp } from "../zones";
 
 /**
@@ -72,6 +72,7 @@ export interface Interior {
 }
 
 const NPC_AT = { x: 0, z: -1.6 };
+const GREETING_TALK_SECONDS = 4;
 const PLAYER_AT = { x: -2.4, z: 1.2 };
 const BOARD = { w: 10, h: 5.6, y: 5.4, z: -4.5 };
 /** Fraction of the view height the picture moves up on portrait screens. */
@@ -327,11 +328,12 @@ export function buildInterior(
   // The people.
   let npc: Npc | undefined;
   if (zone.npc) {
-    npc = createNpc(zone.npc.role, quality);
+    // Close-up: the full-detail model.
+    npc = createNpc(zone.npc.role, quality, { lod: 0 });
     npc.root.position.set(NPC_AT.x, 0, NPC_AT.z);
     scene.add(npc.root);
   }
-  const player: Character = createCharacter(look);
+  const player: Character = createCharacter(look, { quality });
   player.root.position.set(PLAYER_AT.x, 0, PLAYER_AT.z);
   player.root.rotation.y = Math.PI;
   scene.add(player.root);
@@ -356,6 +358,8 @@ export function buildInterior(
   aim(layoutCamera);
 
   let clock = Math.random() * 10;
+  /** Seconds the NPC keeps talking after greeting (the dialog's first line). */
+  let talkLeft = 0;
   const v = new Vector3();
   const toCss = (cam: PerspectiveCamera, p: Vector3, w: number, h: number): Point => {
     v.copy(p).project(cam);
@@ -399,9 +403,15 @@ export function buildInterior(
     },
     greet() {
       npc?.greet();
+      npc?.talk(true);
+      talkLeft = GREETING_TALK_SECONDS;
     },
     update(dt, dolly = 0) {
       clock += dt;
+      if (talkLeft > 0) {
+        talkLeft -= dt;
+        if (talkLeft <= 0) npc?.talk(false);
+      }
       npc?.update(dt, { player: PLAYER_AT, inZone: true });
       player.update(dt, 0);
       camera.position.x = CAM.x + Math.sin(clock * 0.45) * 0.07;

@@ -1,7 +1,10 @@
 /**
  * Dev-only character viewer (`/model-viewer.html`, not part of the production build). Query:
  * - `body=nam|nu`, `outfit=<id>`, `top`, `bottom`, `hair`, `skin` (hex without #), `style=<hair>`;
- * - `grid=outfits` (4 outfits × 2 bodies) or `grid=npc`;
+ * - `grid=outfits` (4 outfits × 2 bodies) or `grid=npc` (the five staff NPCs side by side);
+ * - `npc=<role>` (le-tan|trong-tai|binh-luan|ban-hang|tho-may): one staff NPC with its props;
+ * - `tx`/`ty` aim the camera (metres) for close-ups;
+ * - `axes=1` draws the rig part anchors' axes (NPC modes), `talk=1` makes NPCs talk;
  * - `clip=<name>` to play, `speed=<u/s>` for locomotion, `pose=wave|cheer|talk`;
  * - `view=front|back|side|34`, `zoom=<k>`, `lod=0|1`, `t=<seconds>` to freeze at a time.
  * Sets `window.__viewerReady = true` once every model has loaded (for screenshots).
@@ -9,6 +12,7 @@
 import {
   ACESFilmicToneMapping,
   AmbientLight,
+  AxesHelper,
   CircleGeometry,
   Color,
   DirectionalLight,
@@ -23,14 +27,18 @@ import {
   WebGLRenderer,
 } from "three";
 import { DEFAULT_LOOK, OUTFITS, withOutfit, type AvatarLook, type OutfitId } from "../../avatar";
+import { createNpc } from "../../hall/npc";
+import type { NpcRole } from "../../zones";
 import { createCharacter, type Character, type CharacterPose } from "../character-model";
+import { NPC_ROLES } from "../npc-presets";
 import type { ClipName, HairStyle, Lod } from "../model-spec";
 
 const q = new URLSearchParams(location.search);
 const hex = (k: string, d: string) => (q.get(k) ? `#${q.get(k)}` : d);
 
 interface Slot {
-  look: AvatarLook;
+  look?: AvatarLook;
+  npc?: NpcRole;
   label: string;
   hair?: HairStyle;
 }
@@ -41,7 +49,11 @@ const base: AvatarLook = {
   outfit: (q.get("outfit") as OutfitId) ?? "thuong-phuc",
 };
 let slots: Slot[];
-if (q.get("grid") === "outfits") {
+if (q.get("grid") === "npc") {
+  slots = NPC_ROLES.map((npc) => ({ npc, label: npc }));
+} else if (q.get("npc")) {
+  slots = [{ npc: q.get("npc") as NpcRole, label: "" }];
+} else if (q.get("grid") === "outfits") {
   slots = [];
   for (const body of ["nam", "nu"] as const)
     for (const o of OUTFITS)
@@ -111,26 +123,51 @@ floor.receiveShadow = true;
 scene.add(floor);
 
 const spacing = 1.15;
-const cols = slots.length > 4 ? 4 : slots.length;
-const chars: Character[] = slots.map((s, i) => {
-  const c = createCharacter(s.look, {
-    quality: "high",
-    lod: Number(q.get("lod") ?? 0) as Lod,
-    hair: s.hair,
-  });
+const cols = q.get("grid") === "npc" ? 5 : slots.length > 4 ? 4 : slots.length;
+interface Actor {
+  root: Character["root"];
+  ready: Promise<void>;
+  update(dt: number): void;
+  character?: Character;
+}
+const lod = Number(q.get("lod") ?? 0) as Lod;
+const speed = Number(q.get("speed") ?? 0);
+const poseName = q.get("pose");
+const pose: CharacterPose = poseName ? { [poseName]: 1 } : {};
+const chars: Actor[] = slots.map((s, i) => {
+  let a: Actor;
+  if (s.npc) {
+    const npc = createNpc(s.npc, "high", { lod });
+    if (q.get("talk")) npc.talk(true);
+    a = {
+      root: npc.root,
+      ready: npc.ready,
+      // The player stays out of range: no head turn, no random wave.
+      update: (dt) => npc.update(dt, { player: { x: 99, z: 99 }, inZone: false }),
+      character: npc.character,
+    };
+  } else {
+    const c = createCharacter(s.look as AvatarLook, { quality: "high", lod, hair: s.hair });
+    a = { root: c.root, ready: c.ready, update: (dt) => c.update(dt, speed, pose), character: c };
+  }
   const col = i % cols;
   const row = Math.floor(i / cols);
-  c.root.position.set((col - (cols - 1) / 2) * spacing, 0, -row * 1.6);
-  scene.add(c.root);
-  return c;
+  a.root.position.set((col - (cols - 1) / 2) * spacing, 0, -row * 1.6);
+  scene.add(a.root);
+  return a;
 });
+(window as unknown as { __actors: Actor[] }).__actors = chars;
 
 const view = q.get("view") ?? "34";
 const yaw = { front: 0, back: Math.PI, side: Math.PI / 2, "34": Math.PI / 5 }[view] ?? 0;
 const rows = Math.ceil(slots.length / cols);
 const zoom = Number(q.get("zoom") ?? 1);
 const dist = (slots.length > 1 ? 2.2 + cols * 1.05 + rows * 0.8 : 3.1) / zoom;
-const target = new Vector3(0, slots.length > 1 ? 0.95 : 1.0, -(rows - 1) * 0.8);
+const target = new Vector3(
+  Number(q.get("tx") ?? 0),
+  Number(q.get("ty") ?? (slots.length > 1 ? 0.95 : 1.0)),
+  -(rows - 1) * 0.8,
+);
 const camera = new PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 100);
 camera.position.set(
   target.x + Math.sin(yaw) * dist,
@@ -145,16 +182,23 @@ addEventListener("resize", () => {
 });
 
 const clip = q.get("clip") as ClipName | null;
-const speed = Number(q.get("speed") ?? 0);
-const poseName = q.get("pose");
-const pose: CharacterPose = poseName ? { [poseName]: 1 } : {};
 const freeze = q.get("t") ? Number(q.get("t")) : undefined;
 
 Promise.all(chars.map((c) => c.ready)).then(() => {
-  if (clip) chars.forEach((c) => c.play(clip));
+  if (clip)
+    chars.forEach((c) => {
+      c.character?.play(clip);
+    });
+  if (q.get("axes"))
+    for (const c of chars) {
+      const parts = c.character?.parts();
+      if (!parts) continue;
+      for (const k of ["head", "upper", "handL", "handR", "armL", "armR"] as const)
+        parts[k].add(new AxesHelper(0.15));
+    }
   // Advance animation deterministically when frozen.
   if (freeze !== undefined)
-    for (let t = 0; t < freeze; t += 1 / 60) chars.forEach((c) => c.update(1 / 60, speed, pose));
+    for (let t = 0; t < freeze; t += 1 / 60) chars.forEach((c) => c.update(1 / 60));
   camera.updateMatrixWorld();
   const labels = document.getElementById("labels")!;
   slots.forEach((s, i) => {
@@ -176,7 +220,7 @@ const stats = document.getElementById("stats")!;
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (freeze === undefined) chars.forEach((c) => c.update(dt, speed, pose));
+  if (freeze === undefined) chars.forEach((c) => c.update(dt));
   renderer.render(scene, camera);
   const i = renderer.info;
   stats.textContent = `draw ${i.render.calls} · tris ${i.render.triangles} · tex ${i.memory.textures} · geo ${i.memory.geometries}`;

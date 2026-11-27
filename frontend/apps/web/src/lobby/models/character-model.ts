@@ -308,6 +308,8 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
   const shadow = new Mesh(shadowGeo, shadowMat);
   shadow.position.y = 0.02;
   shadow.renderOrder = 1;
+  // Never a click target: it would make the ground around a figure pick the figure.
+  shadow.userData.noPick = true;
   root.add(shadow);
   let shadowDisposed = false;
   const disposeShadow = () => {

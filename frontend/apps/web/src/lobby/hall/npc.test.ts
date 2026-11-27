@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Mesh } from "three";
 import { LOBBY_ZONES as ZONES, type LobbyZone } from "../zones";
-
-const LOBBY_ZONES: readonly LobbyZone[] = ZONES;
+import { fakes, resetFakes } from "../models/fake-character";
+import { NPC_PRESETS, NPC_ROLES } from "../models/npc-presets";
 import {
   HEAD_LIMIT,
   WAVE_SECONDS,
@@ -11,6 +12,12 @@ import {
   lookAtYaw,
   waveEnvelope,
 } from "./npc";
+
+vi.mock("../models/character-model", () => import("../models/fake-character"));
+
+const LOBBY_ZONES: readonly LobbyZone[] = ZONES;
+
+afterEach(resetFakes);
 
 describe("lookAtYaw", () => {
   const npc = { x: 0, z: 0 };
@@ -43,20 +50,87 @@ describe("envelope", () => {
   });
 });
 
+function propMeshes(root: { traverse(f: (o: unknown) => void): void }) {
+  const out: Mesh[] = [];
+  root.traverse((o) => {
+    if ((o as Mesh).isMesh && String((o as Mesh).name).startsWith("prop-")) out.push(o as Mesh);
+  });
+  return out;
+}
+
 describe("createNpc", () => {
-  it("builds every role and animates a wave", () => {
-    for (const zone of LOBBY_ZONES) {
-      if (!zone.npc) continue;
-      const npc = createNpc(zone.npc.role);
-      npc.greet();
-      for (let i = 0; i < 30; i++) npc.update(0.05, { player: { x: 1, z: 2 }, inZone: true });
-      let meshes = 0;
-      npc.root.traverse((o) => {
-        if ((o as { isMesh?: boolean }).isMesh) meshes++;
-      });
-      expect(meshes, zone.npc.role).toBeGreaterThan(14);
+  it("builds every role from its preset and attaches at most four prop meshes", async () => {
+    for (const role of NPC_ROLES) {
+      const npc = createNpc(role, "high");
+      const fake = fakes[fakes.length - 1];
+      expect(fake?.look).toEqual(NPC_PRESETS[role].look);
+      expect(fake?.opts).toMatchObject({ role: "npc", hair: NPC_PRESETS[role].hair });
+      // Props wait for the model: nothing before `ready`.
+      expect(propMeshes(npc.root)).toHaveLength(0);
+      await npc.ready;
+      const n = propMeshes(npc.root).length;
+      expect(n, role).toBeGreaterThan(0);
+      expect(n, role).toBeLessThanOrEqual(4);
+      npc.dispose();
+      expect(fake?.disposed).toBe(true);
+      expect(propMeshes(npc.root)).toHaveLength(0);
+    }
+  });
+
+  it("every zone's NPC role has a preset", () => {
+    for (const zone of LOBBY_ZONES) if (zone.npc) expect(NPC_PRESETS[zone.npc.role]).toBeDefined();
+  });
+
+  it("passes the lod through for close-ups", () => {
+    createNpc("le-tan", "high", { lod: 0 });
+    expect(fakes[0]?.opts.lod).toBe(0);
+    createNpc("le-tan", "low");
+    expect(fakes[1]?.opts.lod).toBeUndefined();
+  });
+
+  it("holds with the left hand only for roles that hold something", () => {
+    for (const role of NPC_ROLES) {
+      const npc = createNpc(role);
+      npc.update(0.05, { player: { x: 50, z: 50 }, inZone: false });
+      const pose = fakes[fakes.length - 1]?.updates.at(-1)?.pose;
+      expect(pose?.hold, role).toBe(NPC_PRESETS[role].pose.hold ?? 0);
       npc.dispose();
     }
+  });
+
+  it("turns the head to a near player and waves on greet", () => {
+    const npc = createNpc("trong-tai");
+    const fake = fakes[0];
+    for (let i = 0; i < 40; i++) npc.update(0.05, { player: { x: 2, z: 2 }, inZone: true });
+    expect(fake?.updates.at(-1)?.pose?.headYaw).toBeCloseTo(Math.PI / 4, 1);
+    expect(fake?.updates.at(-1)?.pose?.wave).toBe(0);
+    npc.greet();
+    npc.update(1, { player: { x: 2, z: 2 }, inZone: true });
+    expect(fake?.updates.at(-1)?.pose?.wave).toBe(1);
+    // A far player gets no head turn.
+    const far = createNpc("trong-tai");
+    for (let i = 0; i < 40; i++) far.update(0.05, { player: { x: 40, z: 40 }, inZone: false });
+    expect(fakes[1]?.updates.at(-1)?.pose?.headYaw).toBeCloseTo(0, 3);
+  });
+
+  it("talks while asked to and relaxes after", () => {
+    const npc = createNpc("le-tan");
+    const ctx = { player: { x: 50, z: 50 }, inZone: false };
+    npc.update(0.05, ctx);
+    expect(fakes[0]?.updates.at(-1)?.pose?.talk).toBeCloseTo(0, 3);
+    npc.talk(true);
+    for (let i = 0; i < 60; i++) npc.update(0.05, ctx);
+    expect(fakes[0]?.updates.at(-1)?.pose?.talk).toBeGreaterThan(0.95);
+    npc.talk(false);
+    for (let i = 0; i < 60; i++) npc.update(0.05, ctx);
+    expect(fakes[0]?.updates.at(-1)?.pose?.talk).toBeLessThan(0.05);
+  });
+
+  it("does not attach props to an NPC disposed before the model arrived", async () => {
+    const npc = createNpc("le-tan");
+    npc.dispose();
+    await npc.ready;
+    expect(propMeshes(npc.root)).toHaveLength(0);
   });
 
   it("places the hall NPC on the pad, facing the hall", () => {
