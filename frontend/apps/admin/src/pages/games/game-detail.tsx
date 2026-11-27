@@ -2,7 +2,7 @@ import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connec
 import { AdminGameService, GameStatus, Termination } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { useToast } from "@/components/toast";
@@ -35,8 +35,10 @@ function download(filename: string, text: string) {
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function GameDetailPage() {
@@ -56,6 +58,7 @@ export function GameDetailPage() {
   const annul = useMutation(AdminGameService.method.annulGame);
   const exportPgn = useMutation(AdminGameService.method.exportPgn);
   const game = query.data?.game;
+  const sans = useMemo(() => (game?.moves ?? []).map((m) => m.san), [game?.moves]);
 
   const refresh = () =>
     Promise.all([
@@ -67,14 +70,16 @@ export function GameDetailPage() {
       }),
     ]);
 
-  if (query.error) {
-    return (
-      <p role="alert" className="text-destructive">
-        {errorMessage(query.error)}
-      </p>
-    );
+  if (!game) {
+    if (query.error) {
+      return (
+        <p role="alert" className="text-destructive">
+          {errorMessage(query.error)}
+        </p>
+      );
+    }
+    return <p className="text-muted-foreground">Đang tải…</p>;
   }
-  if (!game) return <p className="text-muted-foreground">Đang tải…</p>;
 
   const canAbort = game.status === GameStatus.WAITING || game.status === GameStatus.ACTIVE;
   const canAnnul = game.status === GameStatus.FINISHED && game.termination !== Termination.ANNULLED;
@@ -107,6 +112,11 @@ export function GameDetailPage() {
           </div>
         }
       />
+      {query.error && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {errorMessage(query.error)}
+        </p>
+      )}
       {pgnError && (
         <p role="alert" className="mb-3 text-sm text-destructive">
           {pgnError}
@@ -129,7 +139,7 @@ export function GameDetailPage() {
           </Field>
         </dl>
       </Card>
-      <ReplayBoard moves={game.moves.map((m) => m.san)} />
+      <ReplayBoard key={game.id} moves={sans} followLatest={game.status === GameStatus.ACTIVE} />
       <ReasonDialog
         open={dialog === "abort"}
         title="Huỷ ván"

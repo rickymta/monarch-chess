@@ -37,12 +37,12 @@ function buildPositions(moves: string[]): { boards: Board[]; failedPly?: number 
 }
 
 /** 2D replay board built from a SAN move list, with button and keyboard stepping. */
-export function ReplayBoard({ moves }: { moves: string[] }) {
+export function ReplayBoard({ moves, followLatest = false }: { moves: string[]; followLatest?: boolean }) {
   const { boards, failedPly } = useMemo(() => buildPositions(moves), [moves]);
   const last = boards.length - 1;
-  // Replay starts at the initial position; null (reached by stepping to the end) follows the
-  // latest position, so a live game keeps showing its newest move.
-  const [cursor, setCursor] = useState<number | null>(0);
+  // Replay starts at the initial position unless `followLatest`; null (also reached by stepping
+  // to the end) follows the latest position, so a live game keeps showing its newest move.
+  const [cursor, setCursor] = useState<number | null>(followLatest ? null : 0);
   const index = Math.min(cursor ?? last, last);
   const go = (to: number) => {
     const clamped = Math.max(0, Math.min(last, to));
@@ -80,6 +80,7 @@ export function ReplayBoard({ moves }: { moves: string[] }) {
               return (
                 <div
                   key={square}
+                  role="img"
                   aria-label={`${square}: ${
                     cell ? `${PIECE_NAME[cell.type]} ${COLOR_NAME[cell.color]}` : "ô trống"
                   }`}
@@ -88,7 +89,7 @@ export function ReplayBoard({ moves }: { moves: string[] }) {
                     dark ? "bg-primary/30" : "bg-white/10",
                   )}
                 >
-                  {cell ? GLYPH[cell.color][cell.type] : ""}
+                  {cell ? `${GLYPH[cell.color][cell.type]}\uFE0E` : ""}
                 </div>
               );
             }),

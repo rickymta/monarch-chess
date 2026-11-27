@@ -9,10 +9,11 @@ import {
   Role,
   Termination,
   UserSummarySchema,
+  type AbortGameRequest,
   type AnnulGameRequest,
   type ListGamesRequest,
 } from "@monarch/api";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createTestTransport, renderAdmin } from "@/test/render";
 import { ReplayBoard } from "./replay-board";
 
@@ -68,6 +69,8 @@ function setup(opts: {
   role?: Role;
   onAnnul?: (r: AnnulGameRequest) => void;
   onList?: (r: ListGamesRequest) => void;
+  onAbort?: (r: AbortGameRequest) => void;
+  onPgn?: () => void;
   annulError?: boolean;
 }) {
   return createTestTransport({
@@ -84,8 +87,14 @@ function setup(opts: {
           if (opts.annulError) throw new ConnectError("Ván đã bị annul", Code.FailedPrecondition);
           return { game: opts.game };
         },
-        abortGame: () => ({ game: opts.game }),
-        exportPgn: () => ({ pgn: "1. e4 e5 *" }),
+        abortGame: (req) => {
+          opts.onAbort?.(req);
+          return { game: opts.game };
+        },
+        exportPgn: () => {
+          opts.onPgn?.();
+          return { pgn: "1. e4 e5 *" };
+        },
       });
     },
   });
@@ -123,6 +132,34 @@ describe("game detail", () => {
     renderAdmin(`/admin/games/${GAME_ID}`, setup({ game: game(GameStatus.ACTIVE) }));
     expect(await screen.findByRole("button", { name: "Huỷ ván" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Annul" })).not.toBeInTheDocument();
+  });
+
+  it("aborts a waiting game with the typed reason and offers no annul", async () => {
+    const calls: AbortGameRequest[] = [];
+    renderAdmin(
+      `/admin/games/${GAME_ID}`,
+      setup({ game: game(GameStatus.WAITING), onAbort: (r) => calls.push(r) }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Huỷ ván" }));
+    expect(screen.queryByRole("button", { name: "Annul" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Phòng treo" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Huỷ ván" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({ gameId: GAME_ID, reason: "Phòng treo" });
+  });
+
+  it("exports the PGN as a download", async () => {
+    let exported = 0;
+    const create = vi.fn(() => "blob:pgn");
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    renderAdmin(`/admin/games/${GAME_ID}`, setup({ game: game(GameStatus.FINISHED), onPgn: () => exported++ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tải PGN" }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(exported).toBe(1);
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:pgn"));
+    click.mockRestore();
   });
 
   it("does not offer annul for a game that was already annulled", async () => {
