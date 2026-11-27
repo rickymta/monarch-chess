@@ -189,7 +189,8 @@ Thư viện thêm: `chess.js`, `three` (+ `@types/three`), các gói đã có �
 ## 9. Việc cần backend (không tự làm — báo chủ dự án / phiên giai đoạn 3)
 1. **Asset cho client:** `CatalogItem` (hoặc một RPC mới) trả `version`, `format` và manifest/URL; và một nơi phục vụ tệp asset (route tĩnh ở api hoặc Caddy). Khi có thì bỏ plugin Vite ở §6.8.
 2. **Lưu số liệu sau ván:** `Game` (hoặc `ListMyGames`) trả thay đổi Elo, điểm, XP của ván đã xong, để màn kết quả sau khi tải lại trang và lịch sử luôn hiện được. Thêm rating vào `UserSummary` trong `Game` (hoặc rating tại thời điểm ván) để khỏi gọi `GetPublicProfile` cho đối thủ.
-3. (Ghi thêm trong lúc làm nếu phát hiện.)
+3. **`GetPublicProfile` không trả `ratings` và `games_played`** (`backend-go/internal/account/service.go:288` chỉ điền `user`, `created_at`, `progress`, `season_ranks`), kể cả sau ván tính Elo — phát hiện khi chơi thử 2026-11-27. Hệ quả: thanh người chơi không hiện Elo đối thủ, hồ sơ công khai không có Elo/số ván. Web đã sẵn sàng đọc hai trường này khi backend điền.
+4. (Ghi thêm trong lúc làm nếu phát hiện.)
 
 ## 10. Câu hỏi còn mở cho chủ dự án
 1. Duyệt các quyết định "(mình chốt)", nhất là plugin asset tạm (§6.8) và việc sửa `deploy/docker/proxy.Dockerfile`.
