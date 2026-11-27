@@ -1,6 +1,9 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { AccountService, Color, RatingCategory, type UserSummary } from "@monarch/api";
+import { useState } from "react";
 import { useMe } from "@/lib/auth";
+import { ReportButton } from "@/report/report-button";
+import { ReportDialog } from "@/report/report-dialog";
 import { cn } from "@/lib/utils";
 import { formatClock } from "./clock";
 
@@ -29,6 +32,8 @@ interface Props {
   offline: boolean;
   /** Seconds-left text for the first move window, when this side must open the game. */
   firstMoveMsLeft?: number;
+  /** Set on the opponent's bar of a seated player: shows a report button tied to this game. */
+  reportGameId?: string;
 }
 
 export function PlayerBar({
@@ -39,7 +44,9 @@ export function PlayerBar({
   running,
   offline,
   firstMoveMsLeft,
+  reportGameId,
 }: Props) {
+  const [reporting, setReporting] = useState(false);
   const rating = useRating(user, category);
   const low = clockMs !== undefined && clockMs < 10_000;
   return (
@@ -69,6 +76,17 @@ export function PlayerBar({
           ) : null}
         </div>
       </div>
+      {reportGameId && user ? (
+        <>
+          <ReportButton onClick={() => setReporting(true)} />
+          <ReportDialog
+            open={reporting}
+            onClose={() => setReporting(false)}
+            target={user}
+            gameId={reportGameId}
+          />
+        </>
+      ) : null}
       {clockMs !== undefined ? (
         <span
           className={cn(

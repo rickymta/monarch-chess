@@ -82,6 +82,7 @@ export function GamePage({ id }: { id: string }) {
       running={clock.running === (color === Color.WHITE ? "white" : "black")}
       offline={active && color === opponent && online === false}
       firstMoveMsLeft={active && color === toMove ? clock.firstMoveMsLeft : undefined}
+      reportGameId={color === opponent && myColor !== Color.UNSPECIFIED ? game.id : undefined}
     />
   );
 
