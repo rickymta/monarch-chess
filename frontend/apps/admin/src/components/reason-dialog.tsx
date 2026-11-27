@@ -1,0 +1,89 @@
+import { useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
+
+export const MAX_REASON = 500;
+
+type Props = {
+  open: boolean;
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  /** When true the confirm button stays disabled until a reason is typed. */
+  requireReason: boolean;
+  /** Extra fields shown above the reason (e.g. a points amount). */
+  extra?: ReactNode;
+  /** Close without confirming. Also called after a successful confirm. */
+  onClose: () => void;
+  /** Receives the trimmed reason; a rejection keeps the dialog open and shows its message. */
+  onConfirm: (reason: string) => Promise<unknown> | void;
+};
+
+/** Confirmation dialog for moderation actions that carry a reason. */
+export function ReasonDialog({
+  open,
+  title,
+  description,
+  confirmLabel,
+  requireReason,
+  extra,
+  onClose,
+  onConfirm,
+}: Props) {
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const trimmed = reason.trim();
+  const invalid = requireReason && trimmed.length === 0;
+
+  const close = () => {
+    if (pending) return;
+    setReason("");
+    setError(undefined);
+    onClose();
+  };
+  const submit = async () => {
+    setPending(true);
+    setError(undefined);
+    try {
+      await onConfirm(trimmed);
+      setPending(false);
+      setReason("");
+      onClose();
+    } catch (err) {
+      setPending(false);
+      setError(errorMessage(err));
+    }
+  };
+
+  return (
+    <Dialog open={open} title={title} onClose={close}>
+      {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
+      {extra && <div className="mb-3">{extra}</div>}
+      <label className="mb-1 block text-sm" htmlFor="reason-input">
+        Lý do{requireReason ? "" : " (không bắt buộc)"}
+      </label>
+      <Textarea
+        id="reason-input"
+        value={reason}
+        maxLength={MAX_REASON}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="ghost" onClick={close} disabled={pending}>
+          Huỷ
+        </Button>
+        <Button onClick={() => void submit()} disabled={invalid || pending}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

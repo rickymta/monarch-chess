@@ -1,0 +1,97 @@
+import {
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+} from "@tanstack/react-table";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type Props<T> = {
+  columns: ColumnDef<T, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  data: T[];
+  /** 1-based current page. */
+  page: number;
+  pageSize: number;
+  /** Total rows on the server, across all pages. */
+  total: number;
+  onPageChange: (page: number) => void;
+  loading?: boolean;
+  empty?: string;
+};
+
+/** Table with server-side pagination ("Trang x / y"); the caller fetches each page. */
+export function DataTable<T>({
+  columns,
+  data,
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  loading,
+  empty = "Không có dữ liệu",
+}: Props<T>) {
+  const table = useReactTable({ columns, data, getCoreRowModel: getCoreRowModel() });
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <div>
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((g) => (
+            <TableRow key={g.id}>
+              {g.headers.map((h) => (
+                <TableHead key={h.id}>
+                  {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.id}>
+              {row.getVisibleCells().map((c) => (
+                <TableCell key={c.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+          {data.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={columns.length} className="py-8 text-center text-muted-foreground">
+                {loading ? "Đang tải…" : empty}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+      <div className="mt-3 flex items-center justify-end gap-3 text-sm">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+        >
+          Trang trước
+        </Button>
+        <span>
+          Trang {page} / {pages}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={page >= pages}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Trang sau
+        </Button>
+      </div>
+    </div>
+  );
+}
