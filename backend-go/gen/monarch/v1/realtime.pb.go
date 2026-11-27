@@ -677,6 +677,7 @@ type GameEnded struct {
 	WhiteRatingDelta int32                  `protobuf:"varint,4,opt,name=white_rating_delta,json=whiteRatingDelta,proto3" json:"white_rating_delta,omitempty"`
 	BlackRatingDelta int32                  `protobuf:"varint,5,opt,name=black_rating_delta,json=blackRatingDelta,proto3" json:"black_rating_delta,omitempty"`
 	PointsAwarded    int64                  `protobuf:"varint,6,opt,name=points_awarded,json=pointsAwarded,proto3" json:"points_awarded,omitempty"`
+	Version          uint64                 `protobuf:"varint,7,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -753,10 +754,18 @@ func (x *GameEnded) GetPointsAwarded() int64 {
 	return 0
 }
 
+func (x *GameEnded) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
 type OpponentPresence struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GameId        string                 `protobuf:"bytes,1,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
 	Online        bool                   `protobuf:"varint,2,opt,name=online,proto3" json:"online,omitempty"`
+	Color         Color                  `protobuf:"varint,3,opt,name=color,proto3,enum=monarch.v1.Color" json:"color,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -803,6 +812,13 @@ func (x *OpponentPresence) GetOnline() bool {
 		return x.Online
 	}
 	return false
+}
+
+func (x *OpponentPresence) GetColor() Color {
+	if x != nil {
+		return x.Color
+	}
+	return Color_COLOR_UNSPECIFIED
 }
 
 type MatchFound struct {
@@ -1184,17 +1200,19 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\x02by\x18\x02 \x01(\x0e2\x11.monarch.v1.ColorR\x02by\"J\n" +
 	"\fDrawDeclined\x12\x17\n" +
 	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12!\n" +
-	"\x02by\x18\x02 \x01(\x0e2\x11.monarch.v1.ColorR\x02by\"\x92\x02\n" +
+	"\x02by\x18\x02 \x01(\x0e2\x11.monarch.v1.ColorR\x02by\"\xac\x02\n" +
 	"\tGameEnded\x12\x17\n" +
 	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12.\n" +
 	"\x06result\x18\x02 \x01(\x0e2\x16.monarch.v1.GameResultR\x06result\x129\n" +
 	"\vtermination\x18\x03 \x01(\x0e2\x17.monarch.v1.TerminationR\vtermination\x12,\n" +
 	"\x12white_rating_delta\x18\x04 \x01(\x05R\x10whiteRatingDelta\x12,\n" +
 	"\x12black_rating_delta\x18\x05 \x01(\x05R\x10blackRatingDelta\x12%\n" +
-	"\x0epoints_awarded\x18\x06 \x01(\x03R\rpointsAwarded\"C\n" +
+	"\x0epoints_awarded\x18\x06 \x01(\x03R\rpointsAwarded\x12\x18\n" +
+	"\aversion\x18\a \x01(\x04R\aversion\"l\n" +
 	"\x10OpponentPresence\x12\x17\n" +
 	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
-	"\x06online\x18\x02 \x01(\bR\x06online\"%\n" +
+	"\x06online\x18\x02 \x01(\bR\x06online\x12'\n" +
+	"\x05color\x18\x03 \x01(\x0e2\x11.monarch.v1.ColorR\x05color\"%\n" +
 	"\n" +
 	"MatchFound\x12\x17\n" +
 	"\agame_id\x18\x01 \x01(\tR\x06gameId\"w\n" +
@@ -1282,14 +1300,15 @@ var file_monarch_v1_realtime_proto_depIdxs = []int32{
 	20, // 20: monarch.v1.DrawDeclined.by:type_name -> monarch.v1.Color
 	21, // 21: monarch.v1.GameEnded.result:type_name -> monarch.v1.GameResult
 	22, // 22: monarch.v1.GameEnded.termination:type_name -> monarch.v1.Termination
-	16, // 23: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
-	0,  // 24: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
-	1,  // 25: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
-	25, // [25:26] is the sub-list for method output_type
-	24, // [24:25] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	20, // 23: monarch.v1.OpponentPresence.color:type_name -> monarch.v1.Color
+	16, // 24: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
+	0,  // 25: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
+	1,  // 26: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
+	26, // [26:27] is the sub-list for method output_type
+	25, // [25:26] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_realtime_proto_init() }

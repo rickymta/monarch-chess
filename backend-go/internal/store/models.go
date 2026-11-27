@@ -36,6 +36,82 @@ type EmailToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Game struct {
+	ID               pgtype.UUID
+	Code             pgtype.Text
+	CreatorID        pgtype.UUID
+	WhiteID          pgtype.UUID
+	BlackID          pgtype.UUID
+	InitialSeconds   int32
+	IncrementSeconds int32
+	Category         pgtype.Text
+	Rated            bool
+	Status           string
+	Result           pgtype.Text
+	Termination      pgtype.Text
+	Fen              string
+	Ply              int32
+	WhiteMs          int64
+	BlackMs          int64
+	TurnStartedAt    pgtype.Timestamptz
+	DeadlineAt       pgtype.Timestamptz
+	DrawOffer        pgtype.Text
+	WhitePieces3d    pgtype.Text
+	WhitePieces2d    pgtype.Text
+	BlackPieces3d    pgtype.Text
+	BlackPieces2d    pgtype.Text
+	Board            pgtype.Text
+	Version          int64
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	StartedAt        pgtype.Timestamptz
+	EndedAt          pgtype.Timestamptz
+}
+
+type GameMove struct {
+	GameID    pgtype.UUID
+	Ply       int32
+	Uci       string
+	San       string
+	ClockMs   int64
+	CreatedAt pgtype.Timestamptz
+}
+
+type PointTransaction struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	Delta     int64
+	Reason    string
+	Ref       string
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type Purchase struct {
+	UserID    pgtype.UUID
+	ItemID    string
+	Price     int32
+	CreatedAt pgtype.Timestamptz
+}
+
+type Rating struct {
+	UserID    pgtype.UUID
+	Category  string
+	Rating    int32
+	Games     int32
+	UpdatedAt pgtype.Timestamptz
+}
+
+type RatingChange struct {
+	GameID       pgtype.UUID
+	UserID       pgtype.UUID
+	Category     string
+	RatingBefore int32
+	RatingAfter  int32
+	Delta        int32
+	CreatedAt    pgtype.Timestamptz
+}
+
 type Session struct {
 	ID         pgtype.UUID
 	UserID     pgtype.UUID
@@ -46,6 +122,13 @@ type Session struct {
 	LastSeenAt pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+}
+
+type Setting struct {
+	Key       string
+	Value     []byte
+	UpdatedAt pgtype.Timestamptz
+	UpdatedBy pgtype.UUID
 }
 
 type User struct {
@@ -64,4 +147,5 @@ type User struct {
 	BanReason       pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	CurrentGameID   pgtype.UUID
 }

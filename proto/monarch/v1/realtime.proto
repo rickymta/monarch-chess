@@ -75,11 +75,13 @@ message GameEnded {
   int32 white_rating_delta = 4;
   int32 black_rating_delta = 5;
   int64 points_awarded = 6;
+  uint64 version = 7;
 }
 
 message OpponentPresence {
   string game_id = 1;
   bool online = 2;
+  Color color = 3;
 }
 
 message MatchFound {

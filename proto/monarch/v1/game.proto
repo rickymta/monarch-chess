@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 import "monarch/v1/common.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -32,7 +34,7 @@ message CreateRoomResponse {
 }
 
 message JoinRoomRequest {
-  string code = 1;
+  string code = 1 [(buf.validate.field).string.max_len = 32];
 }
 
 message JoinRoomResponse {
@@ -40,16 +42,17 @@ message JoinRoomResponse {
 }
 
 message GetGameRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message GetGameResponse {
   Game game = 1;
+  google.protobuf.Timestamp server_time = 2;
 }
 
 message MakeMoveRequest {
-  string game_id = 1;
-  string uci = 2;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
+  string uci = 2 [(buf.validate.field).string.pattern = "^[a-h][1-8][a-h][1-8][qrbn]?$"];
   uint32 expected_ply = 3;
 }
 
@@ -58,7 +61,7 @@ message MakeMoveResponse {
 }
 
 message ResignRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message ResignResponse {
@@ -66,13 +69,13 @@ message ResignResponse {
 }
 
 message OfferDrawRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message OfferDrawResponse {}
 
 message RespondDrawRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
   bool accept = 2;
 }
 
@@ -81,7 +84,7 @@ message RespondDrawResponse {
 }
 
 message AbortRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message AbortResponse {
@@ -108,14 +111,14 @@ message ListLiveGamesResponse {
 }
 
 message WatchGameRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
   string connection_id = 2;
 }
 
 message WatchGameResponse {}
 
 message UnwatchGameRequest {
-  string game_id = 1;
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
   string connection_id = 2;
 }
 

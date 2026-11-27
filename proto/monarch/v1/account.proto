@@ -23,6 +23,7 @@ message Me {
   Loadout loadout = 5;
   repeated Rating ratings = 6;
   google.protobuf.Timestamp created_at = 7;
+  string active_game_id = 8;
 }
 
 message GetMeRequest {}

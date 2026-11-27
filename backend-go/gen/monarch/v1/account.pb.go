@@ -32,6 +32,7 @@ type Me struct {
 	Loadout       *Loadout               `protobuf:"bytes,5,opt,name=loadout,proto3" json:"loadout,omitempty"`
 	Ratings       []*Rating              `protobuf:"bytes,6,rep,name=ratings,proto3" json:"ratings,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	ActiveGameId  string                 `protobuf:"bytes,8,opt,name=active_game_id,json=activeGameId,proto3" json:"active_game_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -113,6 +114,13 @@ func (x *Me) GetCreatedAt() *timestamppb.Timestamp {
 		return x.CreatedAt
 	}
 	return nil
+}
+
+func (x *Me) GetActiveGameId() string {
+	if x != nil {
+		return x.ActiveGameId
+	}
+	return ""
 }
 
 type GetMeRequest struct {
@@ -540,7 +548,7 @@ var File_monarch_v1_account_proto protoreflect.FileDescriptor
 const file_monarch_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"\x18monarch/v1/account.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x9e\x02\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xc4\x02\n" +
 	"\x02Me\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -549,7 +557,8 @@ const file_monarch_v1_account_proto_rawDesc = "" +
 	"\aloadout\x18\x05 \x01(\v2\x13.monarch.v1.LoadoutR\aloadout\x12,\n" +
 	"\aratings\x18\x06 \x03(\v2\x12.monarch.v1.RatingR\aratings\x129\n" +
 	"\n" +
-	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x0e\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12$\n" +
+	"\x0eactive_game_id\x18\b \x01(\tR\factiveGameId\"\x0e\n" +
 	"\fGetMeRequest\"/\n" +
 	"\rGetMeResponse\x12\x1e\n" +
 	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"c\n" +
