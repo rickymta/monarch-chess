@@ -11,6 +11,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+	monarchv1 "monarch/backend/gen/monarch/v1"
+
 	"monarch/backend/internal/settings"
 )
 
@@ -104,6 +107,16 @@ if redis.call('ZCARD', 'mm:q:' .. pool) == 0 then redis.call('SREM', KEYS[2], po
 return 1
 `)
 
+// KEYS[1]=mm:u:id KEYS[2]=mm:pools ARGV: id, pool, rating, joined_ms.
+// Re-adds the user only when they are not queued anywhere; returns 1 if added.
+var requeueScript = redis.NewScript(`
+if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+redis.call('ZADD', 'mm:q:' .. ARGV[2], ARGV[3], ARGV[1])
+redis.call('HSET', KEYS[1], 'pool', ARGV[2], 'rating', ARGV[3], 'joined_ms', ARGV[4])
+redis.call('SADD', KEYS[2], ARGV[2])
+return 1
+`)
+
 // KEYS[1]=mm:q:pool KEYS[2]=mm:u:a KEYS[3]=mm:u:b KEYS[4]=mm:pools
 // ARGV: a, b, pool. Removes both only when both still sit in pool.
 var claimScript = redis.NewScript(`
@@ -152,10 +165,12 @@ func (q *Queue) Join(ctx context.Context, userID uuid.UUID, pool Pool, rating in
 	return q.join(ctx, userID, pool, rating, now, "1")
 }
 
-// Requeue puts e back into pool with its original JoinedAt.
-func (q *Queue) Requeue(ctx context.Context, pool Pool, e Entry) error {
-	_, err := q.join(ctx, e.UserID, pool, e.Rating, e.JoinedAt, "0")
-	return err
+// Requeue puts e back into pool with its original JoinedAt. It changes nothing
+// (and reports false) when the user is queued anywhere already.
+func (q *Queue) Requeue(ctx context.Context, pool Pool, e Entry) (bool, error) {
+	n, err := requeueScript.Run(ctx, q.rdb, []string{userKey(e.UserID), poolsKey},
+		e.UserID.String(), pool.Key(), e.Rating, e.JoinedAt.UnixMilli()).Int()
+	return n == 1, err
 }
 
 func (q *Queue) join(ctx context.Context, userID uuid.UUID, pool Pool, rating int, at time.Time, keep string) (Entry, error) {
@@ -247,6 +262,9 @@ func (q *Queue) Pools(ctx context.Context) ([]Pool, error) {
 // Claim removes a and b together, only if both are still in pool. Exactly one
 // of several concurrent claims on the same pair succeeds.
 func (q *Queue) Claim(ctx context.Context, pool Pool, a, b uuid.UUID) (bool, error) {
+	if a == b {
+		return false, nil
+	}
 	n, err := claimScript.Run(ctx, q.rdb,
 		[]string{pool.redisKey(), userKey(a), userKey(b), poolsKey},
 		a.String(), b.String(), pool.Key()).Int()
@@ -266,4 +284,16 @@ func (q *Queue) Clear(ctx context.Context) ([]uuid.UUID, error) {
 		}
 	}
 	return out, nil
+}
+
+// QueueState returns the user's queue entry as a proto, or nil when not queued.
+func (q *Queue) QueueState(ctx context.Context, userID uuid.UUID) (*monarchv1.QueueState, error) {
+	pool, e, ok, err := q.Get(ctx, userID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return &monarchv1.QueueState{
+		TimeControl: &monarchv1.TimeControl{InitialSeconds: pool.TC.InitialSeconds, IncrementSeconds: pool.TC.IncrementSeconds},
+		Rated:       pool.Rated, JoinedAt: timestamppb.New(e.JoinedAt),
+	}, nil
 }

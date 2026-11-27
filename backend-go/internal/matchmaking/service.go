@@ -91,7 +91,17 @@ func (s *Service) JoinQueue(ctx context.Context, req *connect.Request[monarchv1.
 	if (initial == 0 && inc == 0) || !ok || !snap.Allows(tc) {
 		return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgBadTimeControl)
 	}
-	u, err := s.d.Queries.GetUserByID(ctx, pgtype.UUID{Bytes: me, Valid: true})
+	pool := Pool{TC: tc, Rated: req.Msg.Rated}
+
+	// Hold the user row lock (as CreateRoom/JoinRoom do) while joining, so a
+	// concurrent room commit and its queue Leave always run after this Join.
+	tx, err := s.d.Pool.Begin(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := store.New(tx)
+	u, err := q.LockUserRow(ctx, pgtype.UUID{Bytes: me, Valid: true})
 	if err != nil {
 		return nil, s.internal(err)
 	}
@@ -102,7 +112,7 @@ func (s *Service) JoinQueue(ctx context.Context, req *connect.Request[monarchv1.
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
 	}
 	elo := rating.Initial
-	rows, err := s.d.Queries.ListUserRatings(ctx, u.ID)
+	rows, err := q.ListUserRatings(ctx, u.ID)
 	if err != nil {
 		return nil, s.internal(err)
 	}
@@ -111,10 +121,13 @@ func (s *Service) JoinQueue(ctx context.Context, req *connect.Request[monarchv1.
 			elo = int(r.Rating)
 		}
 	}
-
-	pool := Pool{TC: tc, Rated: req.Msg.Rated}
 	entry, err := s.d.Queue.Join(ctx, me, pool, elo, s.d.Now())
 	if err != nil {
+		return nil, s.internal(err)
+	}
+	if err := tx.Commit(context.WithoutCancel(ctx)); err != nil {
+		// The entry may exist without the commit; undo best-effort.
+		_, _ = s.d.Queue.Leave(context.WithoutCancel(ctx), me)
 		return nil, s.internal(err)
 	}
 	size, err := s.d.Queue.Size(ctx, pool)

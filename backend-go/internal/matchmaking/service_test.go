@@ -216,3 +216,39 @@ func TestJoinRoomLeavesQueue(t *testing.T) {
 		t.Fatal("still in queue after JoinRoom")
 	}
 }
+
+func TestJoinQueueWaitsForUserLock(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	p := api.NewPlayer(t, "Alice")
+	// Hold the user row lock and set current_game_id, as a committing CreateRoom would.
+	tx, err := api.Env.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- join(p, 300, 0, false) }()
+	select {
+	case err := <-errCh:
+		t.Fatalf("JoinQueue did not wait for the user lock: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	gid := uuid.New()
+	if _, err := tx.Exec(ctx, "INSERT INTO games (id, creator_id, status, initial_seconds, increment_seconds, rated, fen, white_ms, black_ms, created_at, updated_at) VALUES ($1,$2,'waiting',300,0,false,'x',0,0,now(),now())", gid, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE users SET current_game_id = $1 WHERE id = $2", gid, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, <-errCh, connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
+	if _, _, ok, _ := api.App.Queue.Get(ctx, p.ID); ok {
+		t.Fatal("user queued while holding an active game")
+	}
+}

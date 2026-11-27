@@ -122,7 +122,7 @@ func TestQueueJoinSwitchLeaveClearRequeue(t *testing.T) {
 	if len(list) != 1 || list[0].UserID != u || list[0].Rating != 1300 {
 		t.Fatalf("list = %+v", list)
 	}
-	if err := q.Requeue(ctx, blitz(3), matchmaking.Entry{UserID: uuid.New(), Rating: 1000, JoinedAt: t0}); err != nil {
+	if _, err := q.Requeue(ctx, blitz(3), matchmaking.Entry{UserID: uuid.New(), Rating: 1000, JoinedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := q.Size(ctx, blitz(3)); n != 2 {
@@ -137,5 +137,35 @@ func TestQueueJoinSwitchLeaveClearRequeue(t *testing.T) {
 	}
 	if left, _ := q.Leave(ctx, u); left {
 		t.Fatal("leave after clear reported true")
+	}
+}
+
+func TestRequeueGuardsAndClaimSelf(t *testing.T) {
+	env := testenv.New(t)
+	q := matchmaking.NewQueue(env.Redis)
+	ctx := context.Background()
+	u := uuid.New()
+	e := matchmaking.Entry{UserID: u, Rating: 1100, JoinedAt: t0}
+	if ok, err := q.Requeue(ctx, blitz(0), e); err != nil || !ok {
+		t.Fatalf("requeue = %v %v", ok, err)
+	}
+	if _, got, _, _ := q.Get(ctx, u); !got.JoinedAt.Equal(t0) || got.Rating != 1100 {
+		t.Fatalf("entry = %+v", got)
+	}
+	// Already queued (even in another pool): no change.
+	if ok, _ := q.Requeue(ctx, blitz(3), e); ok {
+		t.Fatal("requeue of a queued user returned true")
+	}
+	if pool, _, _, _ := q.Get(ctx, u); pool != blitz(0) {
+		t.Fatalf("pool changed to %v", pool)
+	}
+	if n, _ := q.Size(ctx, blitz(3)); n != 0 {
+		t.Fatalf("other pool size = %d", n)
+	}
+	if ok, _ := q.Claim(ctx, blitz(0), u, u); ok {
+		t.Fatal("Claim(a,a) returned true")
+	}
+	if n, _ := q.Size(ctx, blitz(0)); n != 1 {
+		t.Fatalf("size after Claim(a,a) = %d", n)
 	}
 }

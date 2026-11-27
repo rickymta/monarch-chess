@@ -17,7 +17,6 @@ import (
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/items"
-	"monarch/backend/internal/matchmaking"
 	"monarch/backend/internal/principal"
 	"monarch/backend/internal/progression"
 	"monarch/backend/internal/rating"
@@ -43,7 +42,8 @@ func Summary(u store.User) *monarchv1.UserSummary {
 
 // QueueReader reads the caller's matchmaking queue entry.
 type QueueReader interface {
-	Get(ctx context.Context, userID uuid.UUID) (matchmaking.Pool, matchmaking.Entry, bool, error)
+	// QueueState returns nil when the user is not queued.
+	QueueState(ctx context.Context, userID uuid.UUID) (*monarchv1.QueueState, error)
 }
 
 // Service implements monarchv1connect.AccountServiceHandler.
@@ -144,15 +144,12 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 		m.ActiveGameId = uuid.UUID(u.CurrentGameID.Bytes).String()
 	}
 	if s.queue != nil {
-		pool, e, ok, err := s.queue.Get(ctx, u.ID.Bytes)
+		qs, err := s.queue.QueueState(ctx, u.ID.Bytes)
 		if err != nil {
 			// The queue is advisory: do not fail GetMe over it.
 			s.log.Warn("read queue state", "err", err)
-		} else if ok {
-			m.Queue = &monarchv1.QueueState{
-				TimeControl: &monarchv1.TimeControl{InitialSeconds: pool.TC.InitialSeconds, IncrementSeconds: pool.TC.IncrementSeconds},
-				Rated:       pool.Rated, JoinedAt: timestamppb.New(e.JoinedAt),
-			}
+		} else {
+			m.Queue = qs
 		}
 	}
 	return m, nil
