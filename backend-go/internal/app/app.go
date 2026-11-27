@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"monarch/backend/internal/account"
+	"monarch/backend/internal/admin"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
 	"monarch/backend/internal/leaderboard"
@@ -138,6 +139,7 @@ func New(o Options) (*App, error) {
 		}
 	}
 	interceptors = append(interceptors, auth.NewInterceptor(sessions, auth.PublicProcedures, o.CookieSecure))
+	interceptors = append(interceptors, admin.NewInterceptor(o.TrustedProxies))
 	if o.RateLimit {
 		interceptors = append(interceptors, ratelimit.NewInterceptor(limiter, o.TrustedProxies))
 	}

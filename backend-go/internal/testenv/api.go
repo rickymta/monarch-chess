@@ -126,6 +126,8 @@ type Guest struct {
 	Leaderboard monarchv1connect.LeaderboardServiceClient
 	Realtime    monarchv1connect.RealtimeServiceClient
 	System      monarchv1connect.SystemServiceClient
+	// Staff holds the admin console clients (always unauthenticated here).
+	Staff StaffClients
 }
 
 // Guest returns clients that carry no session cookie. Later tasks add the
@@ -137,5 +139,31 @@ func (a *API) Guest() *Guest {
 		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
 		Realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 		System:      monarchv1connect.NewSystemServiceClient(hc, a.URL),
+		Staff:       newStaffClients(hc, a.URL),
+	}
+}
+
+// StaffClients are the clients of the admin console services.
+type StaffClients struct {
+	User        monarchv1connect.AdminUserServiceClient
+	Game        monarchv1connect.AdminGameServiceClient
+	Report      monarchv1connect.AdminReportServiceClient
+	Catalog     monarchv1connect.AdminCatalogServiceClient
+	Settings    monarchv1connect.AdminSettingsServiceClient
+	Stats       monarchv1connect.AdminStatsServiceClient
+	Audit       monarchv1connect.AdminAuditServiceClient
+	Progression monarchv1connect.AdminProgressionServiceClient
+}
+
+func newStaffClients(hc *http.Client, url string) StaffClients {
+	return StaffClients{
+		User:        monarchv1connect.NewAdminUserServiceClient(hc, url),
+		Game:        monarchv1connect.NewAdminGameServiceClient(hc, url),
+		Report:      monarchv1connect.NewAdminReportServiceClient(hc, url),
+		Catalog:     monarchv1connect.NewAdminCatalogServiceClient(hc, url),
+		Settings:    monarchv1connect.NewAdminSettingsServiceClient(hc, url),
+		Stats:       monarchv1connect.NewAdminStatsServiceClient(hc, url),
+		Audit:       monarchv1connect.NewAdminAuditServiceClient(hc, url),
+		Progression: monarchv1connect.NewAdminProgressionServiceClient(hc, url),
 	}
 }

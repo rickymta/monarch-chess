@@ -42,6 +42,8 @@ type Player struct {
 	Leaderboard monarchv1connect.LeaderboardServiceClient
 	// Report files player reports.
 	Report monarchv1connect.ReportServiceClient
+	// Staff holds the admin console clients; they share the player's cookies.
+	Staff StaffClients
 
 	api      *API
 	realtime monarchv1connect.RealtimeServiceClient
@@ -91,6 +93,7 @@ func (a *API) NewPlayer(t *testing.T, name string, opts ...PlayerOption) *Player
 		Matchmaking: monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
 		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
 		Report:      monarchv1connect.NewReportServiceClient(hc, a.URL),
+		Staff:       newStaffClients(hc, a.URL),
 		realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 	}
 }
@@ -245,4 +248,14 @@ func (w *WS) Drain(d time.Duration) []*monarchv1.ServerEvent {
 func (w *WS) Close() {
 	w.stop()
 	_ = w.conn.CloseNow()
+}
+
+// SetRole sets the player's role directly in the database. Sessions load the
+// role on every request, so it takes effect immediately.
+func (p *Player) SetRole(t *testing.T, role string) {
+	t.Helper()
+	if _, err := p.api.Env.Pool.Exec(context.Background(),
+		`UPDATE users SET role = $2 WHERE id = $1`, p.ID, role); err != nil {
+		t.Fatalf("testenv: set role %s: %v", role, err)
+	}
 }

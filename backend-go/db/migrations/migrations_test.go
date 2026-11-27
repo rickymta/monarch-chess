@@ -246,3 +246,44 @@ func TestMigration00006(t *testing.T) {
 		t.Fatal("00006 objects missing after re-Up")
 	}
 }
+
+func TestMigration00007(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	db := stdlib.OpenDBFromPool(env.Pool)
+	defer db.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(q string) int {
+		var n int
+		if err := env.Pool.QueryRow(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	present := func() bool {
+		return count(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('admin_audit_log','bans')`) == 2 &&
+			count(`SELECT count(*) FROM information_schema.columns WHERE (table_name = 'rating_changes' AND column_name = 'annulled_at') OR (table_name = 'reports' AND column_name = 'note')`) == 2
+	}
+	if !present() {
+		t.Fatal("00007 objects missing after Up")
+	}
+	if _, err := p.DownTo(ctx, 6); err != nil {
+		t.Fatalf("down to 6: %v", err)
+	}
+	if count(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('admin_audit_log','bans')`) != 0 ||
+		count(`SELECT count(*) FROM information_schema.columns WHERE column_name IN ('annulled_at','note') AND table_name IN ('rating_changes','reports')`) != 0 {
+		t.Fatal("00007 objects remain after Down")
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if !present() {
+		t.Fatal("00007 objects missing after re-Up")
+	}
+}
