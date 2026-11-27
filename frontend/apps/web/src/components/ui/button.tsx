@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 const variants = {
@@ -9,7 +9,7 @@ const variants = {
 };
 const sizes = { default: "h-10 px-4", sm: "h-8 px-3", icon: "h-10 w-10" };
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
+type Props = ComponentProps<"button"> & {
   variant?: keyof typeof variants;
   size?: keyof typeof sizes;
 };

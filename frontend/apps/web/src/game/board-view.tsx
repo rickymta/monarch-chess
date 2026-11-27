@@ -45,10 +45,15 @@ interface Props {
   controllerProps: { fen: string; canMove: boolean; onMove(uci: string): void; lastUci?: string };
   /** Renders the player bar for a side; the bars follow the board orientation. */
   renderBar(color: Color): ReactNode;
+  /** Rendered last in the toolbar row (the focus layout puts its exit button here). */
+  toolbarEnd?: ReactNode;
 }
 
-/** Board column: far-side bar, board, near-side bar. Picks the 2D or 3D renderer. */
-export function BoardView({ game, myColor, controllerProps, renderBar }: Props) {
+/**
+ * Board column: far-side bar, board, near-side bar. Picks the 2D or 3D renderer.
+ * The `room-*` classes are layout hooks for the focus layout in index.css.
+ */
+export function BoardView({ game, myColor, controllerProps, renderBar, toolbarEnd }: Props) {
   const { me } = useMe();
   const display = useRoomDisplay(me?.user?.id ?? "", game.loadout);
   const theme = useBoardTheme(display.currentBoard());
@@ -62,27 +67,29 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
   const bottom = view.orientation === "white" ? Color.WHITE : Color.BLACK;
   const top = oppositeColor(bottom);
   return (
-    <div className="min-w-0 space-y-2">
-      {renderBar(top)}
-      {theme ? (
-        <BoardRenderer
-          mode={boardMode.mode}
-          {...view}
-          theme={theme}
-          whiteSet2d={whiteSet}
-          blackSet2d={blackSet}
-          whiteSet3d={display.current("3d", "white")}
-          blackSet3d={display.current("3d", "black")}
-        />
-      ) : (
-        <div
-          role="status"
-          aria-label="Đang tải bàn cờ"
-          className={`${BOARD_BOX} animate-pulse rounded-md bg-card`}
-        />
-      )}
-      {renderBar(bottom)}
-      <div className="relative flex flex-wrap items-center justify-end gap-1.5">
+    <div className="room-board-col min-w-0 space-y-2">
+      <div className="room-bar-top">{renderBar(top)}</div>
+      <div className="room-board-cell">
+        {theme ? (
+          <BoardRenderer
+            mode={boardMode.mode}
+            {...view}
+            theme={theme}
+            whiteSet2d={whiteSet}
+            blackSet2d={blackSet}
+            whiteSet3d={display.current("3d", "white")}
+            blackSet3d={display.current("3d", "black")}
+          />
+        ) : (
+          <div
+            role="status"
+            aria-label="Đang tải bàn cờ"
+            className={`${BOARD_BOX} animate-pulse rounded-md bg-card`}
+          />
+        )}
+      </div>
+      <div className="room-bar-bottom">{renderBar(bottom)}</div>
+      <div className="room-toolbar relative flex flex-wrap items-center justify-end gap-1.5">
         {boardMode.mode === "3d" && (
           <span className="mr-auto min-w-0 flex-1 basis-32 text-xs text-muted-foreground">
             <span className="orbit-hint-fine">
@@ -98,6 +105,7 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
         <Button variant="ghost" size="sm" onClick={flip}>
           Lật bàn
         </Button>
+        {toolbarEnd}
       </div>
       {pendingPromotion ? (
         <PromotionDialog

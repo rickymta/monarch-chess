@@ -190,7 +190,7 @@ export function RoomDisplayPicker({ mode, display }: PickerProps) {
         <section
           id={id}
           aria-label="Mẫu bàn và quân trong phòng"
-          className="absolute right-0 bottom-full z-30 mb-1 max-h-[min(60dvh,18rem)] w-64 max-w-full space-y-2 overflow-auto rounded-md border border-border bg-card p-3 text-sm shadow-lg"
+          className="room-display-panel absolute right-0 bottom-full z-30 mb-1 max-h-[min(60dvh,18rem)] w-64 max-w-full space-y-2 overflow-auto rounded-md border border-border bg-card p-3 text-sm shadow-lg"
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-semibold">Mẫu bàn & quân {mode.toUpperCase()}</h3>

@@ -664,24 +664,39 @@ it("resign confirmation focuses the least destructive button", async () => {
   expect(await screen.findByRole("button", { name: "Tiếp tục chơi" })).toHaveFocus();
 });
 
-it("toggles the room fullscreen layout from the side panel and Escape leaves it", async () => {
-  setup(makeGame());
-  await screen.findByRole("grid", { name: "Bàn cờ" });
-  const room = () => document.querySelector(".room-expanded");
-  expect(room()).toBeNull();
-  const enter = screen.getByRole("button", { name: "Toàn màn hình" });
-  expect(enter).not.toHaveAttribute("aria-keyshortcuts");
-  expect(enter).not.toHaveAttribute("aria-pressed");
-  fireEvent.click(enter);
-  const exit = screen.getByRole("button", { name: "Thoát toàn màn hình" });
-  expect(room()).not.toBeNull();
-  expect(room()).toContainElement(exit);
-  expect(exit).toHaveAttribute("aria-keyshortcuts", "Escape");
-  fireEvent.keyDown(window, { key: "Escape" });
-  expect(room()).toBeNull();
-  expect(screen.getByRole("button", { name: "Toàn màn hình" })).not.toHaveAttribute(
-    "aria-keyshortcuts",
-  );
+it("toggles the room focus layout, moves focus between the buttons and Escape leaves it", async () => {
+  const requestFullscreen = vi.fn(() => Promise.resolve());
+  Object.defineProperty(document.documentElement, "requestFullscreen", {
+    value: requestFullscreen,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    setup(makeGame());
+    await screen.findByRole("grid", { name: "Bàn cờ" });
+    const room = () => document.querySelector(".room-expanded");
+    expect(room()).toBeNull();
+    const enter = screen.getByRole("button", { name: "Toàn màn hình" });
+    expect(enter.closest("aside")).not.toBeNull();
+    // Loading the room must not steal focus for the toggle.
+    expect(enter).not.toHaveFocus();
+    expect(enter).not.toHaveAttribute("aria-keyshortcuts");
+    fireEvent.click(enter);
+    const exit = screen.getByRole("button", { name: "Thoát toàn màn hình" });
+    expect(room()).not.toBeNull();
+    expect(exit.closest(".room-expanded .room-toolbar")).not.toBeNull();
+    expect(exit).toHaveAttribute("aria-keyshortcuts", "Escape");
+    expect(screen.queryByRole("button", { name: "Toàn màn hình" })).toBeNull();
+    expect(exit).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(room()).toBeNull();
+    const back = screen.getByRole("button", { name: "Toàn màn hình" });
+    expect(back).not.toHaveAttribute("aria-keyshortcuts");
+    expect(back).toHaveFocus();
+    expect(requestFullscreen).not.toHaveBeenCalled();
+  } finally {
+    delete (document.documentElement as unknown as Record<string, unknown>).requestFullscreen;
+  }
 });
 
 it("renders the board with the viewer's stored board override instead of the match board", async () => {
