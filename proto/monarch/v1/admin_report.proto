@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "monarch/v1/common.proto";
 import "monarch/v1/report.proto";
 
@@ -15,7 +16,11 @@ service AdminReportService {
 
 message ListReportsRequest {
   PageRequest page = 1;
-  ReportStatus status = 2;
+  ReportStatus status = 2 [(buf.validate.field).enum.defined_only = true];
+  string target_id = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 message ListReportsResponse {
@@ -24,8 +29,8 @@ message ListReportsResponse {
 }
 
 message ResolveReportRequest {
-  string report_id = 1;
-  string note = 2;
+  string report_id = 1 [(buf.validate.field).string.uuid = true];
+  string note = 2 [(buf.validate.field).string.max_len = 1000];
 }
 
 message ResolveReportResponse {
@@ -33,8 +38,8 @@ message ResolveReportResponse {
 }
 
 message DismissReportRequest {
-  string report_id = 1;
-  string note = 2;
+  string report_id = 1 [(buf.validate.field).string.uuid = true];
+  string note = 2 [(buf.validate.field).string.max_len = 1000];
 }
 
 message DismissReportResponse {

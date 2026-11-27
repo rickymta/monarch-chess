@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -33,7 +34,10 @@ message TimePoint {
 }
 
 message GetTimeSeriesRequest {
-  StatsMetric metric = 1;
+  StatsMetric metric = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
   google.protobuf.Timestamp from = 2;
   google.protobuf.Timestamp to = 3;
 }

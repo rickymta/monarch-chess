@@ -2,13 +2,17 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
+import "monarch/v1/system.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
 
 service AdminSettingsService {
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+  rpc SetMaintenance(SetMaintenanceRequest) returns (SetMaintenanceResponse);
+  rpc SetBanner(SetBannerRequest) returns (SetBannerResponse);
 }
 
 // Setting values are free-form JSON validated server-side per key
@@ -26,10 +30,32 @@ message GetSettingsResponse {
 }
 
 message UpdateSettingsRequest {
-  repeated Setting settings = 1;
-  string reason = 2;
+  repeated Setting settings = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 40
+  }];
+  string reason = 2 [(buf.validate.field).string.max_len = 500];
 }
 
 message UpdateSettingsResponse {
   repeated Setting settings = 1;
+}
+
+message SetMaintenanceRequest {
+  bool enabled = 1;
+  string message = 2 [(buf.validate.field).string.max_len = 500];
+  string reason = 3 [(buf.validate.field).string.max_len = 500];
+}
+
+message SetMaintenanceResponse {
+  GetSystemStatusResponse status = 1;
+}
+
+message SetBannerRequest {
+  string banner = 1 [(buf.validate.field).string.max_len = 500];
+  string reason = 2 [(buf.validate.field).string.max_len = 500];
+}
+
+message SetBannerResponse {
+  GetSystemStatusResponse status = 1;
 }

@@ -2,8 +2,11 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "monarch/v1/common.proto";
+import "monarch/v1/report.proto";
+import "monarch/v1/shop.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
 
@@ -28,12 +31,38 @@ message AdminUser {
   google.protobuf.Timestamp banned_until = 6;
   string ban_reason = 7;
   google.protobuf.Timestamp created_at = 8;
+  int64 xp = 9;
+  uint32 level = 10;
+  google.protobuf.Timestamp last_seen_at = 11;
+}
+
+message AdminSession {
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  google.protobuf.Timestamp last_seen_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  google.protobuf.Timestamp revoked_at = 5;
+  string ip = 6;
+  string user_agent = 7;
+}
+
+message BanRecord {
+  string id = 1;
+  UserSummary banned_by = 2;
+  string reason = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // Ignored by clients when permanent is true.
+  google.protobuf.Timestamp until = 5;
+  bool permanent = 6;
+  google.protobuf.Timestamp lifted_at = 7;
+  UserSummary lifted_by = 8;
+  string lift_reason = 9;
 }
 
 message ListUsersRequest {
   PageRequest page = 1;
   string query = 2;
-  Role role = 3;
+  Role role = 3 [(buf.validate.field).enum.defined_only = true];
   bool banned_only = 4;
 }
 
@@ -43,18 +72,29 @@ message ListUsersResponse {
 }
 
 message GetUserRequest {
-  string user_id = 1;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
 }
 
 message GetUserResponse {
   AdminUser user = 1;
+  // Newest 50.
+  repeated PointTransaction transactions = 2;
+  // Newest 20.
+  repeated AdminSession sessions = 3;
+  // Newest 20.
+  repeated Report reports_against = 4;
+  repeated BanRecord bans = 5;
 }
 
 message BanUserRequest {
-  string user_id = 1;
-  string reason = 2;
-  // Unset means permanent.
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+  // Ignored when permanent is true.
   google.protobuf.Timestamp until = 3;
+  bool permanent = 4;
 }
 
 message BanUserResponse {
@@ -62,8 +102,11 @@ message BanUserResponse {
 }
 
 message UnbanUserRequest {
-  string user_id = 1;
-  string reason = 2;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
 }
 
 message UnbanUserResponse {
@@ -71,8 +114,8 @@ message UnbanUserResponse {
 }
 
 message RevokeUserSessionsRequest {
-  string user_id = 1;
-  string reason = 2;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string.max_len = 500];
 }
 
 message RevokeUserSessionsResponse {
@@ -80,9 +123,12 @@ message RevokeUserSessionsResponse {
 }
 
 message AdjustPointsRequest {
-  string user_id = 1;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
   int64 delta = 2;
-  string reason = 3;
+  string reason = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
 }
 
 message AdjustPointsResponse {
@@ -90,9 +136,15 @@ message AdjustPointsResponse {
 }
 
 message ResetRatingRequest {
-  string user_id = 1;
-  RatingCategory category = 2;
-  string reason = 3;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  RatingCategory category = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string reason = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
 }
 
 message ResetRatingResponse {
@@ -100,7 +152,8 @@ message ResetRatingResponse {
 }
 
 message VerifyUserEmailRequest {
-  string user_id = 1;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string.max_len = 500];
 }
 
 message VerifyUserEmailResponse {
@@ -108,9 +161,15 @@ message VerifyUserEmailResponse {
 }
 
 message SetUserRoleRequest {
-  string user_id = 1;
-  Role role = 2;
-  string reason = 3;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  Role role = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string reason = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
 }
 
 message SetUserRoleResponse {

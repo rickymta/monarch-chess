@@ -4,6 +4,7 @@ export * from "./monarch/v1/account_pb.js";
 export * from "./monarch/v1/admin_audit_pb.js";
 export * from "./monarch/v1/admin_catalog_pb.js";
 export * from "./monarch/v1/admin_game_pb.js";
+export * from "./monarch/v1/admin_progression_pb.js";
 export * from "./monarch/v1/admin_report_pb.js";
 export * from "./monarch/v1/admin_settings_pb.js";
 export * from "./monarch/v1/admin_stats_pb.js";

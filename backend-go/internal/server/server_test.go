@@ -164,3 +164,13 @@ func TestOversizedRPCBodyRejectedBeforeInterceptors(t *testing.T) {
 		t.Fatalf("oversized request reached interceptors %d times", reached)
 	}
 }
+
+func TestAdminServicesMounted(t *testing.T) {
+	srv := httptest.NewServer(NewHandler(Deps{}))
+	defer srv.Close()
+	_, err := monarchv1connect.NewAdminProgressionServiceClient(srv.Client(), srv.URL).
+		ListOutbox(context.Background(), connect.NewRequest(&monarchv1.ListOutboxRequest{}))
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("code=%v err=%v", connect.CodeOf(err), err)
+	}
+}

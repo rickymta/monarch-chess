@@ -37,6 +37,8 @@ message Report {
   ReportStatus status = 7;
   google.protobuf.Timestamp created_at = 8;
   google.protobuf.Timestamp handled_at = 9;
+  UserSummary handled_by = 10;
+  string note = 11;
 }
 
 message ReportPlayerRequest {

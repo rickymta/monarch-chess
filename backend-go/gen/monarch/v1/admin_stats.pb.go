@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -334,7 +335,7 @@ var File_monarch_v1_admin_stats_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_stats_proto_rawDesc = "" +
 	"\n" +
 	"\x1cmonarch/v1/admin_stats.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x15\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x15\n" +
 	"\x13GetDashboardRequest\"\x7f\n" +
 	"\x14GetDashboardResponse\x12!\n" +
 	"\fonline_users\x18\x01 \x01(\rR\vonlineUsers\x12!\n" +
@@ -342,9 +343,10 @@ const file_monarch_v1_admin_stats_proto_rawDesc = "" +
 	"\fqueue_length\x18\x03 \x01(\rR\vqueueLength\"O\n" +
 	"\tTimePoint\x12,\n" +
 	"\x03day\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x03day\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value\"\xa3\x01\n" +
-	"\x14GetTimeSeriesRequest\x12/\n" +
-	"\x06metric\x18\x01 \x01(\x0e2\x17.monarch.v1.StatsMetricR\x06metric\x12.\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value\"\xaf\x01\n" +
+	"\x14GetTimeSeriesRequest\x12;\n" +
+	"\x06metric\x18\x01 \x01(\x0e2\x17.monarch.v1.StatsMetricB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06metric\x12.\n" +
 	"\x04from\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\"F\n" +
 	"\x15GetTimeSeriesResponse\x12-\n" +

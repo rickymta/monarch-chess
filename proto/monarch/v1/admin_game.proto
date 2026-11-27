@@ -17,9 +17,15 @@ service AdminGameService {
 
 message ListGamesRequest {
   PageRequest page = 1;
-  GameStatus status = 2;
-  string user_id = 3;
+  GameStatus status = 2 [(buf.validate.field).enum.defined_only = true];
+  string user_id = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   bool rated_only = 4;
+  // Room code or player display name.
+  string query = 5 [(buf.validate.field).string.max_len = 64];
+  Termination termination = 6 [(buf.validate.field).enum.defined_only = true];
 }
 
 message ListGamesResponse {
@@ -45,7 +51,10 @@ message ExportPgnResponse {
 
 message AbortGameRequest {
   string game_id = 1 [(buf.validate.field).string.uuid = true];
-  string reason = 2;
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
 }
 
 message AbortGameResponse {
@@ -54,7 +63,10 @@ message AbortGameResponse {
 
 message AnnulGameRequest {
   string game_id = 1 [(buf.validate.field).string.uuid = true];
-  string reason = 2;
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
 }
 
 message AnnulGameResponse {

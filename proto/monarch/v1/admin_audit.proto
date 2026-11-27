@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "monarch/v1/common.proto";
@@ -27,11 +28,18 @@ message AuditEntry {
 
 message ListAuditLogRequest {
   PageRequest page = 1;
-  string actor_id = 2;
+  string actor_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   string action = 3;
-  string target_id = 4;
+  string target_id = 4 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
   google.protobuf.Timestamp from = 5;
   google.protobuf.Timestamp to = 6;
+  string target_type = 7 [(buf.validate.field).string.max_len = 64];
 }
 
 message ListAuditLogResponse {

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "monarch/v1/shop.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -19,11 +20,24 @@ message ListItemsResponse {
 }
 
 message UpdateItemRequest {
-  string item_id = 1;
-  string name = 2;
-  int64 price = 3;
+  string item_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  int64 price = 3 [(buf.validate.field).int64 = {
+    gte: 0
+    lte: 1000000
+  }];
   bool enabled = 4;
-  int32 sort_order = 5;
+  int32 sort_order = 5 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  string reason = 6 [(buf.validate.field).string.max_len = 500];
 }
 
 message UpdateItemResponse {
@@ -36,6 +50,7 @@ message ItemSales {
   string item_id = 1;
   uint32 purchases = 2;
   int64 points_spent = 3;
+  string name = 4;
 }
 
 message GetSalesStatsResponse {

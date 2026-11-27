@@ -39,12 +39,20 @@ const (
 	// AdminSettingsServiceUpdateSettingsProcedure is the fully-qualified name of the
 	// AdminSettingsService's UpdateSettings RPC.
 	AdminSettingsServiceUpdateSettingsProcedure = "/monarch.v1.AdminSettingsService/UpdateSettings"
+	// AdminSettingsServiceSetMaintenanceProcedure is the fully-qualified name of the
+	// AdminSettingsService's SetMaintenance RPC.
+	AdminSettingsServiceSetMaintenanceProcedure = "/monarch.v1.AdminSettingsService/SetMaintenance"
+	// AdminSettingsServiceSetBannerProcedure is the fully-qualified name of the AdminSettingsService's
+	// SetBanner RPC.
+	AdminSettingsServiceSetBannerProcedure = "/monarch.v1.AdminSettingsService/SetBanner"
 )
 
 // AdminSettingsServiceClient is a client for the monarch.v1.AdminSettingsService service.
 type AdminSettingsServiceClient interface {
 	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
 	UpdateSettings(context.Context, *connect.Request[v1.UpdateSettingsRequest]) (*connect.Response[v1.UpdateSettingsResponse], error)
+	SetMaintenance(context.Context, *connect.Request[v1.SetMaintenanceRequest]) (*connect.Response[v1.SetMaintenanceResponse], error)
+	SetBanner(context.Context, *connect.Request[v1.SetBannerRequest]) (*connect.Response[v1.SetBannerResponse], error)
 }
 
 // NewAdminSettingsServiceClient constructs a client for the monarch.v1.AdminSettingsService
@@ -70,6 +78,18 @@ func NewAdminSettingsServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithSchema(adminSettingsServiceMethods.ByName("UpdateSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		setMaintenance: connect.NewClient[v1.SetMaintenanceRequest, v1.SetMaintenanceResponse](
+			httpClient,
+			baseURL+AdminSettingsServiceSetMaintenanceProcedure,
+			connect.WithSchema(adminSettingsServiceMethods.ByName("SetMaintenance")),
+			connect.WithClientOptions(opts...),
+		),
+		setBanner: connect.NewClient[v1.SetBannerRequest, v1.SetBannerResponse](
+			httpClient,
+			baseURL+AdminSettingsServiceSetBannerProcedure,
+			connect.WithSchema(adminSettingsServiceMethods.ByName("SetBanner")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -77,6 +97,8 @@ func NewAdminSettingsServiceClient(httpClient connect.HTTPClient, baseURL string
 type adminSettingsServiceClient struct {
 	getSettings    *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
 	updateSettings *connect.Client[v1.UpdateSettingsRequest, v1.UpdateSettingsResponse]
+	setMaintenance *connect.Client[v1.SetMaintenanceRequest, v1.SetMaintenanceResponse]
+	setBanner      *connect.Client[v1.SetBannerRequest, v1.SetBannerResponse]
 }
 
 // GetSettings calls monarch.v1.AdminSettingsService.GetSettings.
@@ -89,10 +111,22 @@ func (c *adminSettingsServiceClient) UpdateSettings(ctx context.Context, req *co
 	return c.updateSettings.CallUnary(ctx, req)
 }
 
+// SetMaintenance calls monarch.v1.AdminSettingsService.SetMaintenance.
+func (c *adminSettingsServiceClient) SetMaintenance(ctx context.Context, req *connect.Request[v1.SetMaintenanceRequest]) (*connect.Response[v1.SetMaintenanceResponse], error) {
+	return c.setMaintenance.CallUnary(ctx, req)
+}
+
+// SetBanner calls monarch.v1.AdminSettingsService.SetBanner.
+func (c *adminSettingsServiceClient) SetBanner(ctx context.Context, req *connect.Request[v1.SetBannerRequest]) (*connect.Response[v1.SetBannerResponse], error) {
+	return c.setBanner.CallUnary(ctx, req)
+}
+
 // AdminSettingsServiceHandler is an implementation of the monarch.v1.AdminSettingsService service.
 type AdminSettingsServiceHandler interface {
 	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
 	UpdateSettings(context.Context, *connect.Request[v1.UpdateSettingsRequest]) (*connect.Response[v1.UpdateSettingsResponse], error)
+	SetMaintenance(context.Context, *connect.Request[v1.SetMaintenanceRequest]) (*connect.Response[v1.SetMaintenanceResponse], error)
+	SetBanner(context.Context, *connect.Request[v1.SetBannerRequest]) (*connect.Response[v1.SetBannerResponse], error)
 }
 
 // NewAdminSettingsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -114,12 +148,28 @@ func NewAdminSettingsServiceHandler(svc AdminSettingsServiceHandler, opts ...con
 		connect.WithSchema(adminSettingsServiceMethods.ByName("UpdateSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminSettingsServiceSetMaintenanceHandler := connect.NewUnaryHandler(
+		AdminSettingsServiceSetMaintenanceProcedure,
+		svc.SetMaintenance,
+		connect.WithSchema(adminSettingsServiceMethods.ByName("SetMaintenance")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminSettingsServiceSetBannerHandler := connect.NewUnaryHandler(
+		AdminSettingsServiceSetBannerProcedure,
+		svc.SetBanner,
+		connect.WithSchema(adminSettingsServiceMethods.ByName("SetBanner")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/monarch.v1.AdminSettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminSettingsServiceGetSettingsProcedure:
 			adminSettingsServiceGetSettingsHandler.ServeHTTP(w, r)
 		case AdminSettingsServiceUpdateSettingsProcedure:
 			adminSettingsServiceUpdateSettingsHandler.ServeHTTP(w, r)
+		case AdminSettingsServiceSetMaintenanceProcedure:
+			adminSettingsServiceSetMaintenanceHandler.ServeHTTP(w, r)
+		case AdminSettingsServiceSetBannerProcedure:
+			adminSettingsServiceSetBannerHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -135,4 +185,12 @@ func (UnimplementedAdminSettingsServiceHandler) GetSettings(context.Context, *co
 
 func (UnimplementedAdminSettingsServiceHandler) UpdateSettings(context.Context, *connect.Request[v1.UpdateSettingsRequest]) (*connect.Response[v1.UpdateSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AdminSettingsService.UpdateSettings is not implemented"))
+}
+
+func (UnimplementedAdminSettingsServiceHandler) SetMaintenance(context.Context, *connect.Request[v1.SetMaintenanceRequest]) (*connect.Response[v1.SetMaintenanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AdminSettingsService.SetMaintenance is not implemented"))
+}
+
+func (UnimplementedAdminSettingsServiceHandler) SetBanner(context.Context, *connect.Request[v1.SetBannerRequest]) (*connect.Response[v1.SetBannerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AdminSettingsService.SetBanner is not implemented"))
 }

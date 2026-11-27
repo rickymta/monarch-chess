@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+service AdminProgressionService {
+  rpc ListOutbox(ListOutboxRequest) returns (ListOutboxResponse);
+  rpc RetryOutbox(RetryOutboxRequest) returns (RetryOutboxResponse);
+}
+
+enum OutboxFilter {
+  OUTBOX_FILTER_UNSPECIFIED = 0;
+  OUTBOX_FILTER_FAILED = 1;
+  OUTBOX_FILTER_PENDING = 2;
+  OUTBOX_FILTER_ALL = 3;
+}
+
+message OutboxRow {
+  string game_id = 1;
+  string kind = 2;
+  uint32 attempts = 3;
+  string last_error = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp next_attempt_at = 6;
+  google.protobuf.Timestamp processed_at = 7;
+}
+
+message ListOutboxRequest {
+  PageRequest page = 1;
+  OutboxFilter filter = 2 [(buf.validate.field).enum.defined_only = true];
+}
+
+message ListOutboxResponse {
+  repeated OutboxRow rows = 1;
+  PageInfo page = 2;
+}
+
+message RetryOutboxRequest {
+  string game_id = 1 [(buf.validate.field).string.uuid = true];
+  string kind = 2 [(buf.validate.field).string = {
+    in: [
+      "finish",
+      "annul"
+    ]
+  }];
+  string reason = 3 [(buf.validate.field).string.max_len = 500];
+}
+
+message RetryOutboxResponse {
+  OutboxRow row = 1;
+}
