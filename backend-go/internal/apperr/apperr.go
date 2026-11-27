@@ -46,6 +46,11 @@ const (
 	MsgStalePosition   = "Thế cờ đã thay đổi, vui lòng tải lại ván."
 	MsgFlagged         = "Bạn đã hết giờ."
 	MsgIllegalMove     = "Nước đi không hợp lệ."
+
+	MsgUseAbort           = "Ván chưa bắt đầu, hãy dùng Huỷ ván."
+	MsgDrawAlreadyOffered = "Bạn đã gửi lời mời hòa."
+	MsgNoDrawOffer        = "Không có lời mời hòa nào."
+	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
 )
 
 // Permanent is the time.Time representation of a permanent ban

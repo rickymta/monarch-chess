@@ -2,7 +2,9 @@ package game_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +17,8 @@ import (
 	"monarch/backend/internal/testenv"
 )
 
+var gameSeq atomic.Int64
+
 // startGame seats two fresh players in an active game (white = creator).
 func startGame(t *testing.T, api *testenv.API, tcl *monarchv1.TimeControl, rated bool) (white, black *testenv.Player, gameID string) {
 	t.Helper()
@@ -22,8 +26,9 @@ func startGame(t *testing.T, api *testenv.API, tcl *monarchv1.TimeControl, rated
 	if rated {
 		opts = append(opts, testenv.Verified())
 	}
-	white = api.NewPlayer(t, "white", opts...)
-	black = api.NewPlayer(t, "black", opts...)
+	n := gameSeq.Add(1)
+	white = api.NewPlayer(t, fmt.Sprintf("white%d", n), opts...)
+	black = api.NewPlayer(t, fmt.Sprintf("black%d", n), opts...)
 	g, err := create(t, white, tcl, rated, monarchv1.Color_COLOR_WHITE)
 	if err != nil {
 		t.Fatal(err)

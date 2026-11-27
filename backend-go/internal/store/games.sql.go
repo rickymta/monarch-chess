@@ -574,6 +574,58 @@ func (q *Queries) LockUserRow(ctx context.Context, id pgtype.UUID) (User, error)
 	return i, err
 }
 
+const setGameDrawOffer = `-- name: SetGameDrawOffer :one
+UPDATE games SET
+    draw_offer = $1,
+    version = version + 1,
+    updated_at = $2
+WHERE id = $3
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at
+`
+
+type SetGameDrawOfferParams struct {
+	DrawOffer pgtype.Text
+	Now       pgtype.Timestamptz
+	ID        pgtype.UUID
+}
+
+func (q *Queries) SetGameDrawOffer(ctx context.Context, arg SetGameDrawOfferParams) (Game, error) {
+	row := q.db.QueryRow(ctx, setGameDrawOffer, arg.DrawOffer, arg.Now, arg.ID)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.CreatorID,
+		&i.WhiteID,
+		&i.BlackID,
+		&i.InitialSeconds,
+		&i.IncrementSeconds,
+		&i.Category,
+		&i.Rated,
+		&i.Status,
+		&i.Result,
+		&i.Termination,
+		&i.Fen,
+		&i.Ply,
+		&i.WhiteMs,
+		&i.BlackMs,
+		&i.TurnStartedAt,
+		&i.DeadlineAt,
+		&i.DrawOffer,
+		&i.WhitePieces3d,
+		&i.WhitePieces2d,
+		&i.BlackPieces3d,
+		&i.BlackPieces2d,
+		&i.Board,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
 const setUserCurrentGame = `-- name: SetUserCurrentGame :exec
 UPDATE users SET current_game_id = $1 WHERE id = $2
 `

@@ -16,6 +16,7 @@ import (
 	"monarch/backend/internal/points"
 	"monarch/backend/internal/rating"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/settings"
 	"monarch/backend/internal/store"
 )
 
@@ -63,12 +64,11 @@ func uuidOf(id pgtype.UUID) uuid.UUID {
 
 // finish ends g inside tx. The caller must hold the games row lock. Locks are
 // taken in the global order: users ascending, then ratings ascending.
-func (s *Service) finish(ctx context.Context, tx pgx.Tx, g store.Game, o outcome, now time.Time) (ended, error) {
+// snap is fetched by the caller before Begin so no settings read happens
+// while row locks are held.
+func (s *Service) finish(ctx context.Context, tx pgx.Tx, g store.Game, o outcome, snap settings.Snapshot, now time.Time) (ended, error) {
 	q := store.New(tx)
-	snap, err := s.d.Settings.Get(ctx)
-	if err != nil {
-		return ended{}, err
-	}
+	var err error
 	fin, err := q.FinishGame(ctx, store.FinishGameParams{
 		ID: g.ID, Status: o.Status, Result: text(o.Result), Termination: text(o.Termination),
 		WhiteMs: g.WhiteMs, BlackMs: g.BlackMs, Now: ptz(now),

@@ -81,6 +81,14 @@ UPDATE games SET
 WHERE id = @id
 RETURNING *;
 
+-- name: SetGameDrawOffer :one
+UPDATE games SET
+    draw_offer = sqlc.narg('draw_offer'),
+    version = version + 1,
+    updated_at = @now
+WHERE id = @id
+RETURNING *;
+
 -- name: FinishGame :one
 UPDATE games SET
     status = @status,

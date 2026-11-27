@@ -1,0 +1,288 @@
+package game
+
+import (
+	"context"
+	"errors"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/chessrules"
+	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/settings"
+	"monarch/backend/internal/store"
+)
+
+// actionTx is a game transaction opened by an action RPC: the games row is
+// locked and the caller's seat resolved.
+type actionTx struct {
+	tx     pgx.Tx
+	q      *store.Queries
+	g      store.Game
+	me     uuid.UUID
+	side   chessrules.Color // valid only when seated
+	seated bool             // false when the caller is not a player
+}
+
+// begin parses the game id, opens a transaction and locks the game row. The
+// caller must defer tx.Rollback. Callers fetch settings before begin.
+func (s *Service) begin(ctx context.Context, gameID string, me uuid.UUID) (*actionTx, error) {
+	id, err := uuid.Parse(gameID)
+	if err != nil {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	tx, err := s.d.Pool.Begin(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	q := store.New(tx)
+	g, err := q.LockGameByID(ctx, pg(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		_ = tx.Rollback(ctx)
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, s.internal(err)
+	}
+	a := &actionTx{tx: tx, q: q, g: g, me: me}
+	switch me {
+	case uuidOf(g.WhiteID):
+		a.side, a.seated = chessrules.White, true
+	case uuidOf(g.BlackID):
+		a.side, a.seated = chessrules.Black, true
+	}
+	return a, nil
+}
+
+// replay rebuilds the board and returns the stored moves.
+func (s *Service) replay(ctx context.Context, a *actionTx) (*chessrules.Board, []store.GameMove, error) {
+	moves, err := a.q.ListGameMoves(ctx, a.g.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ucis := make([]string, len(moves))
+	for i, m := range moves {
+		ucis[i] = m.Uci
+	}
+	board, err := chessrules.Replay(ucis)
+	return board, moves, err
+}
+
+// requirePlayer checks the game is active and the caller is seated in it.
+func requirePlayer(a *actionTx) error {
+	if a.g.Status != "active" {
+		return apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
+	}
+	if !a.seated {
+		return apperr.New(connect.CodePermissionDenied, apperr.MsgNotAPlayer)
+	}
+	return nil
+}
+
+// endGame finishes the game, commits and announces; it returns the proto of
+// the ended game for the caller.
+func (s *Service) endGame(ctx context.Context, a *actionTx, o outcome, snap settings.Snapshot, moves []store.GameMove) (*monarchv1.Game, error) {
+	now := s.d.Now()
+	e, err := s.finish(ctx, a.tx, a.g, o, snap, now)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	white, black, err := s.loadPlayers(ctx, a.q, e.Game, map[uuid.UUID]*store.User{})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	if err := commit(ctx, a.tx); err != nil {
+		return nil, s.internal(err)
+	}
+	s.announceEnd(ctx, e)
+	return toProto(e.Game, white, black, moves, a.me), nil
+}
+
+// Resign ends the game in the opponent's favour.
+func (s *Service) Resign(ctx context.Context, req *connect.Request[monarchv1.ResignRequest]) (*connect.Response[monarchv1.ResignResponse], error) {
+	me, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.d.Settings.Get(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	a, err := s.begin(ctx, req.Msg.GameId, me)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := requirePlayer(a); err != nil {
+		return nil, err
+	}
+	if a.g.Ply < 2 {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgUseAbort)
+	}
+	board, moves, err := s.replay(ctx, a)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	o := lossOutcome(a.side, board.CanMate(a.side.Opponent()), "resign")
+	g, err := s.endGame(ctx, a, o, snap, moves)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&monarchv1.ResignResponse{Game: g}), nil
+}
+
+// OfferDraw proposes a draw; an opponent's pending offer counts as agreement.
+func (s *Service) OfferDraw(ctx context.Context, req *connect.Request[monarchv1.OfferDrawRequest]) (*connect.Response[monarchv1.OfferDrawResponse], error) {
+	me, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.d.Settings.Get(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	a, err := s.begin(ctx, req.Msg.GameId, me)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := requirePlayer(a); err != nil {
+		return nil, err
+	}
+	if a.g.Ply < 2 {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
+	}
+	switch a.g.DrawOffer.String {
+	case colorName(a.side):
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgDrawAlreadyOffered)
+	case colorName(a.side.Opponent()):
+		if _, err := s.agreeDraw(ctx, a, snap); err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&monarchv1.OfferDrawResponse{}), nil
+	}
+	g, err := a.q.SetGameDrawOffer(ctx, store.SetGameDrawOfferParams{ID: a.g.ID, DrawOffer: text(colorName(a.side)), Now: ptz(s.d.Now())})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	if err := commit(ctx, a.tx); err != nil {
+		return nil, s.internal(err)
+	}
+	gid := uuidOf(g.ID)
+	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_DrawOffered{DrawOffered: &monarchv1.DrawOffered{
+		GameId: gid.String(), By: colorProto(colorName(a.side)),
+	}}}
+	if err := s.d.Bus.Publish(context.WithoutCancel(ctx), realtime.GameTopic(gid), ev); err != nil {
+		s.d.Log.Error("publish DrawOffered", "err", err, "game", gid)
+	}
+	return connect.NewResponse(&monarchv1.OfferDrawResponse{}), nil
+}
+
+// agreeDraw ends the game as a drawn agreement.
+func (s *Service) agreeDraw(ctx context.Context, a *actionTx, snap settings.Snapshot) (*monarchv1.Game, error) {
+	_, moves, err := s.replay(ctx, a)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	return s.endGame(ctx, a, outcome{Status: "finished", Result: "1/2-1/2", Termination: "agreement"}, snap, moves)
+}
+
+// RespondDraw accepts or declines the opponent's draw offer.
+func (s *Service) RespondDraw(ctx context.Context, req *connect.Request[monarchv1.RespondDrawRequest]) (*connect.Response[monarchv1.RespondDrawResponse], error) {
+	me, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.d.Settings.Get(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	a, err := s.begin(ctx, req.Msg.GameId, me)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = a.tx.Rollback(ctx) }()
+	if err := requirePlayer(a); err != nil {
+		return nil, err
+	}
+	if a.g.DrawOffer.String != colorName(a.side.Opponent()) {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgNoDrawOffer)
+	}
+	if req.Msg.Accept {
+		g, err := s.agreeDraw(ctx, a, snap)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&monarchv1.RespondDrawResponse{Game: g}), nil
+	}
+	_, moves, err := s.replay(ctx, a)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	g, err := a.q.SetGameDrawOffer(ctx, store.SetGameDrawOfferParams{ID: a.g.ID, Now: ptz(s.d.Now())})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	white, black, err := s.loadPlayers(ctx, a.q, g, map[uuid.UUID]*store.User{})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	if err := commit(ctx, a.tx); err != nil {
+		return nil, s.internal(err)
+	}
+	gid := uuidOf(g.ID)
+	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_DrawDeclined{DrawDeclined: &monarchv1.DrawDeclined{
+		GameId: gid.String(), By: colorProto(colorName(a.side)),
+	}}}
+	if err := s.d.Bus.Publish(context.WithoutCancel(ctx), realtime.GameTopic(gid), ev); err != nil {
+		s.d.Log.Error("publish DrawDeclined", "err", err, "game", gid)
+	}
+	return connect.NewResponse(&monarchv1.RespondDrawResponse{Game: toProto(g, white, black, moves, me)}), nil
+}
+
+// Abort cancels a waiting room (creator only) or a game in which the caller
+// has not yet moved. No rating or points change.
+func (s *Service) Abort(ctx context.Context, req *connect.Request[monarchv1.AbortRequest]) (*connect.Response[monarchv1.AbortResponse], error) {
+	me, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.d.Settings.Get(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	a, err := s.begin(ctx, req.Msg.GameId, me)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = a.tx.Rollback(ctx) }()
+	switch a.g.Status {
+	case "waiting":
+		if uuidOf(a.g.CreatorID) != me {
+			return nil, apperr.New(connect.CodePermissionDenied, apperr.MsgNotAPlayer)
+		}
+	case "active":
+		if !a.seated {
+			return nil, apperr.New(connect.CodePermissionDenied, apperr.MsgNotAPlayer)
+		}
+		hasMoved := (a.side == chessrules.White && a.g.Ply > 0) || (a.side == chessrules.Black && a.g.Ply > 1)
+		if hasMoved {
+			return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgCannotAbort)
+		}
+	default:
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
+	}
+	_, moves, err := s.replay(ctx, a)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	g, err := s.endGame(ctx, a, outcome{Status: "aborted", Termination: "aborted"}, snap, moves)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&monarchv1.AbortResponse{Game: g}), nil
+}

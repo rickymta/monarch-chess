@@ -155,7 +155,7 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err := q.SetUserCurrentGame(ctx, store.SetUserCurrentGameParams{GameID: g.ID, ID: pg(me)}); err != nil {
 		return nil, s.internal(err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commit(ctx, tx); err != nil {
 		return nil, s.internal(err)
 	}
 	if err := s.d.Bus.JoinTopic(context.WithoutCancel(ctx), me, realtime.GameTopic(id)); err != nil {
@@ -244,7 +244,7 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	if err := q.SetUserCurrentGame(ctx, store.SetUserCurrentGameParams{GameID: g.ID, ID: pg(me)}); err != nil {
 		return nil, s.internal(err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commit(ctx, tx); err != nil {
 		return nil, s.internal(err)
 	}
 

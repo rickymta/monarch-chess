@@ -50,6 +50,7 @@ var (
 		},
 		monarchv1connect.ShopServiceBuyProcedure:             {{Rule{"buy:user", 30, time.Minute}, byUser}},
 		monarchv1connect.GameServiceCreateRoomProcedure:      {{Rule{"create-room:user", 20, time.Minute}, byUser}},
+		monarchv1connect.GameServiceOfferDrawProcedure:       {{Rule{"offer-draw:user", 10, time.Minute}, byUser}},
 		monarchv1connect.GameServiceJoinRoomProcedure:        {{Rule{"join-room:user", 30, time.Minute}, byUser}},
 		monarchv1connect.RealtimeServiceIssueTicketProcedure: {{Rule{"issue-ticket:user", 30, time.Minute}, byUser}},
 	}

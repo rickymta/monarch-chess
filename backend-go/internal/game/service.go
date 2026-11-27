@@ -59,6 +59,14 @@ func (s *Service) internal(err error) error {
 	return apperr.New(connect.CodeInternal, apperr.MsgInternal)
 }
 
+// commit commits tx on a context detached from the request, so a client that
+// cancels mid-commit cannot leave a persisted change unpublished.
+func commit(ctx context.Context, tx pgx.Tx) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return tx.Commit(ctx)
+}
+
 func caller(ctx context.Context) (uuid.UUID, error) {
 	p, ok := principal.From(ctx)
 	if !ok {

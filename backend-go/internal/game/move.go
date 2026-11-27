@@ -95,11 +95,11 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 		} else {
 			g.BlackMs = 0
 		}
-		e, err := s.finish(ctx, tx, g, lossOutcome(mover, board.CanMate(mover.Opponent()), "timeout"), now)
+		e, err := s.finish(ctx, tx, g, lossOutcome(mover, board.CanMate(mover.Opponent()), "timeout"), snap, now)
 		if err != nil {
 			return nil, s.internal(err)
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := commit(ctx, tx); err != nil {
 			return nil, s.internal(err)
 		}
 		s.announceEnd(ctx, e)
@@ -150,7 +150,7 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 	var end *ended
 	if applied.Outcome != chessrules.None {
 		o := moveOutcome(applied.Outcome, mover)
-		e, err := s.finish(ctx, tx, g, o, now)
+		e, err := s.finish(ctx, tx, g, o, snap, now)
 		if err != nil {
 			return nil, s.internal(err)
 		}
@@ -160,7 +160,7 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commit(ctx, tx); err != nil {
 		return nil, s.internal(err)
 	}
 
