@@ -60,6 +60,8 @@ func TestAnnulRatedWin(t *testing.T) {
 		t.Fatal("precondition: winner has no points or xp")
 	}
 
+	bws := b.Dial(t)
+	verBefore := count(t, api, `SELECT version FROM games WHERE id = $1::uuid`, id)
 	g, err := annulGame(mod, id, "engine assisted")
 	if err != nil {
 		t.Fatal(err)
@@ -87,14 +89,20 @@ func TestAnnulRatedWin(t *testing.T) {
 	if n := count(t, api, `SELECT count(*) FROM point_transactions WHERE reason = 'annul' AND user_id = $1`, w.ID); n != 0 {
 		t.Fatal("loser was charged")
 	}
-	var ver int
 	var result *string
 	var term string
-	if err := api.Env.Pool.QueryRow(context.Background(), `SELECT result, termination, version FROM games WHERE id = $1::uuid`, id).Scan(&result, &term, &ver); err != nil {
+	if err := api.Env.Pool.QueryRow(context.Background(), `SELECT result, termination, version FROM games WHERE id = $1::uuid`, id).Scan(&result, &term, new(int)); err != nil {
 		t.Fatal(err)
 	}
 	if result != nil || term != "annulled" {
 		t.Fatalf("games row = %v %q", result, term)
+	}
+	if v := count(t, api, `SELECT version FROM games WHERE id = $1::uuid`, id); v != verBefore+1 {
+		t.Fatalf("version = %d, want %d", v, verBefore+1)
+	}
+	pc := bws.WaitFor(t, func(e *monarchv1.ServerEvent) bool { return e.GetPointsChanged() != nil }).GetPointsChanged()
+	if pc.Delta != -10 || pc.Balance != 0 || pc.Reason != pts.ReasonAnnul {
+		t.Fatalf("PointsChanged = %v", pc)
 	}
 	if n := count(t, api, `SELECT count(*) FROM progression_outbox WHERE game_id = $1::uuid AND kind = 'annul' AND processed_at IS NULL`, id); n != 1 {
 		t.Fatalf("annul outbox = %d", n)
@@ -176,13 +184,13 @@ func TestAnnulActiveFails(t *testing.T) {
 }
 
 func TestAnnulNegativeBalance(t *testing.T) {
-	api, _ := start(t)
+	api, clk := start(t)
 	mod := staff(t, api, "Modx", "moderator")
 	w, b, id := startGame(t, api, tc(180, 0), true)
 	foolsMate(t, w, b, id)
 	// The winner spends everything they won.
 	if _, err := pts.Apply(context.Background(), api.Env.Queries, pts.Entry{
-		UserID: b.ID, Delta: -10, Reason: pts.ReasonPurchase, Now: time.Now().UTC(),
+		UserID: b.ID, Delta: -10, Reason: pts.ReasonPurchase, Now: clk.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -298,5 +306,41 @@ func TestAnnulConcurrentWithFinishWorker(t *testing.T) {
 	}
 	if n := count(t, api, `SELECT count(*) FROM rank_changes WHERE annulled_at IS NULL`); n != 0 {
 		t.Fatalf("live rank_changes = %d", n)
+	}
+}
+
+// A 'finish' row processed after Annul committed must not award anything.
+func TestAnnulBeforeLateFinishRow(t *testing.T) {
+	api, clk := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	w, b, id := startGame(t, api, tc(180, 0), true)
+	foolsMate(t, w, b, id)
+	ww, bw := w.Dial(t), b.Dial(t)
+	clk.Advance(time.Minute) // annul row is due later than the finish row
+	if _, err := annulGame(mod, id, "before worker"); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	progTick(t, api) // lists finish first, then annul
+	progTick(t, api)
+	for _, tbl := range []string{"xp_awards", "rank_changes"} {
+		if n := count(t, api, `SELECT count(*) FROM `+tbl+` WHERE game_id = $1::uuid`, id); n != 0 {
+			t.Fatalf("%s rows = %d, want 0", tbl, n)
+		}
+	}
+	if n := count(t, api, `SELECT count(*) FROM progression_outbox WHERE game_id = $1::uuid AND processed_at IS NULL`, id); n != 0 {
+		t.Fatalf("unprocessed outbox rows = %d", n)
+	}
+	for _, p := range []*testenv.Player{w, b} {
+		if n := userInt(t, api, "xp", p.ID); n != 0 {
+			t.Fatalf("xp = %d", n)
+		}
+	}
+	for _, ws := range []*testenv.WS{ww, bw} {
+		for _, e := range ws.Drain(300 * time.Millisecond) {
+			if e.GetProgressionUpdated() != nil {
+				t.Fatalf("phantom ProgressionUpdated: %v", e)
+			}
+		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
@@ -121,7 +122,7 @@ func (s *Service) Annul(ctx context.Context, id uuid.UUID, reason string) (*mona
 		}
 	}
 
-	wins, err := q.ListGameWinTransactions(ctx, id.String())
+	wins, err := q.ListGameWinTransactions(ctx, store.ListGameWinTransactionsParams{UserIds: pgIDs(ids), Ref: id.String()})
 	if err != nil {
 		return nil, s.internal(fmt.Errorf("list win transactions: %w", err))
 	}
@@ -171,4 +172,12 @@ func (s *Service) Annul(ctx context.Context, id uuid.UUID, reason string) (*mona
 	out := toProto(ann, white, black, nil, uuid.Nil)
 	out.Code = ann.Code.String
 	return out, nil
+}
+
+func pgIDs(ids []uuid.UUID) []pgtype.UUID {
+	out := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = pg(id)
+	}
+	return out
 }

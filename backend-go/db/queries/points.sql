@@ -13,4 +13,4 @@ SELECT COALESCE(sum(delta), 0)::bigint FROM point_transactions
 WHERE user_id = @user_id AND reason = @reason AND created_at >= @since;
 
 -- name: ListGameWinTransactions :many
-SELECT * FROM point_transactions WHERE reason = 'game_win' AND ref = @ref ORDER BY user_id, id;
+SELECT * FROM point_transactions WHERE user_id = ANY(@user_ids::uuid[]) AND reason = 'game_win' AND ref = @ref ORDER BY user_id, id;

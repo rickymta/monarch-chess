@@ -60,7 +60,8 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 		return false, fmt.Errorf("get game: %w", err)
 	}
 	var sides []*side
-	if g.Status == "finished" && g.WhiteID.Valid && g.BlackID.Valid {
+	// An annulled game never counted: skip it (the annul row then has nothing to reverse).
+	if g.Status == "finished" && g.Termination.String != "annulled" && g.WhiteID.Valid && g.BlackID.Valid {
 		sides, err = w.apply(ctx, q, g, snap, now)
 		if errors.Is(err, errSeasonNotReady) {
 			_ = tx.Rollback(ctx)

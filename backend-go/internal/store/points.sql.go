@@ -56,11 +56,16 @@ func (q *Queries) InsertPointTransaction(ctx context.Context, arg InsertPointTra
 }
 
 const listGameWinTransactions = `-- name: ListGameWinTransactions :many
-SELECT id, user_id, delta, reason, ref, created_by, created_at FROM point_transactions WHERE reason = 'game_win' AND ref = $1 ORDER BY user_id, id
+SELECT id, user_id, delta, reason, ref, created_by, created_at FROM point_transactions WHERE user_id = ANY($1::uuid[]) AND reason = 'game_win' AND ref = $2 ORDER BY user_id, id
 `
 
-func (q *Queries) ListGameWinTransactions(ctx context.Context, ref string) ([]PointTransaction, error) {
-	rows, err := q.db.Query(ctx, listGameWinTransactions, ref)
+type ListGameWinTransactionsParams struct {
+	UserIds []pgtype.UUID
+	Ref     string
+}
+
+func (q *Queries) ListGameWinTransactions(ctx context.Context, arg ListGameWinTransactionsParams) ([]PointTransaction, error) {
+	rows, err := q.db.Query(ctx, listGameWinTransactions, arg.UserIds, arg.Ref)
 	if err != nil {
 		return nil, err
 	}
