@@ -1,6 +1,7 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery } from "@connectrpc/connect-query";
 import { AdminCatalogService, type CatalogItem } from "@monarch/api";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,8 +75,15 @@ export function LevelRewardsTab({ values }: { values: Values }) {
               <option value="">Chọn vật phẩm…</option>
               <ItemOptions items={items} current={r.itemId} loaded={loaded} />
             </Select>
-            <Button variant="ghost" size="sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-              {`Xoá dòng ${i + 1}`}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label={`Xoá dòng ${i + 1}`}
+              title={`Xoá dòng ${i + 1}`}
+              onClick={() => setRows(rows.filter((_, j) => j !== i))}
+            >
+              <X className="size-4" />
             </Button>
           </div>
         ))}

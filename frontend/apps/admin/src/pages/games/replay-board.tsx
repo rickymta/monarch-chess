@@ -1,6 +1,6 @@
 import { Chess, type Color, type PieceSymbol } from "chess.js";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -49,27 +49,29 @@ export function ReplayBoard({ moves, followLatest = false }: { moves: string[]; 
     setCursor(clamped >= last ? null : clamped);
   };
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    const target: Record<string, number> = {
-      ArrowLeft: index - 1,
-      ArrowRight: index + 1,
-      Home: 0,
-      End: last,
+  // Listen on the document so keys work without focusing the board, except while typing or in a dialog.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (el?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      if (document.querySelector("[role=dialog]")) return;
+      const target: Record<string, number> = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last };
+      const to = target[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      go(to);
     };
-    const to = target[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    go(to);
-  };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
 
   const board = boards[index] ?? [];
   return (
     <div
       role="group"
       aria-label="Bàn cờ xem lại"
-      className="flex flex-wrap gap-6 outline-none"
-      tabIndex={0}
-      onKeyDown={onKeyDown}
+      className="flex flex-wrap gap-6"
     >
       <div>
         <div className="grid w-80 grid-cols-8 border" data-testid="replay-grid">

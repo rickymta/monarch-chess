@@ -51,6 +51,27 @@ describe("ReplayBoard", () => {
     expect(screen.getByLabelText("e2: tốt trắng")).toBeInTheDocument();
   });
 
+  it("steps with keys pressed anywhere on the page, but not while typing or in a dialog", () => {
+    render(
+      <div>
+        <input aria-label="ô nhập" />
+        <ReplayBoard moves={["e4", "e5", "Nf3"]} />
+      </div>,
+    );
+    fireEvent.keyDown(document.body, { key: "End" });
+    expect(screen.getByLabelText("f3: mã trắng")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByLabelText("ô nhập"), { key: "Home" });
+    expect(screen.getByLabelText("f3: mã trắng")).toBeInTheDocument();
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(document.body, { key: "Home" });
+    expect(screen.getByLabelText("f3: mã trắng")).toBeInTheDocument();
+    dialog.remove();
+    fireEvent.keyDown(document.body, { key: "Home" });
+    expect(screen.getByLabelText("e2: tốt trắng")).toBeInTheDocument();
+  });
+
   it("jumps to a move picked from the list", () => {
     render(<ReplayBoard moves={["e4", "e5", "Nf3"]} />);
     fireEvent.click(screen.getByRole("button", { name: /^2\. e5/ }));

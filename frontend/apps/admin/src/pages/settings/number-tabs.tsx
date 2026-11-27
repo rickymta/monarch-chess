@@ -1,4 +1,5 @@
 import type { JsonValue } from "@bufbuild/protobuf";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -95,8 +96,15 @@ export function GameTab({ values }: { values: Values }) {
               onChange={(e) => setRow(i, { increment: e.target.value })}
             />
             <span className="text-sm text-muted-foreground">giây</span>
-            <Button variant="ghost" size="sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-              {`Xoá thể thức ${i + 1}`}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label={`Xoá thể thức ${i + 1}`}
+              title={`Xoá thể thức ${i + 1}`}
+              onClick={() => setRows(rows.filter((_, j) => j !== i))}
+            >
+              <X className="size-4" />
             </Button>
           </div>
         ))}
