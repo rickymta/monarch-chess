@@ -105,7 +105,7 @@ func TestAdminAuthz(t *testing.T) {
 
 	p.SetRole(t, "admin")
 	_, err = p.Staff.Audit.ListAuditLog(ctx, connect.NewRequest(&monarchv1.ListAuditLogRequest{}))
-	if connect.CodeOf(err) != connect.CodeUnimplemented {
+	if err != nil {
 		t.Errorf("admin ListAuditLog: %v", err)
 	}
 }

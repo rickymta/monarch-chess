@@ -1,5 +1,6 @@
-// Package audit writes the append-only admin audit log. It must stay a leaf
-// package (store, principal only) so that game and admin can both import it.
+// Package audit writes the append-only admin audit log and serves it to admins.
+// It must stay a leaf package (apperr, store, principal and generated code only)
+// so that game, progression and admin can all import it.
 package audit
 
 import (

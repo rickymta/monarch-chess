@@ -40,6 +40,9 @@ const (
 	MsgRewardOnly          = "Vật phẩm này chỉ có được qua phần thưởng."
 	MsgDefaultItemRequired = "Không thể tắt vật phẩm mặc định."
 
+	MsgOutboxNotFound  = "Không tìm thấy dòng outbox."
+	MsgOutboxProcessed = "Dòng này đã được xử lý."
+
 	MsgUnlimitedCasual = "Ván không giới hạn thời gian luôn là ván thường."
 	MsgBadTimeControl  = "Thể thức thời gian không hợp lệ."
 	MsgVerifyForRated  = "Bạn cần xác minh email để chơi ván tính Elo."

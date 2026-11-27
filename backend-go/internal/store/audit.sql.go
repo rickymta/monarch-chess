@@ -12,6 +12,102 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adminCountAuditLog = `-- name: AdminCountAuditLog :one
+SELECT count(*) FROM admin_audit_log
+WHERE ($1::uuid IS NULL OR actor_id = $1::uuid)
+  AND ($2::text = '' OR action = $2::text)
+  AND ($3::text = '' OR target_type = $3::text)
+  AND ($4::text = '' OR target_id = $4::text)
+  AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR created_at <= $6::timestamptz)
+`
+
+type AdminCountAuditLogParams struct {
+	ActorID    pgtype.UUID
+	Action     string
+	TargetType string
+	TargetID   string
+	FromAt     pgtype.Timestamptz
+	ToAt       pgtype.Timestamptz
+}
+
+func (q *Queries) AdminCountAuditLog(ctx context.Context, arg AdminCountAuditLogParams) (int64, error) {
+	row := q.db.QueryRow(ctx, adminCountAuditLog,
+		arg.ActorID,
+		arg.Action,
+		arg.TargetType,
+		arg.TargetID,
+		arg.FromAt,
+		arg.ToAt,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const adminListAuditLog = `-- name: AdminListAuditLog :many
+SELECT id, actor_id, action, target_type, target_id, before, after, reason, ip, created_at FROM admin_audit_log
+WHERE ($1::uuid IS NULL OR actor_id = $1::uuid)
+  AND ($2::text = '' OR action = $2::text)
+  AND ($3::text = '' OR target_type = $3::text)
+  AND ($4::text = '' OR target_id = $4::text)
+  AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR created_at <= $6::timestamptz)
+ORDER BY created_at DESC, id DESC
+LIMIT $8 OFFSET $7
+`
+
+type AdminListAuditLogParams struct {
+	ActorID    pgtype.UUID
+	Action     string
+	TargetType string
+	TargetID   string
+	FromAt     pgtype.Timestamptz
+	ToAt       pgtype.Timestamptz
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) AdminListAuditLog(ctx context.Context, arg AdminListAuditLogParams) ([]AdminAuditLog, error) {
+	rows, err := q.db.Query(ctx, adminListAuditLog,
+		arg.ActorID,
+		arg.Action,
+		arg.TargetType,
+		arg.TargetID,
+		arg.FromAt,
+		arg.ToAt,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminAuditLog
+	for rows.Next() {
+		var i AdminAuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorID,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Before,
+			&i.After,
+			&i.Reason,
+			&i.Ip,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAuditLog = `-- name: InsertAuditLog :exec
 INSERT INTO admin_audit_log (id, actor_id, action, target_type, target_id, before, after, reason, ip, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)

@@ -19,6 +19,7 @@ import (
 
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/admin"
+	"monarch/backend/internal/audit"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
 	"monarch/backend/internal/leaderboard"
@@ -163,26 +164,28 @@ func New(o Options) (*App, error) {
 
 	ctl := system.NewController(settingsStore, bus, o.Now, o.Log)
 	handler := server.NewHandler(server.Deps{
-		Postgres:      server.PingFunc(o.Pool.Ping),
-		Redis:         server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
-		Interceptors:  interceptors,
-		Auth:          authSvc,
-		Account:       account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
-		Matchmaking:   matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
-		Report:        report.NewService(report.Deps{Queries: queries, Now: o.Now, Log: o.Log}),
-		Leaderboard:   leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
-		Season:        progression.NewSeasonService(progDeps),
-		System:        system.NewService(settingsStore, o.Log),
-		Game:          gameSvc,
-		Shop:          shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
-		AdminGame:     game.NewAdminService(gameSvc),
-		AdminCatalog:  shop.NewAdminCatalogService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
-		AdminReport:   report.NewAdminService(report.AdminDeps{Pool: o.Pool, Queries: queries, Now: o.Now, Log: o.Log}),
-		AdminSettings: system.NewAdminSettingsService(system.AdminDeps{Pool: o.Pool, Queries: queries, Store: settingsStore, Controller: ctl, Now: o.Now, Log: o.Log}),
-		AdminUser:     admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
-		Realtime:      realtime.NewService(tickets),
-		WS:            hub,
-		Origins:       o.PublicOrigins,
+		Postgres:         server.PingFunc(o.Pool.Ping),
+		Redis:            server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
+		Interceptors:     interceptors,
+		Auth:             authSvc,
+		Account:          account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
+		Matchmaking:      matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
+		Report:           report.NewService(report.Deps{Queries: queries, Now: o.Now, Log: o.Log}),
+		Leaderboard:      leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
+		Season:           progression.NewSeasonService(progDeps),
+		System:           system.NewService(settingsStore, o.Log),
+		Game:             gameSvc,
+		Shop:             shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		AdminGame:        game.NewAdminService(gameSvc),
+		AdminCatalog:     shop.NewAdminCatalogService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		AdminReport:      report.NewAdminService(report.AdminDeps{Pool: o.Pool, Queries: queries, Now: o.Now, Log: o.Log}),
+		AdminSettings:    system.NewAdminSettingsService(system.AdminDeps{Pool: o.Pool, Queries: queries, Store: settingsStore, Controller: ctl, Now: o.Now, Log: o.Log}),
+		AdminProgression: progression.NewAdminService(progDeps),
+		AdminAudit:       audit.NewService(queries, o.Log),
+		AdminUser:        admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
+		Realtime:         realtime.NewService(tickets),
+		WS:               hub,
+		Origins:          o.PublicOrigins,
 	})
 	return &App{
 		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: ctl, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons,
