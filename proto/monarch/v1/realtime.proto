@@ -37,6 +37,9 @@ message ServerEvent {
     AccountBanned account_banned = 20;
     Announcement announcement = 21;
     AdminStats admin_stats = 22;
+    ProgressionUpdated progression_updated = 23;
+    RewardGranted reward_granted = 24;
+    RewardRevoked reward_revoked = 25;
   }
 }
 
@@ -75,11 +78,13 @@ message GameEnded {
   int32 white_rating_delta = 4;
   int32 black_rating_delta = 5;
   int64 points_awarded = 6;
+  uint64 version = 7;
 }
 
 message OpponentPresence {
   string game_id = 1;
   bool online = 2;
+  Color color = 3;
 }
 
 message MatchFound {
@@ -112,4 +117,28 @@ message AdminStats {
   uint32 online_users = 1;
   uint32 active_games = 2;
   uint32 queue_length = 3;
+}
+
+message ProgressionUpdated {
+  string game_id = 1;
+  int64 xp_gained = 2;
+  uint32 level = 3;
+  bool level_up = 4;
+  RatingCategory category = 5;
+  int32 rank_delta = 6;
+  int32 rank_points = 7;
+  RankTier tier = 8;
+  uint32 division = 9;
+  repeated string granted_item_ids = 10;
+  repeated string revoked_item_ids = 11;
+}
+
+message RewardGranted {
+  string item_id = 1;
+  string source_ref = 2;
+}
+
+message RewardRevoked {
+  string item_id = 1;
+  string source_ref = 2;
 }

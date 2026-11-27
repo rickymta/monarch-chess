@@ -7,8 +7,10 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -260,6 +262,7 @@ func (x *GetGameRequest) GetGameId() string {
 type GetGameResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Game          *Game                  `protobuf:"bytes,1,opt,name=game,proto3" json:"game,omitempty"`
+	ServerTime    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -297,6 +300,13 @@ func (*GetGameResponse) Descriptor() ([]byte, []int) {
 func (x *GetGameResponse) GetGame() *Game {
 	if x != nil {
 		return x.Game
+	}
+	return nil
+}
+
+func (x *GetGameResponse) GetServerTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ServerTime
 	}
 	return nil
 }
@@ -1138,41 +1148,43 @@ var File_monarch_v1_game_proto protoreflect.FileDescriptor
 const file_monarch_v1_game_proto_rawDesc = "" +
 	"\n" +
 	"\x15monarch/v1/game.proto\x12\n" +
-	"monarch.v1\x1a\x17monarch/v1/common.proto\"\xa1\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xa1\x01\n" +
 	"\x11CreateRoomRequest\x12:\n" +
 	"\ftime_control\x18\x01 \x01(\v2\x17.monarch.v1.TimeControlR\vtimeControl\x12\x14\n" +
 	"\x05rated\x18\x02 \x01(\bR\x05rated\x12:\n" +
 	"\x0fpreferred_color\x18\x03 \x01(\x0e2\x11.monarch.v1.ColorR\x0epreferredColor\":\n" +
 	"\x12CreateRoomResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"%\n" +
-	"\x0fJoinRoomRequest\x12\x12\n" +
-	"\x04code\x18\x01 \x01(\tR\x04code\"8\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\".\n" +
+	"\x0fJoinRoomRequest\x12\x1b\n" +
+	"\x04code\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18 R\x04code\"8\n" +
 	"\x10JoinRoomResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\")\n" +
-	"\x0eGetGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"7\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"3\n" +
+	"\x0eGetGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"t\n" +
 	"\x0fGetGameResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"_\n" +
-	"\x0fMakeMoveRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x10\n" +
-	"\x03uci\x18\x02 \x01(\tR\x03uci\x12!\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\x12;\n" +
+	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"serverTime\"\x8f\x01\n" +
+	"\x0fMakeMoveRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x126\n" +
+	"\x03uci\x18\x02 \x01(\tB$\xbaH!r\x1f2\x1d^[a-h][1-8][a-h][1-8][qrbn]?$R\x03uci\x12!\n" +
 	"\fexpected_ply\x18\x03 \x01(\rR\vexpectedPly\"8\n" +
 	"\x10MakeMoveResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"(\n" +
-	"\rResignRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"6\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"2\n" +
+	"\rResignRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"6\n" +
 	"\x0eResignResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"+\n" +
-	"\x10OfferDrawRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"\x13\n" +
-	"\x11OfferDrawResponse\"E\n" +
-	"\x12RespondDrawRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"5\n" +
+	"\x10OfferDrawRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"\x13\n" +
+	"\x11OfferDrawResponse\"O\n" +
+	"\x12RespondDrawRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12\x16\n" +
 	"\x06accept\x18\x02 \x01(\bR\x06accept\";\n" +
 	"\x13RespondDrawResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"'\n" +
-	"\fAbortRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"5\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"1\n" +
+	"\fAbortRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"5\n" +
 	"\rAbortResponse\x12$\n" +
 	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"q\n" +
 	"\x12ListMyGamesRequest\x12+\n" +
@@ -1185,13 +1197,13 @@ const file_monarch_v1_game_proto_rawDesc = "" +
 	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\"i\n" +
 	"\x15ListLiveGamesResponse\x12&\n" +
 	"\x05games\x18\x01 \x03(\v2\x10.monarch.v1.GameR\x05games\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"P\n" +
-	"\x10WatchGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12#\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"Z\n" +
+	"\x10WatchGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\"\x13\n" +
-	"\x11WatchGameResponse\"R\n" +
-	"\x12UnwatchGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12#\n" +
+	"\x11WatchGameResponse\"\\\n" +
+	"\x12UnwatchGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\"\x15\n" +
 	"\x13UnwatchGameResponse2\x85\a\n" +
 	"\vGameService\x12K\n" +
@@ -1250,9 +1262,10 @@ var file_monarch_v1_game_proto_goTypes = []any{
 	(*TimeControl)(nil),           // 24: monarch.v1.TimeControl
 	(Color)(0),                    // 25: monarch.v1.Color
 	(*Game)(nil),                  // 26: monarch.v1.Game
-	(*PageRequest)(nil),           // 27: monarch.v1.PageRequest
-	(GameStatus)(0),               // 28: monarch.v1.GameStatus
-	(*PageInfo)(nil),              // 29: monarch.v1.PageInfo
+	(*timestamppb.Timestamp)(nil), // 27: google.protobuf.Timestamp
+	(*PageRequest)(nil),           // 28: monarch.v1.PageRequest
+	(GameStatus)(0),               // 29: monarch.v1.GameStatus
+	(*PageInfo)(nil),              // 30: monarch.v1.PageInfo
 }
 var file_monarch_v1_game_proto_depIdxs = []int32{
 	24, // 0: monarch.v1.CreateRoomRequest.time_control:type_name -> monarch.v1.TimeControl
@@ -1260,46 +1273,47 @@ var file_monarch_v1_game_proto_depIdxs = []int32{
 	26, // 2: monarch.v1.CreateRoomResponse.game:type_name -> monarch.v1.Game
 	26, // 3: monarch.v1.JoinRoomResponse.game:type_name -> monarch.v1.Game
 	26, // 4: monarch.v1.GetGameResponse.game:type_name -> monarch.v1.Game
-	26, // 5: monarch.v1.MakeMoveResponse.game:type_name -> monarch.v1.Game
-	26, // 6: monarch.v1.ResignResponse.game:type_name -> monarch.v1.Game
-	26, // 7: monarch.v1.RespondDrawResponse.game:type_name -> monarch.v1.Game
-	26, // 8: monarch.v1.AbortResponse.game:type_name -> monarch.v1.Game
-	27, // 9: monarch.v1.ListMyGamesRequest.page:type_name -> monarch.v1.PageRequest
-	28, // 10: monarch.v1.ListMyGamesRequest.status:type_name -> monarch.v1.GameStatus
-	26, // 11: monarch.v1.ListMyGamesResponse.games:type_name -> monarch.v1.Game
-	29, // 12: monarch.v1.ListMyGamesResponse.page:type_name -> monarch.v1.PageInfo
-	27, // 13: monarch.v1.ListLiveGamesRequest.page:type_name -> monarch.v1.PageRequest
-	26, // 14: monarch.v1.ListLiveGamesResponse.games:type_name -> monarch.v1.Game
-	29, // 15: monarch.v1.ListLiveGamesResponse.page:type_name -> monarch.v1.PageInfo
-	0,  // 16: monarch.v1.GameService.CreateRoom:input_type -> monarch.v1.CreateRoomRequest
-	2,  // 17: monarch.v1.GameService.JoinRoom:input_type -> monarch.v1.JoinRoomRequest
-	4,  // 18: monarch.v1.GameService.GetGame:input_type -> monarch.v1.GetGameRequest
-	6,  // 19: monarch.v1.GameService.MakeMove:input_type -> monarch.v1.MakeMoveRequest
-	8,  // 20: monarch.v1.GameService.Resign:input_type -> monarch.v1.ResignRequest
-	10, // 21: monarch.v1.GameService.OfferDraw:input_type -> monarch.v1.OfferDrawRequest
-	12, // 22: monarch.v1.GameService.RespondDraw:input_type -> monarch.v1.RespondDrawRequest
-	14, // 23: monarch.v1.GameService.Abort:input_type -> monarch.v1.AbortRequest
-	16, // 24: monarch.v1.GameService.ListMyGames:input_type -> monarch.v1.ListMyGamesRequest
-	18, // 25: monarch.v1.GameService.ListLiveGames:input_type -> monarch.v1.ListLiveGamesRequest
-	20, // 26: monarch.v1.GameService.WatchGame:input_type -> monarch.v1.WatchGameRequest
-	22, // 27: monarch.v1.GameService.UnwatchGame:input_type -> monarch.v1.UnwatchGameRequest
-	1,  // 28: monarch.v1.GameService.CreateRoom:output_type -> monarch.v1.CreateRoomResponse
-	3,  // 29: monarch.v1.GameService.JoinRoom:output_type -> monarch.v1.JoinRoomResponse
-	5,  // 30: monarch.v1.GameService.GetGame:output_type -> monarch.v1.GetGameResponse
-	7,  // 31: monarch.v1.GameService.MakeMove:output_type -> monarch.v1.MakeMoveResponse
-	9,  // 32: monarch.v1.GameService.Resign:output_type -> monarch.v1.ResignResponse
-	11, // 33: monarch.v1.GameService.OfferDraw:output_type -> monarch.v1.OfferDrawResponse
-	13, // 34: monarch.v1.GameService.RespondDraw:output_type -> monarch.v1.RespondDrawResponse
-	15, // 35: monarch.v1.GameService.Abort:output_type -> monarch.v1.AbortResponse
-	17, // 36: monarch.v1.GameService.ListMyGames:output_type -> monarch.v1.ListMyGamesResponse
-	19, // 37: monarch.v1.GameService.ListLiveGames:output_type -> monarch.v1.ListLiveGamesResponse
-	21, // 38: monarch.v1.GameService.WatchGame:output_type -> monarch.v1.WatchGameResponse
-	23, // 39: monarch.v1.GameService.UnwatchGame:output_type -> monarch.v1.UnwatchGameResponse
-	28, // [28:40] is the sub-list for method output_type
-	16, // [16:28] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	27, // 5: monarch.v1.GetGameResponse.server_time:type_name -> google.protobuf.Timestamp
+	26, // 6: monarch.v1.MakeMoveResponse.game:type_name -> monarch.v1.Game
+	26, // 7: monarch.v1.ResignResponse.game:type_name -> monarch.v1.Game
+	26, // 8: monarch.v1.RespondDrawResponse.game:type_name -> monarch.v1.Game
+	26, // 9: monarch.v1.AbortResponse.game:type_name -> monarch.v1.Game
+	28, // 10: monarch.v1.ListMyGamesRequest.page:type_name -> monarch.v1.PageRequest
+	29, // 11: monarch.v1.ListMyGamesRequest.status:type_name -> monarch.v1.GameStatus
+	26, // 12: monarch.v1.ListMyGamesResponse.games:type_name -> monarch.v1.Game
+	30, // 13: monarch.v1.ListMyGamesResponse.page:type_name -> monarch.v1.PageInfo
+	28, // 14: monarch.v1.ListLiveGamesRequest.page:type_name -> monarch.v1.PageRequest
+	26, // 15: monarch.v1.ListLiveGamesResponse.games:type_name -> monarch.v1.Game
+	30, // 16: monarch.v1.ListLiveGamesResponse.page:type_name -> monarch.v1.PageInfo
+	0,  // 17: monarch.v1.GameService.CreateRoom:input_type -> monarch.v1.CreateRoomRequest
+	2,  // 18: monarch.v1.GameService.JoinRoom:input_type -> monarch.v1.JoinRoomRequest
+	4,  // 19: monarch.v1.GameService.GetGame:input_type -> monarch.v1.GetGameRequest
+	6,  // 20: monarch.v1.GameService.MakeMove:input_type -> monarch.v1.MakeMoveRequest
+	8,  // 21: monarch.v1.GameService.Resign:input_type -> monarch.v1.ResignRequest
+	10, // 22: monarch.v1.GameService.OfferDraw:input_type -> monarch.v1.OfferDrawRequest
+	12, // 23: monarch.v1.GameService.RespondDraw:input_type -> monarch.v1.RespondDrawRequest
+	14, // 24: monarch.v1.GameService.Abort:input_type -> monarch.v1.AbortRequest
+	16, // 25: monarch.v1.GameService.ListMyGames:input_type -> monarch.v1.ListMyGamesRequest
+	18, // 26: monarch.v1.GameService.ListLiveGames:input_type -> monarch.v1.ListLiveGamesRequest
+	20, // 27: monarch.v1.GameService.WatchGame:input_type -> monarch.v1.WatchGameRequest
+	22, // 28: monarch.v1.GameService.UnwatchGame:input_type -> monarch.v1.UnwatchGameRequest
+	1,  // 29: monarch.v1.GameService.CreateRoom:output_type -> monarch.v1.CreateRoomResponse
+	3,  // 30: monarch.v1.GameService.JoinRoom:output_type -> monarch.v1.JoinRoomResponse
+	5,  // 31: monarch.v1.GameService.GetGame:output_type -> monarch.v1.GetGameResponse
+	7,  // 32: monarch.v1.GameService.MakeMove:output_type -> monarch.v1.MakeMoveResponse
+	9,  // 33: monarch.v1.GameService.Resign:output_type -> monarch.v1.ResignResponse
+	11, // 34: monarch.v1.GameService.OfferDraw:output_type -> monarch.v1.OfferDrawResponse
+	13, // 35: monarch.v1.GameService.RespondDraw:output_type -> monarch.v1.RespondDrawResponse
+	15, // 36: monarch.v1.GameService.Abort:output_type -> monarch.v1.AbortResponse
+	17, // 37: monarch.v1.GameService.ListMyGames:output_type -> monarch.v1.ListMyGamesResponse
+	19, // 38: monarch.v1.GameService.ListLiveGames:output_type -> monarch.v1.ListLiveGamesResponse
+	21, // 39: monarch.v1.GameService.WatchGame:output_type -> monarch.v1.WatchGameResponse
+	23, // 40: monarch.v1.GameService.UnwatchGame:output_type -> monarch.v1.UnwatchGameResponse
+	29, // [29:41] is the sub-list for method output_type
+	17, // [17:29] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_game_proto_init() }

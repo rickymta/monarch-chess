@@ -22,6 +22,7 @@ type HubOptions struct {
 	Redis           *redis.Client
 	Tickets         *Tickets
 	Users           UserLookup
+	Topics          TopicLookup // extra per-user topics at connect; nil means none
 	AllowedOrigins  []string
 	SendBuffer      int           // per-connection queue [64]
 	PingInterval    time.Duration // [20s]
@@ -45,6 +46,7 @@ type Hub struct {
 	ps   *redis.PubSub
 	done chan struct{} // closed when Run returns
 
+	presMu  sync.Mutex // serialises presence writes; always taken before mu
 	subMu   sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
 	mu      sync.Mutex
 	closing bool // set by Run under mu; no registration after this
@@ -212,6 +214,17 @@ func (h *Hub) handleControl(payload string) {
 			}
 		}
 		h.mu.Unlock()
+	case ctlJoinTopic, ctlLeaveTopic:
+		uid, err := uuid.Parse(m.UserID)
+		if err != nil || m.Topic == "" {
+			return
+		}
+		if m.Kind == ctlJoinTopic {
+			h.joinTopic(uid, m.Topic)
+		} else {
+			h.leaveTopic(uid, m.Topic)
+		}
+		return
 	default:
 		return
 	}
@@ -220,14 +233,90 @@ func (h *Hub) handleControl(payload string) {
 	}
 }
 
+// addTopicLocked puts c on topic. It returns the readiness channel and
+// whether the Redis channel still has to be subscribed. Caller holds mu.
+func (h *Hub) addTopicLocked(c *conn, topic string) (ready chan struct{}, subscribe bool) {
+	st := h.topic[topic]
+	if st == nil {
+		st = &topicState{conns: map[*conn]struct{}{}, ready: make(chan struct{})}
+		h.topic[topic] = st
+		subscribe = true
+	}
+	st.conns[c] = struct{}{}
+	c.topics[topic] = struct{}{}
+	return st.ready, subscribe
+}
+
+// removeTopicLocked takes c off topic and reports whether the Redis channel
+// has no listener left. Caller holds mu.
+func (h *Hub) removeTopicLocked(c *conn, topic string) (unsubscribe bool) {
+	delete(c.topics, topic)
+	st := h.topic[topic]
+	if st == nil {
+		return false
+	}
+	delete(st.conns, c)
+	if len(st.conns) == 0 {
+		delete(h.topic, topic)
+		return true
+	}
+	return false
+}
+
+// joinTopic adds topic to every connection of the user on this instance.
+func (h *Hub) joinTopic(uid uuid.UUID, topic string) {
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	if h.closing {
+		h.mu.Unlock()
+		return
+	}
+	subscribe := false
+	for c := range h.users[uid] {
+		if _, ok := c.topics[topic]; ok {
+			continue
+		}
+		if _, sub := h.addTopicLocked(c, topic); sub {
+			subscribe = true
+		}
+	}
+	h.mu.Unlock()
+	if subscribe {
+		if err := h.ps.Subscribe(context.Background(), eventChannel(topic)); err != nil {
+			h.o.Log.Warn("realtime: subscribe on join", "topic", topic, "err", err)
+		}
+	}
+}
+
+// leaveTopic removes topic from every connection of the user on this instance.
+func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
+	if topic == SystemTopic || topic == UserTopic(uid) {
+		return // implicit topics are not removable
+	}
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	unsubscribe := false
+	for c := range h.users[uid] {
+		if _, ok := c.topics[topic]; !ok {
+			continue
+		}
+		if h.removeTopicLocked(c, topic) {
+			unsubscribe = true
+		}
+	}
+	h.mu.Unlock()
+	if unsubscribe {
+		_ = h.ps.Unsubscribe(context.Background(), eventChannel(topic))
+	}
+}
+
 // register adds c to its topics and returns the channels that confirm the
 // Redis subscriptions. The user's presence is set when it is their first
 // connection on this instance.
 func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
-	topics := []string{UserTopic(c.userID), SystemTopic}
 	h.subMu.Lock()
-	var ready []chan struct{}
-	var subscribe []string
 	h.mu.Lock()
 	if h.closing {
 		h.mu.Unlock()
@@ -241,16 +330,7 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 	}
 	first := len(h.users[c.userID]) == 0
 	h.users[c.userID][c] = struct{}{}
-	for _, t := range topics {
-		st := h.topic[t]
-		if st == nil {
-			st = &topicState{conns: map[*conn]struct{}{}, ready: make(chan struct{})}
-			h.topic[t] = st
-			subscribe = append(subscribe, eventChannel(t))
-		}
-		st.conns[c] = struct{}{}
-		ready = append(ready, st.ready)
-	}
+	ready, subscribe := h.addTopicsLocked(c, []string{UserTopic(c.userID), SystemTopic})
 	h.mu.Unlock()
 	var err error
 	if len(subscribe) > 0 {
@@ -263,24 +343,59 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 		return nil, err
 	}
 	if first {
-		h.setPresence(ctx, c.userID)
+		h.syncPresence(ctx, c.userID)
+	}
+	return ready, nil
+}
+
+// addTopicsLocked adds c to topics it is not on yet. Caller holds mu.
+func (h *Hub) addTopicsLocked(c *conn, topics []string) (ready []chan struct{}, subscribe []string) {
+	for _, t := range topics {
+		if _, dup := c.topics[t]; dup {
+			// Still wait for the topic's subscribe ack (it may be pending).
+			if st := h.topic[t]; st != nil {
+				ready = append(ready, st.ready)
+			}
+			continue
+		}
+		r, sub := h.addTopicLocked(c, t)
+		if sub {
+			subscribe = append(subscribe, eventChannel(t))
+		}
+		ready = append(ready, r)
+	}
+	return ready, subscribe
+}
+
+// addConnTopics adds an already registered connection to extra topics and
+// returns the channels that confirm their Redis subscriptions. Topics the
+// connection is already on are skipped (join is idempotent).
+func (h *Hub) addConnTopics(ctx context.Context, c *conn, topics []string) ([]chan struct{}, error) {
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	if h.closing {
+		h.mu.Unlock()
+		return nil, errShuttingDown
+	}
+	ready, subscribe := h.addTopicsLocked(c, topics)
+	h.mu.Unlock()
+	if len(subscribe) > 0 {
+		if err := h.ps.Subscribe(ctx, subscribe...); err != nil {
+			return nil, err
+		}
 	}
 	return ready, nil
 }
 
 func (h *Hub) unregister(c *conn) {
-	topics := []string{UserTopic(c.userID), SystemTopic}
 	h.subMu.Lock()
 	var unsubscribe []string
 	h.mu.Lock()
 	delete(h.all, c)
-	for _, t := range topics {
-		if st := h.topic[t]; st != nil {
-			delete(st.conns, c)
-			if len(st.conns) == 0 {
-				delete(h.topic, t)
-				unsubscribe = append(unsubscribe, eventChannel(t))
-			}
+	for t := range c.topics {
+		if h.removeTopicLocked(c, t) {
+			unsubscribe = append(unsubscribe, eventChannel(t))
 		}
 	}
 	last := false
@@ -299,13 +414,28 @@ func (h *Hub) unregister(c *conn) {
 	if last {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = delIfOwner.Run(ctx, h.o.Redis, []string{presenceKey(c.userID)}, h.id).Err()
+		h.syncPresence(ctx, c.userID)
 	}
 }
 
-func (h *Hub) setPresence(ctx context.Context, id uuid.UUID) {
-	if err := h.o.Redis.Set(ctx, presenceKey(id), h.id, h.o.PresenceTTL).Err(); err != nil {
-		h.o.Log.Warn("realtime: set presence", "err", err)
+// syncPresence makes this instance's presence member match whether the user
+// still has connections here. The check happens under presMu right before the
+// write, so concurrent register/unregister calls cannot leave a stale state.
+func (h *Hub) syncPresence(ctx context.Context, id uuid.UUID) {
+	h.presMu.Lock()
+	defer h.presMu.Unlock()
+	h.mu.Lock()
+	connected := len(h.users[id]) > 0
+	h.mu.Unlock()
+	key := []string{presenceKey(id)}
+	var err error
+	if connected {
+		err = refreshPresence.Run(ctx, h.o.Redis, key, h.id, h.o.PresenceTTL.Milliseconds()).Err()
+	} else {
+		err = removePresence.Run(ctx, h.o.Redis, key, h.id).Err()
+	}
+	if err != nil {
+		h.o.Log.Warn("realtime: sync presence", "err", err)
 	}
 }
 
@@ -324,7 +454,7 @@ func (h *Hub) presenceLoop(ctx context.Context) {
 			}
 			h.mu.Unlock()
 			for _, id := range ids {
-				h.setPresence(ctx, id)
+				h.syncPresence(ctx, id)
 			}
 		}
 	}

@@ -7,7 +7,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Loadout, Rating, UserSummary } from "./common_pb.js";
+import type { Loadout, Progress, Rating, SeasonRank, UserSummary } from "./common_pb.js";
 import { file_monarch_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/account.proto.
  */
 export const file_monarch_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("Chhtb25hcmNoL3YxL2FjY291bnQucHJvdG8SCm1vbmFyY2gudjEi3QEKAk1lEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5Eg0KBWVtYWlsGAIgASgJEhYKDmVtYWlsX3ZlcmlmaWVkGAMgASgIEg4KBnBvaW50cxgEIAEoAxIkCgdsb2Fkb3V0GAUgASgLMhMubW9uYXJjaC52MS5Mb2Fkb3V0EiMKB3JhdGluZ3MYBiADKAsyEi5tb25hcmNoLnYxLlJhdGluZxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIOCgxHZXRNZVJlcXVlc3QiKwoNR2V0TWVSZXNwb25zZRIaCgJtZRgBIAEoCzIOLm1vbmFyY2gudjEuTWUiTgoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSHQoMZGlzcGxheV9uYW1lGAEgASgJQge6SARyAhhAEhcKBmF2YXRhchgCIAEoCUIHukgEcgIYICIzChVVcGRhdGVQcm9maWxlUmVzcG9uc2USGgoCbWUYASABKAsyDi5tb25hcmNoLnYxLk1lIjkKEVNldExvYWRvdXRSZXF1ZXN0EiQKB2xvYWRvdXQYASABKAsyEy5tb25hcmNoLnYxLkxvYWRvdXQiMAoSU2V0TG9hZG91dFJlc3BvbnNlEhoKAm1lGAEgASgLMg4ubW9uYXJjaC52MS5NZSKhAQoNUHVibGljUHJvZmlsZRIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIjCgdyYXRpbmdzGAIgAygLMhIubW9uYXJjaC52MS5SYXRpbmcSFAoMZ2FtZXNfcGxheWVkGAMgASgNEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIioKF0dldFB1YmxpY1Byb2ZpbGVSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkiRgoYR2V0UHVibGljUHJvZmlsZVJlc3BvbnNlEioKB3Byb2ZpbGUYASABKAsyGS5tb25hcmNoLnYxLlB1YmxpY1Byb2ZpbGUy0AIKDkFjY291bnRTZXJ2aWNlEjwKBUdldE1lEhgubW9uYXJjaC52MS5HZXRNZVJlcXVlc3QaGS5tb25hcmNoLnYxLkdldE1lUmVzcG9uc2USVAoNVXBkYXRlUHJvZmlsZRIgLm1vbmFyY2gudjEuVXBkYXRlUHJvZmlsZVJlcXVlc3QaIS5tb25hcmNoLnYxLlVwZGF0ZVByb2ZpbGVSZXNwb25zZRJLCgpTZXRMb2Fkb3V0Eh0ubW9uYXJjaC52MS5TZXRMb2Fkb3V0UmVxdWVzdBoeLm1vbmFyY2gudjEuU2V0TG9hZG91dFJlc3BvbnNlEl0KEEdldFB1YmxpY1Byb2ZpbGUSIy5tb25hcmNoLnYxLkdldFB1YmxpY1Byb2ZpbGVSZXF1ZXN0GiQubW9uYXJjaC52MS5HZXRQdWJsaWNQcm9maWxlUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
+  fileDesc("Chhtb25hcmNoL3YxL2FjY291bnQucHJvdG8SCm1vbmFyY2gudjEi3gIKAk1lEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5Eg0KBWVtYWlsGAIgASgJEhYKDmVtYWlsX3ZlcmlmaWVkGAMgASgIEg4KBnBvaW50cxgEIAEoAxIkCgdsb2Fkb3V0GAUgASgLMhMubW9uYXJjaC52MS5Mb2Fkb3V0EiMKB3JhdGluZ3MYBiADKAsyEi5tb25hcmNoLnYxLlJhdGluZxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5hY3RpdmVfZ2FtZV9pZBgIIAEoCRImCghwcm9ncmVzcxgJIAEoCzIULm1vbmFyY2gudjEuUHJvZ3Jlc3MSLAoMc2Vhc29uX3JhbmtzGAogAygLMhYubW9uYXJjaC52MS5TZWFzb25SYW5rEhEKCXNlYXNvbl9pZBgLIAEoCSIOCgxHZXRNZVJlcXVlc3QiKwoNR2V0TWVSZXNwb25zZRIaCgJtZRgBIAEoCzIOLm1vbmFyY2gudjEuTWUiTgoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSHQoMZGlzcGxheV9uYW1lGAEgASgJQge6SARyAhhAEhcKBmF2YXRhchgCIAEoCUIHukgEcgIYICIzChVVcGRhdGVQcm9maWxlUmVzcG9uc2USGgoCbWUYASABKAsyDi5tb25hcmNoLnYxLk1lIjkKEVNldExvYWRvdXRSZXF1ZXN0EiQKB2xvYWRvdXQYASABKAsyEy5tb25hcmNoLnYxLkxvYWRvdXQiMAoSU2V0TG9hZG91dFJlc3BvbnNlEhoKAm1lGAEgASgLMg4ubW9uYXJjaC52MS5NZSL3AQoNUHVibGljUHJvZmlsZRIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIjCgdyYXRpbmdzGAIgAygLMhIubW9uYXJjaC52MS5SYXRpbmcSFAoMZ2FtZXNfcGxheWVkGAMgASgNEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKCHByb2dyZXNzGAUgASgLMhQubW9uYXJjaC52MS5Qcm9ncmVzcxIsCgxzZWFzb25fcmFua3MYBiADKAsyFi5tb25hcmNoLnYxLlNlYXNvblJhbmsiKgoXR2V0UHVibGljUHJvZmlsZVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSJGChhHZXRQdWJsaWNQcm9maWxlUmVzcG9uc2USKgoHcHJvZmlsZRgBIAEoCzIZLm1vbmFyY2gudjEuUHVibGljUHJvZmlsZTLQAgoOQWNjb3VudFNlcnZpY2USPAoFR2V0TWUSGC5tb25hcmNoLnYxLkdldE1lUmVxdWVzdBoZLm1vbmFyY2gudjEuR2V0TWVSZXNwb25zZRJUCg1VcGRhdGVQcm9maWxlEiAubW9uYXJjaC52MS5VcGRhdGVQcm9maWxlUmVxdWVzdBohLm1vbmFyY2gudjEuVXBkYXRlUHJvZmlsZVJlc3BvbnNlEksKClNldExvYWRvdXQSHS5tb25hcmNoLnYxLlNldExvYWRvdXRSZXF1ZXN0Gh4ubW9uYXJjaC52MS5TZXRMb2Fkb3V0UmVzcG9uc2USXQoQR2V0UHVibGljUHJvZmlsZRIjLm1vbmFyY2gudjEuR2V0UHVibGljUHJvZmlsZVJlcXVlc3QaJC5tb25hcmNoLnYxLkdldFB1YmxpY1Byb2ZpbGVSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.Me
@@ -55,6 +55,26 @@ export type Me = Message<"monarch.v1.Me"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 7;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string active_game_id = 8;
+   */
+  activeGameId: string;
+
+  /**
+   * @generated from field: monarch.v1.Progress progress = 9;
+   */
+  progress?: Progress | undefined;
+
+  /**
+   * @generated from field: repeated monarch.v1.SeasonRank season_ranks = 10;
+   */
+  seasonRanks: SeasonRank[];
+
+  /**
+   * @generated from field: string season_id = 11;
+   */
+  seasonId: string;
 };
 
 /**
@@ -190,6 +210,16 @@ export type PublicProfile = Message<"monarch.v1.PublicProfile"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 4;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: monarch.v1.Progress progress = 5;
+   */
+  progress?: Progress | undefined;
+
+  /**
+   * @generated from field: repeated monarch.v1.SeasonRank season_ranks = 6;
+   */
+  seasonRanks: SeasonRank[];
 };
 
 /**

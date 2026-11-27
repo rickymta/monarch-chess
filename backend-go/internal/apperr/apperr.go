@@ -25,6 +25,35 @@ const (
 	MsgInvalidInput   = "Dữ liệu gửi lên không hợp lệ."
 	MsgPlayerNotFound = "Không tìm thấy người chơi."
 	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
+
+	MsgItemNotFound    = "Không tìm thấy vật phẩm."
+	MsgItemOwned       = "Bạn đã sở hữu vật phẩm này."
+	MsgNotEnoughPoints = "Bạn không đủ điểm để mua vật phẩm này."
+	MsgItemNotOwned    = "Bạn chưa sở hữu vật phẩm này."
+	MsgItemWrongKind   = "Vật phẩm không đúng loại."
+	MsgRewardOnly      = "Vật phẩm này chỉ có được qua phần thưởng."
+
+	MsgUnlimitedCasual = "Ván không giới hạn thời gian luôn là ván thường."
+	MsgBadTimeControl  = "Thể thức thời gian không hợp lệ."
+	MsgVerifyForRated  = "Bạn cần xác minh email để chơi ván tính Elo."
+	MsgHasActiveGame   = "Bạn đang có một ván chưa kết thúc."
+	MsgRoomNotFound    = "Không tìm thấy phòng hoặc phòng đã bắt đầu."
+	MsgOwnRoom         = "Bạn không thể vào phòng của chính mình."
+	MsgGameNotFound    = "Không tìm thấy ván đấu."
+	MsgGameNotActive   = "Ván đấu không còn diễn ra."
+	MsgNotAPlayer      = "Bạn không phải người chơi trong ván này."
+	MsgNotYourTurn     = "Chưa đến lượt bạn."
+	MsgStalePosition   = "Thế cờ đã thay đổi, vui lòng tải lại ván."
+	MsgFlagged         = "Bạn đã hết giờ."
+	MsgIllegalMove     = "Nước đi không hợp lệ."
+
+	MsgUseAbort           = "Ván chưa bắt đầu, hãy dùng Huỷ ván."
+	MsgDrawAlreadyOffered = "Bạn đã gửi lời mời hòa."
+	MsgNoDrawOffer        = "Không có lời mời hòa nào."
+	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
+
+	// MsgSeasonStartedFmt announces a new season; the argument is the season id.
+	MsgSeasonStartedFmt = "Mùa %s đã bắt đầu."
 )
 
 // Permanent is the time.Time representation of a permanent ban

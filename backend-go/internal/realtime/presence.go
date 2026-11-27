@@ -8,17 +8,62 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// Presence is a sorted set per user: member = hub id, score = expiry in ms on
+// the Redis clock. Every instance holding a connection of the user refreshes
+// its own member, so one instance closing or dying never hides the others.
+
+// refreshPresence sets this instance's member to now+ttl and keeps the key
+// alive. ARGV: member, ttl in ms.
+var refreshPresence = redis.NewScript(`
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1`)
+
+// removePresence drops this instance's member. ARGV: member.
+var removePresence = redis.NewScript(`return redis.call('ZREM', KEYS[1], ARGV[1])`)
+
+// onlineScript prunes expired members and returns 1 per key that still has one.
+var onlineScript = redis.NewScript(`
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local out = {}
+for i, k in ipairs(KEYS) do
+  redis.call('ZREMRANGEBYSCORE', k, '-inf', now)
+  if redis.call('ZCARD', k) > 0 then out[i] = 1 else out[i] = 0 end
+end
+return out`)
+
 // Online reports whether the user has a live connection on any instance.
 func Online(ctx context.Context, rdb *redis.Client, userID uuid.UUID) (bool, error) {
-	n, err := rdb.Exists(ctx, presenceKey(userID)).Result()
+	m, err := OnlineMany(ctx, rdb, []uuid.UUID{userID})
 	if err != nil {
-		return false, fmt.Errorf("realtime: presence: %w", err)
+		return false, err
 	}
-	return n > 0, nil
+	return m[userID], nil
 }
 
-// delIfOwner removes the presence key only if this instance still owns it, so
-// one instance closing its last connection cannot erase another's presence.
-var delIfOwner = redis.NewScript(`
-if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end
-return 0`)
+// OnlineMany is Online for several users at once; the result has a key for
+// every id given.
+func OnlineMany(ctx context.Context, rdb *redis.Client, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := make(map[uuid.UUID]bool, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = presenceKey(id)
+		out[id] = false
+	}
+	res, err := onlineScript.Run(ctx, rdb, keys).Slice()
+	if err != nil {
+		return nil, fmt.Errorf("realtime: presence: %w", err)
+	}
+	for i, v := range res {
+		if n, _ := v.(int64); n > 0 {
+			out[ids[i]] = true
+		}
+	}
+	return out, nil
+}

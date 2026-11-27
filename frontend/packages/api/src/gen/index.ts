@@ -15,4 +15,5 @@ export * from "./monarch/v1/leaderboard_pb.js";
 export * from "./monarch/v1/matchmaking_pb.js";
 export * from "./monarch/v1/realtime_pb.js";
 export * from "./monarch/v1/report_pb.js";
+export * from "./monarch/v1/season_pb.js";
 export * from "./monarch/v1/shop_pb.js";

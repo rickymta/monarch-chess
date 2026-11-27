@@ -28,3 +28,7 @@ WHERE user_id = @user_id AND revoked_at IS NULL
 SELECT * FROM sessions
 WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > @now
 ORDER BY last_seen_at DESC;
+
+-- name: GetActiveSession :one
+SELECT * FROM sessions
+WHERE id = @id AND revoked_at IS NULL AND expires_at > @now;

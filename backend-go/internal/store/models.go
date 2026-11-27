@@ -18,13 +18,14 @@ type AssetVersion struct {
 }
 
 type CatalogItem struct {
-	ID        string
-	Kind      string
-	Name      string
-	Price     int32
-	SortOrder int32
-	Enabled   bool
-	IsDefault bool
+	ID         string
+	Kind       string
+	Name       string
+	Price      int32
+	SortOrder  int32
+	Enabled    bool
+	IsDefault  bool
+	RewardOnly bool
 }
 
 type EmailToken struct {
@@ -34,6 +35,128 @@ type EmailToken struct {
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
+}
+
+type Game struct {
+	ID               pgtype.UUID
+	Code             pgtype.Text
+	CreatorID        pgtype.UUID
+	WhiteID          pgtype.UUID
+	BlackID          pgtype.UUID
+	InitialSeconds   int32
+	IncrementSeconds int32
+	Category         pgtype.Text
+	Rated            bool
+	Status           string
+	Result           pgtype.Text
+	Termination      pgtype.Text
+	Fen              string
+	Ply              int32
+	WhiteMs          int64
+	BlackMs          int64
+	TurnStartedAt    pgtype.Timestamptz
+	DeadlineAt       pgtype.Timestamptz
+	DrawOffer        pgtype.Text
+	WhitePieces3d    pgtype.Text
+	WhitePieces2d    pgtype.Text
+	BlackPieces3d    pgtype.Text
+	BlackPieces2d    pgtype.Text
+	Board            pgtype.Text
+	Version          int64
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	StartedAt        pgtype.Timestamptz
+	EndedAt          pgtype.Timestamptz
+}
+
+type GameMove struct {
+	GameID    pgtype.UUID
+	Ply       int32
+	Uci       string
+	San       string
+	ClockMs   int64
+	CreatedAt pgtype.Timestamptz
+}
+
+type ItemGrant struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	ItemID    string
+	Source    string
+	Ref       string
+	Price     int32
+	GrantedAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
+type PointTransaction struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	Delta     int64
+	Reason    string
+	Ref       string
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type ProgressionOutbox struct {
+	GameID        pgtype.UUID
+	Kind          string
+	CreatedAt     pgtype.Timestamptz
+	ProcessedAt   pgtype.Timestamptz
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+}
+
+type RankChange struct {
+	GameID       pgtype.UUID
+	UserID       pgtype.UUID
+	OpponentID   pgtype.UUID
+	SeasonID     string
+	Category     string
+	PointsBefore int32
+	Delta        int32
+	PointsAfter  int32
+	CreatedAt    pgtype.Timestamptz
+	AnnulledAt   pgtype.Timestamptz
+}
+
+type Rating struct {
+	UserID    pgtype.UUID
+	Category  string
+	Rating    int32
+	Games     int32
+	UpdatedAt pgtype.Timestamptz
+}
+
+type RatingChange struct {
+	GameID       pgtype.UUID
+	UserID       pgtype.UUID
+	Category     string
+	RatingBefore int32
+	RatingAfter  int32
+	Delta        int32
+	CreatedAt    pgtype.Timestamptz
+}
+
+type Season struct {
+	ID       string
+	StartsAt pgtype.Timestamptz
+	EndsAt   pgtype.Timestamptz
+	Status   string
+	ClosedAt pgtype.Timestamptz
+}
+
+type SeasonRank struct {
+	SeasonID    string
+	UserID      pgtype.UUID
+	Category    string
+	Points      int32
+	PeakPoints  int32
+	StartPoints int32
+	Games       int32
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type Session struct {
@@ -46,6 +169,13 @@ type Session struct {
 	LastSeenAt pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+}
+
+type Setting struct {
+	Key       string
+	Value     []byte
+	UpdatedAt pgtype.Timestamptz
+	UpdatedBy pgtype.UUID
 }
 
 type User struct {
@@ -64,4 +194,14 @@ type User struct {
 	BanReason       pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	CurrentGameID   pgtype.UUID
+	Xp              int64
+}
+
+type XpAward struct {
+	GameID     pgtype.UUID
+	UserID     pgtype.UUID
+	Xp         int32
+	CreatedAt  pgtype.Timestamptz
+	AnnulledAt pgtype.Timestamptz
 }
