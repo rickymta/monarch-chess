@@ -1,10 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import {
-  createConnectQueryKey,
-  useMutation,
-  useQuery,
-  useTransport,
-} from "@connectrpc/connect-query";
+import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import {
   AccountService,
   CatalogKind,
@@ -26,6 +21,7 @@ import { BoardRenderer } from "@/game/board-view";
 import { START_FEN } from "@/game/use-game";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
 type Field = "pieces3d" | "pieces2d" | "board";
@@ -77,12 +73,7 @@ export function CollectionPage() {
     onSuccess: (res) => {
       if (res.me) {
         queryClient.setQueryData(
-          createConnectQueryKey({
-            schema: AccountService.method.getMe,
-            input: {},
-            transport,
-            cardinality: "finite",
-          }),
+          queryKeys.me(transport),
           create(GetMeResponseSchema, { me: res.me }),
         );
       }

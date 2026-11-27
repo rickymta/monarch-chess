@@ -1,9 +1,8 @@
 import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { createClient, type Transport } from "@connectrpc/connect";
-import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
+import { useTransport } from "@connectrpc/connect-query";
 import {
-  AccountService,
   type Color,
   GameService,
   GetGameResponseSchema,
@@ -18,6 +17,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "@/components/toast";
 import { useMe } from "@/lib/auth";
+import { isMethodKey, queryKeys } from "@/lib/query-keys";
 import { applyGameEvent } from "./apply-event";
 import { recordServerTime } from "./clock-offset";
 import { postGameStore } from "./post-game-store";
@@ -46,30 +46,6 @@ export function useAnnouncement(): string | undefined {
 
 function presenceKey(gameId: string, color: Color): string {
   return `${gameId}:${color}`;
-}
-
-function gameKey(transport: Transport, gameId?: string) {
-  return gameId === undefined
-    ? createConnectQueryKey({
-        schema: GameService.method.getGame,
-        transport,
-        cardinality: undefined,
-      })
-    : createConnectQueryKey({
-        schema: GameService.method.getGame,
-        input: { gameId },
-        transport,
-        cardinality: "finite",
-      });
-}
-
-function meKey(transport: Transport) {
-  return createConnectQueryKey({
-    schema: AccountService.method.getMe,
-    input: {},
-    transport,
-    cardinality: "finite",
-  });
 }
 
 function wsUrl(ticket: string): string {
@@ -104,8 +80,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     () =>
       queryClient.getQueryCache().subscribe((e) => {
         if (e.type !== "updated" || e.action.type !== "success" || e.action.manual) return;
-        const key = e.query.queryKey[1] as { methodName?: string } | undefined;
-        if (key?.methodName !== GameService.method.getGame.name) return;
+        if (!isMethodKey(e.query.queryKey, GameService.method.getGame)) return;
         const at = (e.action.data as { serverTime?: Timestamp } | undefined)?.serverTime;
         if (at) recordServerTime(timestampMs(at));
       }),
@@ -121,7 +96,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     const client = createClient(RealtimeService, transport);
 
     const invalidateGames = () =>
-      void queryClient.invalidateQueries({ queryKey: gameKey(transport) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.game(transport) });
 
     const scheduleReconnect = () => {
       if (stopped || timer) return;
@@ -197,8 +172,8 @@ function handleEvent(
 ) {
   const p = ev.payload;
   const refetchGame = (gameId: string) =>
-    void queryClient.invalidateQueries({ queryKey: gameKey(transport, gameId) });
-  const refetchMe = () => void queryClient.invalidateQueries({ queryKey: meKey(transport) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.game(transport, gameId) });
+  const refetchMe = () => void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
 
   switch (p.case) {
     case "moveMade":
@@ -219,7 +194,7 @@ function handleEvent(
         });
         refetchMe();
       }
-      const key = gameKey(transport, gameId);
+      const key = queryKeys.game(transport, gameId);
       const cached = queryClient.getQueryData<GetGameResponse>(key);
       if (!cached?.game) {
         // Nothing to patch; an active observer (if any) will refetch.
@@ -253,7 +228,7 @@ function handleEvent(
       return;
     case "pointsChanged": {
       const { delta, balance } = p.value;
-      queryClient.setQueryData(meKey(transport), (old) =>
+      queryClient.setQueryData(queryKeys.me(transport), (old) =>
         old?.me
           ? create(GetMeResponseSchema, {
               ...old,

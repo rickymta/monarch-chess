@@ -1,6 +1,5 @@
 import { Color, GameStatus, type Game } from "@monarch/api";
-
-const opposite = (c: Color): Color => (c === Color.WHITE ? Color.BLACK : Color.WHITE);
+import { oppositeColor } from "./rules";
 const seated = (c: Color) => c === Color.WHITE || c === Color.BLACK;
 const isActive = (g: Game) => g.status === GameStatus.ACTIVE;
 
@@ -32,5 +31,5 @@ export function canOfferDraw(game: Game, myColor: Color): boolean {
 }
 
 export function canRespondDraw(game: Game, myColor: Color): boolean {
-  return seated(myColor) && isActive(game) && game.drawOffer === opposite(myColor);
+  return seated(myColor) && isActive(game) && game.drawOffer === oppositeColor(myColor);
 }

@@ -1,5 +1,6 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt";
-import { GameStatus, type Game } from "@monarch/api";
+import { Color, GameStatus, type Game } from "@monarch/api";
+import { hasTimeLimit, sideToMove } from "./rules";
 
 /**
  * Fallback first-move window. The server's value is configurable; this is only
@@ -14,17 +15,9 @@ export interface DisplayClock {
   firstMoveMsLeft?: number;
 }
 
-/** Side to move: FEN active color, falling back to ply parity. */
-function sideToMove(game: Game): "white" | "black" {
-  const active = game.fen.split(" ")[1];
-  if (active === "w") return "white";
-  if (active === "b") return "black";
-  return game.moves.length % 2 === 0 ? "white" : "black";
-}
-
 export function displayClock(game: Game, nowServerMs: number): DisplayClock {
   const tc = game.timeControl;
-  const unlimited = !!tc && tc.initialSeconds === 0 && tc.incrementSeconds === 0;
+  const unlimited = !!tc && !hasTimeLimit(tc);
   // The server applies the first-move window even to unlimited games.
   const firstMoves = game.status === GameStatus.ACTIVE && game.moves.length < 2;
   if (unlimited && !firstMoves) {
@@ -45,7 +38,7 @@ export function displayClock(game: Game, nowServerMs: number): DisplayClock {
     if (end !== undefined) result.firstMoveMsLeft = Math.max(0, end - nowServerMs);
     return result;
   }
-  const running = sideToMove(game);
+  const running = sideToMove(game.fen, game.moves.length) === Color.WHITE ? "white" : "black";
   const left = Math.max(0, (deadline ?? nowServerMs) - nowServerMs);
   return running === "white"
     ? { whiteMs: left, blackMs, running }

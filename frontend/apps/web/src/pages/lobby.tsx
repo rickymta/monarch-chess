@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { PRESETS, UNLIMITED } from "@/game/presets";
+import { hasTimeLimit } from "@/game/rules";
 import { useMe, useRefetchMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,7 @@ function CreateRoomCard() {
   const [choice, setChoice] = useState<Choice>(DEFAULT_PRESET);
   const [rated, setRated] = useState(false);
   const [color, setColor] = useState<Color>(Color.UNSPECIFIED);
-  const unlimited = choice.initialSeconds === 0 && choice.incrementSeconds === 0;
+  const unlimited = !hasTimeLimit(choice);
   const verified = !!me?.emailVerified;
   const canRate = verified && !unlimited;
   const create = useMutation(GameService.method.createRoom, {

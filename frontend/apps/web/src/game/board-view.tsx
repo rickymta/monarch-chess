@@ -8,6 +8,7 @@ import { useBoardController } from "@/board/use-board-controller";
 import { type BoardMode, useBoardMode } from "@/board/use-board-mode";
 import { useBoardTheme } from "@/catalog/assets";
 import { Button } from "@/components/ui/button";
+import { oppositeColor } from "./rules";
 
 // three.js lives in this chunk; it is only fetched when the 3D board is first shown.
 const Board3D = lazy(() => import("@/board/board-3d"));
@@ -55,7 +56,7 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
   const whiteSet = lo?.whitePieces2d ?? "";
   const blackSet = lo?.blackPieces2d ?? "";
   const bottom = view.orientation === "white" ? Color.WHITE : Color.BLACK;
-  const top = bottom === Color.WHITE ? Color.BLACK : Color.WHITE;
+  const top = oppositeColor(bottom);
   return (
     <div className="space-y-2">
       {renderBar(top)}

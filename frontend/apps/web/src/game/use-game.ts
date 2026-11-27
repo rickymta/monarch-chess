@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { createQueryOptions, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import {
   GameService,
   GetGameResponseSchema,
@@ -10,9 +10,10 @@ import {
 } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Chess } from "chess.js";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
+import { queryKeys } from "@/lib/query-keys";
 import { serverNow } from "@/realtime/clock-offset";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -63,11 +64,8 @@ export function useNow(intervalMs: number, enabled: boolean): number {
 export function useGameCache(id: string) {
   const queryClient = useQueryClient();
   const transport = useTransport();
-  const key = createQueryOptions(
-    GameService.method.getGame,
-    { gameId: id },
-    { transport },
-  ).queryKey;
+  // Memoised so the callbacks below keep their identity across clock-tick re-renders.
+  const key = useMemo(() => queryKeys.game(transport, id), [transport, id]);
   const setGame = useCallback(
     (game: Game | undefined) => {
       if (!game) return;

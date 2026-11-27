@@ -1,23 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
 import { ClockSchema, Color, GameSchema, type Game, type ServerEvent } from "@monarch/api";
+import { hasTimeLimit, oppositeColor, sideToMove } from "@/game/rules";
 
 export type ApplyResult = { game: Game } | { refetch: true };
 
 const REFETCH: ApplyResult = { refetch: true };
-
-function hasTimeLimit(game: Game): boolean {
-  const tc = game.timeControl;
-  return !!tc && (tc.initialSeconds > 0 || tc.incrementSeconds > 0);
-}
-
-/** Side to move after a move: FEN active colour, falling back to ply parity. */
-function nextMover(fen: string, plies: number): Color {
-  const active = fen.split(" ")[1];
-  if (active === "w") return Color.WHITE;
-  if (active === "b") return Color.BLACK;
-  return plies % 2 === 0 ? Color.WHITE : Color.BLACK;
-}
 
 /**
  * Pure reducer from a server event to the cached game. Anything it cannot apply
@@ -42,14 +30,14 @@ export function applyGameEvent(game: Game, ev: ServerEvent): ApplyResult {
         turnStartedAt: timestampFromMs(serverMs),
         deadlineAt: undefined,
       };
-      if (hasTimeLimit(game)) {
-        const mover = nextMover(m.fen, moves.length);
-        const remaining = mover === Color.WHITE ? m.clock.whiteMs : m.clock.blackMs;
+      const toMove = sideToMove(m.fen, moves.length);
+      if (hasTimeLimit(game.timeControl)) {
+        const remaining = toMove === Color.WHITE ? m.clock.whiteMs : m.clock.blackMs;
         next.deadlineAt = timestampFromMs(serverMs + Number(remaining));
       }
       // The backend drops an offer once the other side moves, without a DrawDeclined.
-      const mover = nextMover(m.fen, moves.length) === Color.WHITE ? Color.BLACK : Color.WHITE;
-      if (game.drawOffer !== Color.UNSPECIFIED && game.drawOffer !== mover) {
+      const justMoved = oppositeColor(toMove);
+      if (game.drawOffer !== Color.UNSPECIFIED && game.drawOffer !== justMoved) {
         next.drawOffer = Color.UNSPECIFIED;
       }
       return { game: create(GameSchema, { ...game, ...next }) };

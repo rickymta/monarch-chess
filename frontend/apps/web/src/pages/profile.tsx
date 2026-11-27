@@ -1,11 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
-import {
-  createConnectQueryKey,
-  useMutation,
-  useQuery,
-  useTransport,
-} from "@connectrpc/connect-query";
+import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import {
   AccountService,
   AuthService,
@@ -26,6 +21,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
 const REASONS: Record<string, string> = {
@@ -49,12 +45,7 @@ function EditCard({ me }: { me: Me }) {
     onSuccess: (res) => {
       if (res.me) {
         queryClient.setQueryData(
-          createConnectQueryKey({
-            schema: AccountService.method.getMe,
-            input: {},
-            transport,
-            cardinality: "finite",
-          }),
+          queryKeys.me(transport),
           create(GetMeResponseSchema, { me: res.me }),
         );
       }

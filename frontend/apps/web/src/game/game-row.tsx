@@ -5,6 +5,7 @@ import { Avatar } from "@/components/avatar";
 import { terminationLabel, resultFor, type GameOutcome } from "./labels";
 import { myColorIn } from "./permissions";
 import { UNLIMITED } from "./presets";
+import { hasTimeLimit } from "./rules";
 
 const OUTCOME_TEXT: Record<GameOutcome, string> = {
   win: "Thắng",
@@ -20,9 +21,9 @@ const OUTCOME_TONE: Record<GameOutcome, string> = {
 };
 
 export function timeControlLabel(tc: Game["timeControl"]): string {
+  if (!hasTimeLimit(tc)) return UNLIMITED.label;
   const initial = tc?.initialSeconds ?? 0;
   const inc = tc?.incrementSeconds ?? 0;
-  if (initial === 0 && inc === 0) return UNLIMITED.label;
   return `${initial < 60 ? `${initial}s` : initial / 60}+${inc}`;
 }
 

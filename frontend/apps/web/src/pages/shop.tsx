@@ -1,10 +1,5 @@
-import {
-  createConnectQueryKey,
-  useMutation,
-  useQuery,
-  useTransport,
-} from "@connectrpc/connect-query";
-import { AccountService, CatalogKind, ShopService, type CatalogItem } from "@monarch/api";
+import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import { CatalogKind, ShopService, type CatalogItem } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -16,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
 function ItemCard({
@@ -66,22 +62,8 @@ export function ShopPage() {
   const [pending, setPending] = useState<CatalogItem>();
   const catalog = useQuery(ShopService.method.listCatalog, {});
   const invalidateAll = () => {
-    void queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({
-        schema: ShopService.method.listCatalog,
-        input: {},
-        transport,
-        cardinality: "finite",
-      }),
-    });
-    void queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({
-        schema: AccountService.method.getMe,
-        input: {},
-        transport,
-        cardinality: "finite",
-      }),
-    });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.catalog(transport) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
   };
   const buy = useMutation(ShopService.method.buy, {
     onSuccess: (res) => {

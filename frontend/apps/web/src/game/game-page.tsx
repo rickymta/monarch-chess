@@ -13,6 +13,7 @@ import { GameActions, WaitingPanel } from "./game-actions";
 import { terminationLabel } from "./labels";
 import { MoveList } from "./move-list";
 import { myColorIn } from "./permissions";
+import { hasTimeLimit, oppositeColor, sideToMove } from "./rules";
 import { PlayerBar } from "./player-bar";
 import { ReplayControls } from "./replay-controls";
 import { ResultDialog, resultHeadline } from "./result-dialog";
@@ -26,15 +27,13 @@ export function GamePage({ id }: { id: string }) {
   const [dialogOpen, setDialogOpen] = useState(true);
   const [replayPly, setReplayPly] = useState<number>();
   const myColor = game ? myColorIn(game, me?.user?.id ?? "") : Color.UNSPECIFIED;
-  const opponent = myColor === Color.BLACK ? Color.WHITE : Color.BLACK;
+  const opponent = oppositeColor(myColor);
   const online = useOpponentPresence(
     id,
     myColor === Color.UNSPECIFIED ? Color.UNSPECIFIED : opponent,
   );
   const active = game?.status === GameStatus.ACTIVE;
-  const timed =
-    !!game?.timeControl &&
-    (game.timeControl.initialSeconds > 0 || game.timeControl.incrementSeconds > 0);
+  const timed = hasTimeLimit(game?.timeControl);
   const now = useNow(100, active && (timed || (game?.moves.length ?? 0) < 2));
 
   if (isLoading) return <p className="text-center text-muted-foreground">Đang tải ván…</p>;
@@ -57,7 +56,7 @@ export function GamePage({ id }: { id: string }) {
   const fen = over ? fenAtPly(game.moves, ply) : (optimistic ?? (game.fen || START_FEN));
   const lastUci = over ? game.moves[ply - 1]?.uci : (pendingUci ?? game.moves[total - 1]?.uci);
   const clock = displayClock(game, now);
-  const toMove = total % 2 === 0 ? Color.WHITE : Color.BLACK;
+  const toMove = sideToMove(game.fen, total);
 
   const bar = (color: Color) => (
     <PlayerBar
