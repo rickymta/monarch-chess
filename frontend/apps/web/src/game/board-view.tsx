@@ -2,6 +2,7 @@ import { Color, type Game } from "@monarch/api";
 import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Board2D } from "@/board/board-2d";
 import { BoardSwitch } from "@/board/board-switch";
+import { BOARD_BOX } from "@/board/board-size";
 import { PromotionDialog } from "@/board/promotion-dialog";
 import type { BoardViewProps, Color as BoardColor } from "@/board/types";
 import { useBoardController } from "@/board/use-board-controller";
@@ -13,9 +14,6 @@ import { oppositeColor } from "./rules";
 // three.js lives in this chunk; it is only fetched when the 3D board is first shown.
 const Board3D = lazy(() => import("@/board/board-3d"));
 
-const BOARD_BOX =
-  "mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] rounded-md md:w-[min(100%,max(12rem,calc(100dvh-14rem)))]";
-
 /** Catches a failed 3D chunk load or WebGL start-up; the switch still leads back to 2D. */
 class Board3DBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -25,7 +23,10 @@ class Board3DBoundary extends Component<{ children: ReactNode }, { failed: boole
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div role="alert" className={`${BOARD_BOX} flex items-center justify-center bg-card p-4`}>
+      <div
+        role="alert"
+        className={`${BOARD_BOX} flex items-center justify-center rounded-md bg-card p-4`}
+      >
         <p className="text-center text-sm text-destructive">Không tải được bàn cờ 3D</p>
       </div>
     );
@@ -74,7 +75,7 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
         <div
           role="status"
           aria-label="Đang tải bàn cờ"
-          className={`${BOARD_BOX} animate-pulse bg-card`}
+          className={`${BOARD_BOX} animate-pulse rounded-md bg-card`}
         />
       )}
       {renderBar(bottom)}

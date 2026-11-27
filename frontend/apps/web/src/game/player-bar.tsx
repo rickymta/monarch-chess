@@ -45,7 +45,8 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-md border bg-card px-3 py-2",
+        // Fixed height: the board size budgets exactly 3.5rem per bar (see board/board-size.ts).
+        "flex h-14 items-center gap-3 rounded-md border bg-card px-3",
         running && "border-primary",
       )}
     >
@@ -60,7 +61,7 @@ export function PlayerBar({
         <div className="truncate text-sm font-semibold">
           {user?.displayName || "Đang chờ đối thủ…"}
         </div>
-        <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+        <div className="flex gap-x-2 overflow-hidden whitespace-nowrap text-xs text-muted-foreground">
           {rating !== undefined ? <span>Elo {rating}</span> : null}
           {offline ? <span className="text-destructive">Mất kết nối</span> : null}
           {firstMoveMsLeft !== undefined ? (

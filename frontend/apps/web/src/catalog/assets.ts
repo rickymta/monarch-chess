@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { CATALOG_PREFIX } from "./manifest";
 import type { BoardTheme, CatalogManifest, ManifestEntry, PieceCode } from "./types";
 
@@ -44,10 +45,28 @@ export function boardThemeUrl(m: CatalogManifest, boardId: string): string | und
   return resolve(m, "board", boardId)?.files.theme;
 }
 
-export function useBoardTheme(boardId: string): BoardTheme | undefined {
-  const { data: manifest } = useCatalogManifest();
-  const url = manifest ? boardThemeUrl(manifest, boardId) : undefined;
-  const { data } = useQuery({
+/**
+ * Mirrors `assets/boards/royal/v1/theme.json`, the seeded default board. Used when no theme
+ * can be loaded, so a missing manifest or theme file never keeps a player from the board.
+ */
+export const FALLBACK_BOARD_THEME: BoardTheme = {
+  light: "#d0ae79",
+  dark: "#6f3841",
+  frame: "#472221",
+  trim: "#b57c36",
+};
+
+/** How long a board may wait for its theme before the fallback is shown instead. */
+const THEME_GRACE_MS = 1000;
+
+/** The theme file for `boardId` exactly as loaded; `failed` when it cannot be. */
+export function useLoadedBoardTheme(boardId: string): {
+  theme: BoardTheme | undefined;
+  failed: boolean;
+} {
+  const manifest = useCatalogManifest();
+  const url = manifest.data ? boardThemeUrl(manifest.data, boardId) : undefined;
+  const theme = useQuery({
     queryKey: ["board-theme", url],
     enabled: !!url,
     staleTime: Infinity,
@@ -57,5 +76,23 @@ export function useBoardTheme(boardId: string): BoardTheme | undefined {
       return (await res.json()) as BoardTheme;
     },
   });
-  return data;
+  const failed = manifest.isError || (!!manifest.data && !url) || theme.isError;
+  return { theme: theme.data, failed };
+}
+
+/**
+ * Theme for a playable board: the loaded one, or the fallback on error, an unknown id or a
+ * slow load. Undefined only during the first moment of loading.
+ */
+export function useBoardTheme(boardId: string): BoardTheme | undefined {
+  const { theme, failed } = useLoadedBoardTheme(boardId);
+  const waiting = !theme && !failed;
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setWaitedOut(true), THEME_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  if (theme) return theme;
+  return failed || waitedOut ? FALLBACK_BOARD_THEME : undefined;
 }

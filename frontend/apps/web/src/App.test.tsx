@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { AccountService, MeSchema, ProgressSchema, UserSummarySchema } from "@monarch/api";
 import { screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
 it("shows the main nav, points and level for a signed-in player", async () => {
@@ -45,4 +46,34 @@ it("shows a retryable error for non-auth failures on a guarded route", async () 
   renderApp("/lich-su", transport);
   expect(await screen.findByText("Có lỗi xảy ra, thử lại sau")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("publishes the banner stack height so the board can leave room for it", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private cb: () => void) {}
+      observe() {
+        this.cb();
+      }
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    height: 49,
+  } as DOMRect);
+  const me = create(MeSchema, {
+    user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
+    emailVerified: false,
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe: () => ({ me }) });
+  });
+  renderApp("/", transport);
+  await screen.findByText("Email chưa xác minh — chỉ chơi được ván không tính Elo");
+  const root = screen.getByRole("banner").parentElement!;
+  expect(root.style.getPropertyValue("--mk-banner-h")).toBe("49px");
+  vi.restoreAllMocks();
 });

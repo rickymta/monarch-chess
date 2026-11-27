@@ -1,7 +1,7 @@
 import type { CatalogItem } from "@monarch/api";
 import { CatalogKind } from "@monarch/api";
 import { Crown } from "lucide-react";
-import { pieceImageUrl, useBoardTheme, useCatalogManifest } from "@/catalog/assets";
+import { pieceImageUrl, useCatalogManifest, useLoadedBoardTheme } from "@/catalog/assets";
 
 const BOX = "grid aspect-square w-full place-items-center overflow-hidden rounded-md bg-background";
 
@@ -22,8 +22,9 @@ function Pieces2D({ setId, name }: { setId: string; name: string }) {
 }
 
 function BoardSwatch({ boardId }: { boardId: string }) {
-  const theme = useBoardTheme(boardId);
-  if (!theme) return <div className={`${BOX} animate-pulse`} />;
+  // A swatch must show the item's own colours, so there is no fallback theme here.
+  const { theme, failed } = useLoadedBoardTheme(boardId);
+  if (!theme) return <div className={failed ? BOX : `${BOX} animate-pulse`} />;
   const cells = [theme.light, theme.dark, theme.dark, theme.light];
   return (
     <div className={BOX}>

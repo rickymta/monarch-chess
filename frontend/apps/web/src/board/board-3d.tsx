@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
+import { BOARD_BOX } from "./board-size";
 import { isClick, type PointerSample } from "./three/geometry";
 import { BLACK_CODES, buildTemplates, loadModel, mergeSets, WHITE_CODES } from "./three/pieces";
 import { BoardScene } from "./three/scene";
@@ -143,7 +144,7 @@ export default function Board3D(props: BoardViewProps) {
   const failed = load === "error" || manifestError;
   return (
     <div
-      className="relative mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] overflow-hidden rounded-md md:w-[min(100%,max(12rem,calc(100dvh-14rem)))]"
+      className={`${BOARD_BOX} relative overflow-hidden rounded-md`}
       style={{
         background:
           "radial-gradient(circle at 50% 40%, var(--color-card) 0%, var(--color-background) 75%)",

@@ -1,6 +1,7 @@
 import type { Square } from "chess.js";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { pieceImageUrl, useCatalogManifest } from "@/catalog/assets";
+import { BOARD_BOX } from "./board-size";
 import { pieceLabel } from "./piece-names";
 import type { BoardViewProps } from "./types";
 
@@ -46,7 +47,7 @@ export function Board2D(props: BoardViewProps) {
 
   return (
     <div
-      className="mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] md:w-[min(100%,max(12rem,calc(100dvh-14rem)))] rounded-md p-[2%]"
+      className={`${BOARD_BOX} rounded-md p-[2%]`}
       style={{ backgroundColor: theme.frame, boxShadow: `inset 0 0 0 2px ${theme.trim}` }}
     >
       <div role="grid" aria-label="Bàn cờ" className="grid h-full w-full grid-cols-8 grid-rows-8">

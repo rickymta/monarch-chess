@@ -240,3 +240,13 @@ it("uses the 2D board and hides the 2D/3D switch without WebGL", async () => {
   expect(screen.queryByRole("group", { name: "Kiểu bàn cờ" })).toBeNull();
   expect(screen.queryByRole("img", { name: "Bàn cờ 3D" })).toBeNull();
 });
+
+it("still renders a playable board when the catalog manifest cannot be fetched", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Promise.reject(new TypeError("offline"))),
+  );
+  setup(makeGame());
+  const grid = await screen.findByRole("grid", { name: "Bàn cờ" }, { timeout: 3000 });
+  expect(grid.querySelectorAll("button")).toHaveLength(64);
+});
