@@ -7,7 +7,8 @@
 - ván kết thúc do chiếu hết, hòa tự động, hết giờ, đầu hàng, thỏa thuận hòa, huỷ ván hoặc mất kết nối;
 - Elo và điểm thưởng được cập nhật trong cùng transaction;
 - mua vật phẩm, chọn bộ quân và mặt bàn;
-- mọi sự kiện ván được đẩy qua WebSocket.
+- sau mỗi ván có XP và level, ván rated có điểm rank theo mùa riêng cho từng thể thức; đạt mốc thì được tặng đồ độc quyền; annul thì hoàn lại tất cả;
+- mọi sự kiện ván và tiến trình được đẩy qua WebSocket.
 
 **Architecture:**
 - Ghép nối production và test được gom về một hàm dựng chung `internal/app`, để mỗi service mới chỉ cần nối vào một chỗ.
@@ -16,7 +17,8 @@
 - Có 2 worker nền, đều idempotent nên chạy song song trên nhiều instance được:
   - quét hạn chót bằng `FOR UPDATE SKIP LOCKED`;
   - theo dõi presence để xử thua khi mất kết nối, dùng `SET NX` trên Redis để chỉ một instance phát sự kiện.
-- Kinh tế: sổ điểm append-only (`internal/points`), cửa hàng (`internal/shop`), loadout trong `internal/account`.
+- Kinh tế: sổ điểm append-only (`internal/points`), sở hữu vật phẩm theo từng nguồn (`internal/items`), cửa hàng (`internal/shop`), loadout trong `internal/account`.
+- Tiến trình (`internal/progression`): kết thúc ván ghi một dòng outbox trong cùng transaction; worker riêng xử lý bất đồng bộ (XP, level, điểm rank, thưởng mốc level, hoàn khi annul), thêm worker chuyển mùa.
 
 **Tech Stack:**
 - giữ nguyên từ giai đoạn 1: Go 1.27, connect-go, pgx/v5 + sqlc, goose, go-redis v9, coder/websocket, protovalidate, testcontainers-go;
@@ -26,6 +28,7 @@
 - `docs/superpowers/specs/2026-11-26-monarch-go-platform-design.md`:
   - các mục 8.4 (topic `game:`, presence), 8.5, 8.7 (không gồm bảng xếp hạng), 8.8, 8.10 (phần ván đấu và kinh tế);
   - các quyết định ở mục 12: số 6, 9, 10, 11, 12 và 14.
+- Bổ sung level, rank theo mùa và đồ thưởng: `docs/superpowers/specs/2026-11-27-progression-design.md` (Task 7, 8, 15, 16, 17 và phần liên quan ở Task 9, 11, 12, 18).
 - Lộ trình: `docs/superpowers/plans/2026-11-26-monarch-go-platform-roadmap.md`.
 - Việc tồn đọng được gộp vào giai đoạn này: `docs/superpowers/plans/2026-11-26-phase-1-followups.md`, mục "Phải làm trước hoặc ngay đầu giai đoạn 3":
   - presence;
@@ -51,7 +54,7 @@
 
 ### Transaction và thời gian
 - Chỉ publish sau khi commit. Publish lỗi thì ghi log, không rollback và không trả lỗi cho client.
-- **Thứ tự khoá** để tránh deadlock: dòng `games`, rồi các dòng `users` theo id tăng dần, rồi các dòng `ratings` theo `user_id` tăng dần.
+- **Thứ tự khoá** để tránh deadlock: dòng `games`, rồi các dòng `users` theo id tăng dần, rồi các dòng `ratings` theo `user_id` tăng dần. Worker tiến trình: dòng `progression_outbox`, rồi `users` theo id tăng dần, rồi `season_ranks` theo `user_id` tăng dần.
 - Mọi thời điểm trong lõi ván đấu và kinh tế lấy từ đồng hồ tiêm vào (`now func() time.Time`) và truyền vào SQL thành tham số. Không dùng `now()` của SQL trong các query mới, để test điều khiển được bằng đồng hồ giả.
 - Mọi thời điểm lưu bằng `timestamptz` UTC. ID dùng UUIDv7, sinh trong Go.
 
@@ -71,7 +74,9 @@
   - ván kết thúc bằng `resign` hoặc `abandon` khi ply < **20** thì không được điểm;
   - hòa và huỷ ván không được điểm.
 - **Mã phòng:** 8 ký tự từ bảng `23456789ABCDEFGHJKMNPQRSTUVWXYZ`. Input được chuẩn hoá: viết hoa, bỏ khoảng trắng và dấu `-`.
-- **Worker:** quét hạn chót mỗi **250 ms**; theo dõi mất kết nối mỗi **1 giây**.
+- **Worker:** quét hạn chót mỗi **250 ms**; theo dõi mất kết nối mỗi **1 giây**; tiến trình mỗi **1 giây**; chuyển mùa mỗi **1 phút**.
+- **Tiến trình** (spec bổ sung mục 5): XP thắng/hòa/thua **30/20/10**, tối đa **300 XP/ngày** (giờ Việt Nam); lên level L+1 cần **100 × L** XP; rank thắng **+20**, hòa **+3**, thua **−15**, thắng bậc cao hơn **+5/bậc** tối đa **+15**; mỗi hạng **100** điểm, Vua từ **1500**; không rớt dưới sàn bậc lớn; chống farm rank: ply < **20** với `resign`/`abandon`/`agreement` không tính, tối đa **3** ván/ngày/cặp đối thủ/thể thức; mùa = tháng dương lịch giờ Việt Nam; mùa mới = `max(0, cuối mùa − 300)`; thưởng mùa cần **≥ 10** ván và không bị khoá; outbox thử lại tối đa **10** lần, backoff `2^n` giây tối đa 5 phút.
+- **Đồ thưởng** là `reward_only`, không mua được; mặc định chưa cấu hình vật phẩm thưởng nào.
 - **Realtime:**
   - khoá `rt:seq:{topic}` có TTL **24 giờ**, làm mới ở mỗi lần publish;
   - presence có TTL **15 giây**, làm mới mỗi **5 giây** (giữ nguyên).
@@ -83,11 +88,12 @@
 
 ## Review Focus
 
-1. **Bấm đúp hoặc client gửi lại cùng một nước:** hai `MakeMove` cùng `expected_ply` chạy song song thì đúng một nước được ghi. Request kia nhận `Aborted`, và không có `game_moves` trùng. → `TestConcurrentMoves` (Task 9)
-2. **Nước đi đến cùng lúc worker quét hết giờ,** hoặc hai instance cùng quét một ván: ván chỉ kết thúc một lần, có đúng một dòng `rating_changes` cho mỗi người và đúng một `GameEnded`. → `TestSweeperConcurrentTicks` (Task 11)
-3. **Người chơi mở hai tab, hoặc kết nối ở hai instance:** đóng một tab không được làm phát `OpponentPresence(offline)` hay xử thua oan. → `TestPresenceMultiInstance` (Task 2) và `TestSecondTabCloseKeepsOnline` (Task 12)
-4. **Hai lệnh mua chạy song song** với tổng giá vượt số dư: đúng một lệnh thành công và số dư không bao giờ âm. → `TestBuyConcurrent` (Task 7)
-5. **Hai người cùng vào một mã phòng, hoặc một người tạo hai phòng cùng lúc:** đúng một request thành công, request kia nhận lỗi có thông điệp tiếng Việt, không phải `Internal`. → `TestJoinRace` và `TestCreateRoomConcurrent` (Task 8)
+1. **Bấm đúp hoặc client gửi lại cùng một nước:** hai `MakeMove` cùng `expected_ply` chạy song song thì đúng một nước được ghi. Request kia nhận `Aborted`, và không có `game_moves` trùng. → `TestConcurrentMoves` (Task 11)
+2. **Nước đi đến cùng lúc worker quét hết giờ,** hoặc hai instance cùng quét một ván: ván chỉ kết thúc một lần, có đúng một dòng `rating_changes` cho mỗi người và đúng một `GameEnded`. → `TestSweeperConcurrentTicks` (Task 13)
+3. **Người chơi mở hai tab, hoặc kết nối ở hai instance:** đóng một tab không được làm phát `OpponentPresence(offline)` hay xử thua oan. → `TestPresenceMultiInstance` (Task 2) và `TestSecondTabCloseKeepsOnline` (Task 14)
+4. **Hai lệnh mua chạy song song** với tổng giá vượt số dư: đúng một lệnh thành công và số dư không bao giờ âm. → `TestBuyConcurrent` (Task 9)
+5. **Hai người cùng vào một mã phòng, hoặc một người tạo hai phòng cùng lúc:** đúng một request thành công, request kia nhận lỗi có thông điệp tiếng Việt, không phải `Internal`. → `TestJoinRace` và `TestCreateRoomConcurrent` (Task 10)
+6. **Worker tiến trình chạy lại hoặc chạy song song trên cùng một ván** (instance khởi động lại giữa chừng, hai instance cùng quét): XP, điểm rank và đồ thưởng chỉ được cộng một lần. → `TestReprocessIsIdempotent`, `TestConcurrentTicks` (Task 15), `TestRolloverConcurrent` (Task 16)
 
 ---
 
@@ -109,6 +115,10 @@
 | `backend-go/internal/shop/` | `ShopService` |
 | `backend-go/internal/account/` | `SetLoadout`; `GetMe` trả loadout, ratings, `active_game_id` |
 | `backend-go/internal/game/` | `GameService` (phòng, nước đi, đầu hàng, hòa, huỷ), kết thúc ván, worker quét hạn chót, worker theo dõi mất kết nối |
+| `backend-go/db/migrations/00005_progression.sql` | `users.xp`, `catalog_items.reward_only`, `item_grants` (thay `purchases`), `xp_awards`, `seasons`, `season_ranks`, `rank_changes`, `progression_outbox` |
+| `proto/monarch/v1/season.proto` | `SeasonService.GetCurrentSeason`; các message tiến trình trong `common`, `account`, `shop`, `realtime` |
+| `backend-go/internal/items/` | Sở hữu vật phẩm theo nguồn: `Owned`, `Grant`, `Revoke` (kèm đưa loadout về mặc định) |
+| `backend-go/internal/progression/` | Luật thuần (level, bậc, mùa), worker outbox (XP, rank, thưởng mốc level, annul), worker chuyển mùa, `SeasonService` |
 | `backend-go/internal/smoke/smoke_test.go` | Smoke test: một ván trọn vẹn và một lần mua hàng trên stack dev |
 
 ---
@@ -385,30 +395,120 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
 
 ---
 
-### Task 7: Cửa hàng, loadout và `GetMe` đầy đủ
+### Task 7: Luật tiến trình thuần `internal/progression` (level, bậc rank, mùa)
 
 **Files:**
-- Create: `backend-go/db/queries/shop.sql`, `backend-go/db/queries/ratings.sql`, `backend-go/internal/shop/service.go`, `backend-go/internal/shop/service_test.go`, `backend-go/internal/testenv/player.go`
+- Create: `backend-go/internal/progression/rules.go`, `backend-go/internal/progression/rules_test.go`
+
+**Interfaces:**
+- Consumes: `settings.Snapshot` (Task 6; các field mới thêm ở Task 8 — task này định nghĩa `Params` riêng để không phụ thuộc thứ tự).
+- Produces:
+  - `type Result int` với `Win`, `Draw`, `Loss`.
+  - `type Tier int` với `Pawn`, `Knight`, `Bishop`, `Rook`, `Queen`, `King` (giá trị 0–5). `func (t Tier) Key() string` trả `"tot"`, `"ma"`, `"tuong"`, `"xe"`, `"hau"`, `"vua"`. `func TierFromKey(s string) (Tier, bool)`. `func (t Tier) Proto() monarchv1.RankTier` (`RANK_TIER_PAWN`…`RANK_TIER_KING`, có từ Task 8).
+  - `type Params struct { XPWin, XPDraw, XPLoss, RankWin, RankDraw, RankLoss, UpsetPerTier, UpsetMax, RankMinPly int }`.
+  - `const RewardMinPly = 20`: ngưỡng chống farm XP, cùng ngưỡng với điểm thưởng.
+  - `func LevelForXP(xp int64) (level int, intoLevel, forNext int64)`: level bắt đầu 1, từ L lên L+1 cần `100 × L`. `xp < 0` coi như 0.
+  - `func XPForGame(r Result, termination string, ply int, p Params) int`: trả 0 khi `termination ∈ {resign, abandon}` và `ply < RewardMinPly`; còn lại theo `XPWin`/`XPDraw`/`XPLoss`.
+  - `func RankCounts(termination string, ply int, p Params) bool`: `false` khi `termination ∈ {resign, abandon, agreement}` và `ply < p.RankMinPly`.
+  - `func TierOf(points int) (Tier, int)`: bậc và hạng (3, 2, 1; bậc Vua trả hạng 0) theo bảng ở spec bổ sung mục 5.3 (mỗi hạng 100 điểm, Vua từ 1500).
+  - `func TierFloor(points int) int`: điểm thấp nhất của bậc lớn chứa `points`.
+  - `func RankDelta(r Result, self, opp int, p Params) int`: thắng `+RankWin` cộng `min(UpsetMax, UpsetPerTier × (bậc đối thủ − bậc mình))` nếu chênh lệch dương; hòa `+RankDraw`; thua `−RankLoss`.
+  - `func ApplyRank(points, delta int) int`: cộng `delta`; nếu `delta < 0` thì không xuống dưới `TierFloor(points)`; không bao giờ âm.
+  - `func SeasonFor(t time.Time) (id string, start, end time.Time)`: tháng dương lịch theo `Asia/Ho_Chi_Minh`, `id` dạng `"2026-12"`, `start`/`end` là thời điểm UTC của 00:00 ngày 1 tháng đó và tháng sau.
+  - `func SeasonStartPoints(prevFinal int) int`: `max(0, prevFinal − 300)`.
+  - `func RewardTiers(peak int) []Tier`: các bậc từ `Knight` đến bậc của `peak` (rỗng nếu đang ở `Pawn`).
+
+- [ ] **Step 1: Viết test hỏng** (bảng, không cần DB):
+  - `TestLevelForXP`: `0` → (1, 0, 100); `99` → (1, 99, 100); `100` → (2, 0, 200); `300` → (3, 0, 300); `599` → (3, 299, 300); `-5` → (1, 0, 100).
+  - `TestXPForGame` (Params mặc định 30/20/10): thắng checkmate ply 4 → 30; thua → 10; hòa repetition → 20; thắng resign ply 19 → 0; thua resign ply 19 → 0; thắng resign ply 20 → 30; thắng abandon ply 10 → 0; thắng timeout ply 2 → 30.
+  - `TestRankCounts` (`RankMinPly = 20`): agreement ply 10 → false; agreement ply 20 → true; resign ply 19 → false; checkmate ply 4 → true; timeout ply 3 → true.
+  - `TestTierOf`: 0 → (Pawn, 3); 99 → (Pawn, 3); 100 → (Pawn, 2); 299 → (Pawn, 1); 300 → (Knight, 3); 1199 → (Rook, 1); 1200 → (Queen, 3); 1499 → (Queen, 1); 1500 → (King, 0); 9000 → (King, 0).
+  - `TestRankDelta` (20/3/15, bonus 5, max 15): thắng 0 vs 0 → 20; thắng 0 vs 600 (chênh 2 bậc) → 30; thắng 0 vs 1500 → 35; thắng 1500 vs 0 → 20; hòa → 3; thua → −15.
+  - `TestApplyRank`: (310, −15) → 300; (300, −15) → 300; (0, −15) → 0; (290, +20) → 310; (1505, −15) → 1500.
+  - `TestSeasonFor`: `2026-11-30T16:59:59Z` → id `2026-11`; `2026-11-30T17:00:00Z` → id `2026-12`, start `2026-11-30T17:00:00Z`, end `2026-12-31T17:00:00Z`.
+  - `TestSeasonStartPoints`: 1350 → 1050; 200 → 0.
+  - `TestRewardTiers`: 250 → []; 650 → [Knight, Bishop]; 1600 → [Knight, Bishop, Rook, Queen, King].
+  - `TestTierKeys`: `TierFromKey(t.Key()) == t` cho mọi bậc; `TierFromKey("x")` trả false.
+- [ ] **Step 2:** Chạy `go test ./internal/progression/ -count=1`. Kỳ vọng FAIL.
+- [ ] **Step 3:** Cài đặt. `Tier.Proto()` có thể để tới Task 8 nếu enum chưa sinh; khi đó Task 8 bổ sung kèm test.
+- [ ] **Step 4:** Chạy lại lệnh ở Step 2. Kỳ vọng PASS.
+- [ ] **Step 5: Commit** `feat(progression): luật level, bậc rank và mùa`.
+
+---
+
+### Task 8: Hợp đồng tiến trình: migration `00005_progression`, proto, cài đặt
+
+**Files:**
+- Create: `backend-go/db/migrations/00005_progression.sql`, `proto/monarch/v1/season.proto`
+- Modify: `proto/monarch/v1/{common,account,shop,realtime}.proto`, `backend-go/internal/server/server.go` (mount `SeasonService` Unimplemented), `backend-go/internal/settings/settings.go`, `settings_test.go`, `backend-go/db/queries/settings.sql`, `backend-go/db/migrations/migrations_test.go`, `backend-go/internal/progression/rules.go` (`Tier.Proto` nếu Task 7 để lại)
+- Regenerate: `backend-go/gen/**`, `backend-go/internal/store/**`, `frontend/packages/api/src/gen/**`
+
+**Interfaces:**
+- Produces, phần schema (theo spec bổ sung mục 5.5, 5.7):
+  - `users`: thêm `xp bigint NOT NULL DEFAULT 0`.
+  - `catalog_items`: thêm `reward_only boolean NOT NULL DEFAULT false` (ALTER ở migration mới, không sửa 00002).
+  - Bỏ `purchases`; tạo **`item_grants`**: `id uuid PK`, `user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE`, `item_id text NOT NULL REFERENCES catalog_items`, `source text NOT NULL CHECK IN ('purchase','reward')`, `ref text NOT NULL`, `price int NOT NULL DEFAULT 0 CHECK (price >= 0)`, `granted_at timestamptz NOT NULL`, `revoked_at timestamptz`; `CONSTRAINT item_grants_source_key UNIQUE (user_id, ref, item_id)`; unique index `item_grants_purchase_key ON (user_id, item_id) WHERE source = 'purchase'`; index `(user_id) WHERE revoked_at IS NULL`.
+  - **`xp_awards`**: PK `(game_id, user_id)`, `xp int NOT NULL CHECK (xp >= 0)`, `created_at`, `annulled_at`; index `(user_id, created_at)`.
+  - **`seasons`**: `id text PK CHECK (id ~ '^[0-9]{4}-[0-9]{2}$')`, `starts_at`, `ends_at`, `status text NOT NULL CHECK IN ('active','closed')`, `closed_at`; unique index `seasons_one_active ON seasons ((true)) WHERE status = 'active'`.
+  - **`season_ranks`**: PK `(season_id, user_id, category)`, `season_id REFERENCES seasons`, `category` CHECK như `ratings`, `points int NOT NULL CHECK (>= 0)`, `peak_points int NOT NULL`, `start_points int NOT NULL`, `games int NOT NULL DEFAULT 0`, `updated_at`; index `(season_id, category, points DESC)`.
+  - **`rank_changes`**: PK `(game_id, user_id)`, `opponent_id uuid NOT NULL`, `season_id`, `category`, `points_before int`, `delta int`, `points_after int`, `created_at`, `annulled_at`; index `(user_id, opponent_id, category, created_at)` và `(season_id, user_id, category)`.
+  - **`progression_outbox`**: PK `(game_id, kind)`, `game_id REFERENCES games`, `kind text CHECK IN ('finish','annul')`, `created_at`, `processed_at`, `attempts int NOT NULL DEFAULT 0`, `next_attempt_at timestamptz NOT NULL`, `last_error text`; index `(next_attempt_at) WHERE processed_at IS NULL`.
+  - Down: gỡ ngược lại và tạo lại `purchases` đúng như 00004.
+- Produces, phần proto:
+  - `common.proto`: `enum RankTier { RANK_TIER_UNSPECIFIED = 0; RANK_TIER_PAWN = 1; RANK_TIER_KNIGHT = 2; RANK_TIER_BISHOP = 3; RANK_TIER_ROOK = 4; RANK_TIER_QUEEN = 5; RANK_TIER_KING = 6; }`; `message Progress { uint32 level = 1; int64 xp = 2; int64 xp_into_level = 3; int64 xp_for_next_level = 4; }`; `message SeasonRank { RatingCategory category = 1; RankTier tier = 2; uint32 division = 3; int32 points = 4; uint32 games = 5; }`.
+  - `account.proto`: `Me` thêm `Progress progress = 9; repeated SeasonRank season_ranks = 10; string season_id = 11;`. `PublicProfile` thêm `Progress progress = 5; repeated SeasonRank season_ranks = 6;`.
+  - `shop.proto`: `CatalogItem` thêm `bool reward_only = 9;`.
+  - `realtime.proto`: `ServerEvent.payload` thêm `ProgressionUpdated progression_updated = 23; RewardGranted reward_granted = 24; RewardRevoked reward_revoked = 25;`. `ProgressionUpdated { string game_id = 1; int64 xp_gained = 2; uint32 level = 3; bool level_up = 4; RatingCategory category = 5; int32 rank_delta = 6; int32 rank_points = 7; RankTier tier = 8; uint32 division = 9; repeated string granted_item_ids = 10; repeated string revoked_item_ids = 11; }`; `RewardGranted { string item_id = 1; string source_ref = 2; }`; `RewardRevoked { string item_id = 1; string source_ref = 2; }`.
+  - `season.proto` (mới): `service SeasonService { rpc GetCurrentSeason(GetCurrentSeasonRequest) returns (GetCurrentSeasonResponse); }`, `message Season { string id = 1; google.protobuf.Timestamp starts_at = 2; google.protobuf.Timestamp ends_at = 3; }`. `server.NewHandler` mount bằng `UnimplementedSeasonServiceHandler` và thêm `Deps.Season`.
+- Produces, phần settings (spec bổ sung mục 5.6):
+  - `Snapshot` thêm `XPWin, XPDraw, XPLoss, DailyXPCap, RankWin, RankDraw, RankLoss, RankUpsetBonusPerTier, RankUpsetBonusMax, SeasonMinGames, RankMinPly, RankDailyGamesPerOpponent int`, `LevelRewards []LevelReward` (`LevelReward{Level int; ItemID string}`), `SeasonRewards map[string]string`. Mặc định: 30, 20, 10, 300, 20, 3, 15, 5, 15, 10, 20, 3, rỗng, rỗng.
+  - Khoá DB: `xp_win`, `xp_draw`, `xp_loss`, `daily_xp_cap`, `rank_win`, `rank_draw`, `rank_loss`, `rank_upset_bonus_per_tier`, `rank_upset_bonus_max`, `season_min_games`, `rank_min_ply`, `rank_daily_games_per_opponent`, `level_rewards` (mảng `{level, item_id}`, level ≥ 2), `season_rewards` (object, khoá chỉ thuộc `ma`, `tuong`, `xe`, `hau`, `vua`).
+  - `level_rewards`/`season_rewards` tham chiếu vật phẩm không tồn tại hoặc không `reward_only` thì cả khoá bị coi là không hợp lệ: ghi log cảnh báo, giữ mặc định rỗng. Kiểm tra bằng query `ListRewardOnlyItemIDs` ngay trong `Store.Get`.
+  - `(*settings.Store).Invalidate()` xoá cache để lần `Get` kế tiếp đọc lại DB; `app.App` có thêm field `Settings *settings.Store` (test ghi settings xong thì gọi `api.App.Settings.Invalidate()`).
+  - `progression.ParamsFrom(s settings.Snapshot) progression.Params` đặt trong package `progression` (settings không import progression, tránh import vòng).
+
+- [ ] **Step 1: Viết test hỏng.**
+  - `migrations_test.go`: mở rộng up/down tới version 4 và lên lại; `TestItemGrantsConstraints`: hai dòng `source='purchase'` cùng `(user, item)` → lỗi unique; hai dòng `reward` khác `ref` cùng item → được; cùng `(user, ref, item)` → lỗi unique; `TestOneActiveSeason`: hai dòng `status='active'` → lỗi.
+  - `settings_test.go`: `TestProgressionDefaults` (mọi giá trị mặc định ở trên); `TestRewardSettingsValidation`: `level_rewards` tham chiếu vật phẩm có `reward_only = false` → rỗng; sau khi `UPDATE catalog_items SET reward_only = true` (store mới) → nhận đúng; `season_rewards` có khoá `"tot"` → rỗng; `level_rewards` level 1 → rỗng.
+  - `progression`: `TestParamsFrom` khớp `Defaults()`; `TestTierProto` ánh xạ đủ 6 bậc.
+- [ ] **Step 2:** Chạy `go test ./db/migrations/ ./internal/settings/ ./internal/progression/ -count=1`. Kỳ vọng FAIL.
+- [ ] **Step 3:** Viết migration, sửa proto, `make lint-proto && make gen`, cài đặt settings và `ParamsFrom`, mount `SeasonService`.
+- [ ] **Step 4:** Chạy `go test ./... -count=1`, `make gen && git diff --exit-code`, `cd frontend && pnpm -r build`. Kỳ vọng PASS và diff sạch.
+- [ ] **Step 5: Commit** `feat(proto,db,settings): hợp đồng level, rank theo mùa và đồ thưởng`.
+
+---
+
+### Task 9: Cửa hàng, sở hữu vật phẩm, loadout và `GetMe` đầy đủ
+
+**Files:**
+- Create: `backend-go/db/queries/shop.sql`, `backend-go/db/queries/items.sql`, `backend-go/db/queries/ratings.sql`, `backend-go/internal/items/items.go`, `backend-go/internal/items/items_test.go`, `backend-go/internal/shop/service.go`, `backend-go/internal/shop/service_test.go`, `backend-go/internal/testenv/player.go`
 - Modify: `backend-go/internal/account/service.go`, `account/service_test.go`, `internal/apperr/apperr.go`, `internal/auth/interceptor.go` (`PublicProcedures`), `internal/ratelimit/interceptor.go` (luật), `internal/app/app.go`
 
 **Interfaces:**
-- Consumes: `points.Apply` (Task 6), `realtime.Bus.Publish` (giai đoạn 1), `app.New` (Task 1).
+- Consumes: `points.Apply` (Task 6), bảng `item_grants` và cột `catalog_items.reward_only`, `CatalogItem.reward_only` (Task 8), `realtime.Bus.Publish` (giai đoạn 1), `app.New` (Task 1).
 - Produces:
+  - Package **`items`** (sở hữu vật phẩm, theo spec bổ sung mục 5.5), mọi hàm nhận `*store.Queries` đã gắn transaction của bên gọi:
+    - `items.Owned(ctx, q, userID uuid.UUID) (map[string]bool, error)`: vật phẩm `is_default` cộng vật phẩm có `item_grants` chưa thu hồi;
+    - `items.OwnsItem(ctx, q, userID uuid.UUID, itemID string) (bool, error)`;
+    - `items.Grant(ctx, q, userID uuid.UUID, itemID, ref string, now time.Time) (newlyOwned bool, err error)`: thêm nguồn `source = 'reward'`; nếu nguồn `(user, ref, item)` đã có nhưng bị thu hồi thì bỏ `revoked_at`; `newlyOwned` là `true` khi trước đó người chơi chưa sở hữu vật phẩm;
+    - `items.Revoke(ctx, q, userID uuid.UUID, ref string, now time.Time) (lostItemIDs []string, err error)`: đặt `revoked_at` cho các nguồn đang hiệu lực có `ref` đó; vật phẩm hết nguồn và đang nằm trong loadout thì cột loadout tương ứng về NULL; trả các vật phẩm vừa mất quyền sở hữu.
+  - Ánh xạ kind: DB `pieces3d`/`pieces2d`/`boards` ↔ proto `CATALOG_KIND_PIECES_3D`/`PIECES_2D`/`BOARD`, viết một chỗ và có test.
   - `shop.NewService(shop.Deps{Pool *pgxpool.Pool; Queries *store.Queries; Bus *realtime.Bus; Now func() time.Time; Log *slog.Logger}) *shop.Service`, được nối trong `app.New`.
-  - **`ListCatalog`** là public: thêm vào `auth.PublicProcedures`. Trả các vật phẩm `enabled`, sắp theo kind (`pieces3d`, `pieces2d`, `boards`) rồi `sort_order`. `owned = is_default OR đã mua`. Khách chưa đăng nhập thì `owned` luôn `false`.
+  - **`ListCatalog`** là public: thêm vào `auth.PublicProcedures`. Trả các vật phẩm `enabled`, sắp theo kind (`pieces3d`, `pieces2d`, `boards`) rồi `sort_order`. Có cả vật phẩm `reward_only` kèm cờ đó. `owned` lấy từ `items.Owned`. Khách chưa đăng nhập thì `owned` luôn `false`.
   - **`Buy`:**
     - khoá dòng user;
     - vật phẩm không tồn tại hoặc bị tắt → `NotFound` (`MsgItemNotFound`);
-    - vật phẩm mặc định hoặc đã mua → `AlreadyExists` (`MsgItemOwned`);
+    - vật phẩm `reward_only` → `FailedPrecondition` (`MsgRewardOnly`);
+    - vật phẩm mặc định hoặc đang sở hữu → `AlreadyExists` (`MsgItemOwned`);
     - thiếu điểm → `FailedPrecondition` (`MsgNotEnoughPoints`);
-    - hợp lệ: ghi `purchases` cùng `points.Apply` với `-price` và lý do `purchase`, `ref = item_id`;
+    - hợp lệ: ghi `item_grants` (`source = 'purchase'`, `ref = 'purchase'`, `price`) cùng `points.Apply` với `-price` và lý do `purchase`, `ref = item_id`;
     - sau khi commit, publish `PointsChanged{delta, balance, reason: "purchase"}` lên `user:{id}`.
   - **`GetPointHistory`:** mới nhất trước, `page` mặc định 1, `page_size` mặc định 20, kèm `balance`.
   - **`account.SetLoadout`:**
     - field rỗng thì đặt về NULL (dùng vật phẩm mặc định);
     - id không đúng kind → `InvalidArgument` (`MsgItemWrongKind`);
     - chưa sở hữu → `FailedPrecondition` (`MsgItemNotOwned`);
-    - vật phẩm đã mua nhưng sau đó bị tắt vẫn được dùng.
+    - chưa sở hữu được kiểm tra bằng `items.OwnsItem`; vật phẩm đang sở hữu nhưng sau đó bị tắt vẫn được dùng.
   - **`me()`** trả thêm:
     - `loadout` đã quy về id mặc định khi NULL;
     - `ratings` cho đủ 3 thể thức, thể thức chưa có dòng thì là 1200 với 0 ván;
@@ -418,7 +518,8 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
     - `MsgItemOwned = "Bạn đã sở hữu vật phẩm này."`;
     - `MsgNotEnoughPoints = "Bạn không đủ điểm để mua vật phẩm này."`;
     - `MsgItemNotOwned = "Bạn chưa sở hữu vật phẩm này."`;
-    - `MsgItemWrongKind = "Vật phẩm không đúng loại."`.
+    - `MsgItemWrongKind = "Vật phẩm không đúng loại."`;
+    - `MsgRewardOnly = "Vật phẩm này chỉ có được qua phần thưởng."`.
   - **Luật rate limit:** `ShopServiceBuyProcedure` giới hạn `buy:user` 30 lần/phút theo user.
   - **`testenv.Player`:**
     - tạo bằng `(*API).NewPlayer(t, name string, opts ...PlayerOption) *Player`, với option `testenv.Verified()`;
@@ -435,21 +536,27 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
     - mua lần 2 → `AlreadyExists`;
     - mua vật phẩm mặc định → `AlreadyExists`;
     - vật phẩm đang `enabled = false` → `NotFound`.
-  - `TestBuyConcurrent`: `Grant` đúng giá vật phẩm A, chạy song song mua A và B (B có giá dương). Đúng một lệnh thành công, số dư ≥ 0, số dòng `purchases` bằng 1.
+  - `TestBuyConcurrent`: `Grant` đúng giá vật phẩm A, chạy song song mua A và B (B có giá dương). Đúng một lệnh thành công, số dư ≥ 0, số dòng `item_grants` nguồn `purchase` bằng 1.
   - `TestSetLoadout`:
     - id chưa sở hữu → `FailedPrecondition`;
     - id `pieces2d` đặt vào `pieces_3d` → `InvalidArgument`;
     - sau khi mua thì đặt được, `GetMe` phản ánh đúng;
     - gửi `""` thì `GetMe` trả lại id mặc định.
   - `TestGetMeRatingsAndActiveGame`: user mới có đủ 3 rating 1200 với 0 ván, và `active_game_id` rỗng.
-- [ ] **Step 2:** Chạy `go test ./internal/shop/ ./internal/account/ -count=1`. Kỳ vọng FAIL.
+  - `TestBuyRewardOnly`: đặt `reward_only = true` cho một vật phẩm có giá dương; `ListCatalog` trả nó với `reward_only = true`; `Buy` → `FailedPrecondition`, số dư không đổi.
+  - `TestItemsGrantRevoke` (gọi thẳng package `items`):
+    - `Grant(ref "level:2")` → `newlyOwned = true`; `Grant` thêm nguồn `"season:x"` cùng vật phẩm → `newlyOwned = false`;
+    - `Revoke("level:2")` → vật phẩm vẫn `owned`, `lostItemIDs` rỗng; `Revoke("season:x")` → mất quyền sở hữu, `lostItemIDs` chứa vật phẩm;
+    - vật phẩm đang nằm trong loadout mà mất hết nguồn thì loadout nhóm đó về NULL;
+    - `Grant` lại `"level:2"` sau khi đã thu hồi → `newlyOwned = true`, không lỗi unique.
+- [ ] **Step 2:** Chạy `go test ./internal/items/ ./internal/shop/ ./internal/account/ -count=1`. Kỳ vọng FAIL.
 - [ ] **Step 3:** Viết query, chạy `make gen-go`, cài đặt và nối vào `app.New`.
 - [ ] **Step 4:** Chạy `go test ./... -count=1`. Kỳ vọng PASS.
-- [ ] **Step 5: Commit** `feat(shop,account): cửa hàng, loadout 3 nhóm, GetMe đầy đủ`.
+- [ ] **Step 5: Commit** `feat(items,shop,account): sở hữu vật phẩm theo nguồn, cửa hàng, loadout 3 nhóm, GetMe đầy đủ`.
 
 ---
 
-### Task 8: Phòng riêng: `CreateRoom`, `JoinRoom`, `GetGame`, `ListMyGames`
+### Task 10: Phòng riêng: `CreateRoom`, `JoinRoom`, `GetGame`, `ListMyGames`
 
 **Files:**
 - Create: `backend-go/db/queries/games.sql`, `backend-go/internal/game/{service,room,convert,code}.go`, `backend-go/internal/game/room_test.go`
@@ -461,7 +568,7 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
   - `rating.CategoryOf` (Task 5);
   - `chessrules.New().FEN()` (Task 4), dùng làm FEN khởi đầu;
   - `realtime.GameTopic`, `Bus.JoinTopic`, `Bus.Publish`, `realtime.TopicLookup` (Task 2);
-  - `testenv.Player` (Task 7).
+  - `testenv.Player` (Task 9).
 - Produces:
   - `game.NewService(game.Deps{Pool *pgxpool.Pool; Queries *store.Queries; Bus *realtime.Bus; Settings *settings.Store; Now func() time.Time; Log *slog.Logger}) *game.Service`, cài đặt `monarchv1connect.GameServiceHandler`. Các RPC chưa làm (`ListLiveGames`, `WatchGame`, `UnwatchGame`) vẫn trả `Unimplemented` cho đến giai đoạn 3.
   - `game.TopicLookup{Queries *store.Queries}` cài đặt `realtime.TopicLookup`: trả `GameTopic(current_game_id)` nếu user có ván. Được nối vào `HubOptions.Topics`.
@@ -520,7 +627,7 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
 
 ---
 
-### Task 9: `MakeMove` và kết thúc ván (Elo, điểm, sự kiện)
+### Task 11: `MakeMove` và kết thúc ván (Elo, điểm, sự kiện)
 
 **Files:**
 - Create: `backend-go/internal/game/{move,finish}.go`, `backend-go/internal/game/move_test.go`
@@ -532,13 +639,14 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
   - `clock.OnMove` (Task 5);
   - `rating.KFactor`, `rating.Delta` (Task 5);
   - `points.AwardWin` (Task 6).
-- Produces, dùng ở các Task 10–12:
+- Produces, dùng ở các Task 12–14:
   - `type outcome struct { Status string; Result string; Termination string }`. `Status` là `"finished"` hoặc `"aborted"`; `Result` là `"1-0"`, `"0-1"`, `"1/2-1/2"` hoặc rỗng.
   - `func (s *Service) finish(ctx, tx pgx.Tx, g store.Game, o outcome, now time.Time) (ended, error)`. Trong cùng transaction:
     1. cập nhật ván: `status`, `result`, `termination`, `ended_at`; đặt `deadline_at` và `draw_offer` về NULL; `version + 1`;
     2. đặt `current_game_id = NULL` cho cả hai người chơi, khoá các dòng user theo id tăng dần;
     3. nếu `finished && rated`: tạo dòng `ratings` còn thiếu với 1200, khoá theo `user_id` tăng dần, tính delta cho cả hai bằng rating và số ván trước ván này, cập nhật `rating`, `games + 1`, ghi 2 dòng `rating_changes`;
     4. nếu có người thắng, và không rơi vào trường hợp (`termination ∈ {resign, abandon}` và `ply < 20`), thì gọi `points.AwardWin(winner, gameID)`.
+    5. nếu `o.Status == "finished"`, ghi `progression_outbox(game_id, kind = 'finish', created_at = now, next_attempt_at = now)` (spec bổ sung mục 5.1); ván bị huỷ không ghi.
   - `type ended struct { Game store.Game; WhiteDelta, BlackDelta int32; Winner uuid.UUID; Awarded, Balance int64 }`. `Winner` là `uuid.Nil` khi hòa hoặc huỷ.
   - `func (s *Service) announceEnd(ctx, e ended)`, gọi sau khi commit:
     - publish `GameEnded{game_id, result, termination, white_rating_delta, black_rating_delta, points_awarded, version}` lên `game:{id}`;
@@ -571,7 +679,8 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
     - WebSocket của trắng nhận lần lượt 4 `MoveMade` với `version` tăng dần, rồi `GameEnded`;
     - đen nhận `PointsChanged` với `delta = 10`;
     - `active_game_id` của cả hai rỗng;
-    - rating không đổi vì ván casual.
+    - rating không đổi vì ván casual;
+    - có đúng 1 dòng `progression_outbox` với `kind = 'finish'` cho ván.
   - `TestRatedGameUpdatesRatings`: ván 180+0 rated, đi fool's mate. Đen có blitz 1220 sau 1 ván, trắng 1180 sau 1 ván, có 2 dòng `rating_changes`, `GameEnded` mang +20 cho đen và −20 cho trắng.
   - `TestMakeMoveGuards`:
     - người ngoài ván → `PermissionDenied`;
@@ -589,14 +698,14 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
 
 ---
 
-### Task 10: Đầu hàng, xin hòa, huỷ ván
+### Task 12: Đầu hàng, xin hòa, huỷ ván
 
 **Files:**
 - Create: `backend-go/internal/game/actions.go`, `backend-go/internal/game/actions_test.go`
 - Modify: `backend-go/db/queries/games.sql`, `internal/apperr/apperr.go`, `internal/ratelimit/interceptor.go`
 
 **Interfaces:**
-- Consumes: `finish`, `announceEnd`, `lossOutcome` (Task 9).
+- Consumes: `finish`, `announceEnd`, `lossOutcome` (Task 11).
 - Produces:
   - **`Resign`:**
     - ván phải `active` và caller là người chơi;
@@ -642,7 +751,8 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
     - trắng huỷ ở ply 1 → `FailedPrecondition`;
     - người tạo huỷ phòng chờ → `ABORTED`;
     - ván rated bị huỷ thì rating không đổi;
-    - sau khi huỷ, `active_game_id` rỗng và người chơi tạo được phòng mới.
+    - sau khi huỷ, `active_game_id` rỗng và người chơi tạo được phòng mới;
+    - ván bị huỷ không có dòng `progression_outbox`.
 - [ ] **Step 2:** Chạy `go test ./internal/game/ -run 'Resign|Draw|Mutual|Abort' -count=1`. Kỳ vọng FAIL.
 - [ ] **Step 3:** Cài đặt.
 - [ ] **Step 4:** Chạy `go test ./internal/game/ -count=1 -race`. Kỳ vọng PASS.
@@ -650,14 +760,14 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
 
 ---
 
-### Task 11: Worker quét hạn chót
+### Task 13: Worker quét hạn chót
 
 **Files:**
 - Create: `backend-go/internal/game/sweeper.go`, `backend-go/internal/game/sweeper_test.go`
 - Modify: `backend-go/db/queries/games.sql`, `internal/app/app.go`
 
 **Interfaces:**
-- Consumes: `finish`, `announceEnd`, `lossOutcome` (Task 9); `chessrules.Replay`, `CanMate`.
+- Consumes: `finish`, `announceEnd`, `lossOutcome` (Task 11); `chessrules.Replay`, `CanMate`.
 - Produces:
   - `game.NewSweeper(s *Service, interval time.Duration) *Sweeper`. `interval ≤ 0` nghĩa là 250 ms.
   - `(*Sweeper).Tick(ctx) (ended int, err error)`:
@@ -684,14 +794,14 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
 
 ---
 
-### Task 12: Worker theo dõi mất kết nối
+### Task 14: Worker theo dõi mất kết nối
 
 **Files:**
 - Create: `backend-go/internal/game/abandon.go`, `backend-go/internal/game/abandon_test.go`
 - Modify: `backend-go/db/queries/games.sql`, `internal/app/app.go`
 
 **Interfaces:**
-- Consumes: `realtime.OnlineMany` (Task 2); `finish`, `announceEnd`, `lossOutcome` (Task 9); `settings.Snapshot.DisconnectTimeout`.
+- Consumes: `realtime.OnlineMany` (Task 2); `finish`, `announceEnd`, `lossOutcome` (Task 11); `settings.Snapshot.DisconnectTimeout`.
 - Produces:
   - `game.NewAbandonWatcher(s *Service, rdb *redis.Client, interval time.Duration) *AbandonWatcher`. `interval ≤ 0` nghĩa là 1 giây.
   - `(*AbandonWatcher).Tick(ctx) error`:
@@ -721,14 +831,123 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
 
 ---
 
-### Task 13: Smoke test trên stack dev và cập nhật tài liệu
+### Task 15: Worker tiến trình: XP, level, điểm rank, thưởng mốc level
+
+**Files:**
+- Create: `backend-go/db/queries/progression.sql`, `backend-go/internal/progression/{worker,finish,season,service}.go`, `backend-go/internal/progression/{worker,finish}_test.go`
+- Modify: `backend-go/internal/account/service.go` (`me()` và `GetPublicProfile` thêm tiến trình), `internal/auth/interceptor.go` (`SeasonServiceGetCurrentSeasonProcedure` public), `internal/app/app.go`
+
+**Interfaces:**
+- Consumes:
+  - `progression` luật thuần (Task 7), `ParamsFrom`, `settings.Snapshot` mới (Task 8);
+  - `items.Grant` (Task 9); `points.DayStartVN` (Task 6);
+  - dòng `progression_outbox(kind='finish')` do `finish` ghi (Task 11);
+  - `realtime.Bus.Publish`, `realtime.UserTopic`.
+- Produces:
+  - `progression.NewWorker(progression.Deps{Pool *pgxpool.Pool; Queries *store.Queries; Bus *realtime.Bus; Settings *settings.Store; Now func() time.Time; Log *slog.Logger}, interval time.Duration) *Worker`. `interval ≤ 0` nghĩa là 1 giây. Tên worker `"progression"` (cho log của `App.Run`).
+  - `(*Worker).Tick(ctx) (processed int, err error)`: lấy tối đa 50 dòng `processed_at IS NULL AND attempts < 10 AND next_attempt_at <= @now`, mỗi dòng một transaction có `FOR UPDATE SKIP LOCKED`. Task này xử lý `kind = 'finish'`; `kind = 'annul'` để Task 17 (tạm thời bỏ qua, không đánh dấu).
+  - Xử lý `finish` (trong transaction, khoá `users` theo id tăng dần rồi `season_ranks` theo `user_id` tăng dần):
+    1. Ván phải `status = finished`; nếu không thì đánh dấu đã xử lý, không cộng gì.
+    2. **XP:** `XPForGame` cho từng bên; trừ đi phần đã nhận trong ngày (tổng `xp_awards.xp` chưa annul từ `DayStartVN(now)`) để không vượt `DailyXPCap`; `INSERT xp_awards … ON CONFLICT DO NOTHING` (đã có dòng thì bỏ qua cả phần XP của người đó); `users.xp += xp`. Kể cả khi XP bằng 0 vẫn ghi `xp_awards` để giữ idempotent.
+    3. **Thưởng mốc level:** với mọi `{level, item_id}` trong `LevelRewards` có `level ≤` level hiện tại, `items.Grant(ref = "level:<level>")`.
+    4. **Rank** (chỉ khi `rated`, có `category` và `RankCounts`): mùa = `SeasonFor(ended_at)`; nếu dòng `seasons` của mùa đó chưa có thì tạo (`active`) khi nó là mùa hiện tại theo `now`; nếu mùa đó `closed` thì bỏ qua rank và ghi log info. Với mỗi bên: nếu số `rank_changes` chưa annul với cùng `opponent_id` và `category` từ `DayStartVN(ended_at)` đã ≥ `RankDailyGamesPerOpponent` thì bỏ qua bên đó. Lấy hoặc tạo `season_ranks` (điểm khởi đầu = `SeasonStartPoints(points cuối của mùa trước)` hoặc 0); tính `RankDelta` từ điểm hai bên **trước** ván, `ApplyRank`, cập nhật `peak_points = max`, `games + 1`; ghi `rank_changes` (`points_before`, `delta` thực tế sau khi áp sàn, `points_after`).
+    5. Đánh dấu `processed_at = now`.
+    6. Sau khi commit: publish `ProgressionUpdated` lên `user:{id}` của từng bên (rank_* bỏ trống nếu không tính rank), và `RewardGranted` cho từng vật phẩm vừa được trao.
+  - **Lỗi khi xử lý một dòng:** rollback, rồi ở transaction riêng `attempts + 1`, `last_error`, `next_attempt_at = now + backoff(attempts)`. `func backoff(attempts int) time.Duration` = `2^attempts` giây, tối đa 5 phút. Đạt 10 lần thì ghi log mức error (dòng không còn được lấy nữa).
+  - `progression.CurrentSeason(ctx, q, now) (store.Season, error)`: trả mùa `active`; nếu chưa có thì tạo mùa của `SeasonFor(now)`.
+  - `progression.NewSeasonService(Deps) *SeasonService` cài `GetCurrentSeason` (public), nối vào `server.Deps.Season` trong `app.New`.
+  - `account`: `me()` và `GetPublicProfile` thêm `progress` (từ `users.xp` qua `LevelForXP`) và `season_ranks` đủ 3 thể thức của mùa hiện tại (chưa có dòng thì điểm = điểm khởi đầu dự kiến, `games = 0`); `Me.season_id`. Dùng hàm `progression.Snapshot(ctx, q, userID, now) (*monarchv1.Progress, []*monarchv1.SeasonRank, seasonID string, err error)` để account không lặp logic.
+  - `App.Progression *progression.Worker`, đăng ký worker trong `app.New`.
+
+- [ ] **Step 1: Viết test hỏng** trong `finish_test.go` (workers tắt, gọi `api.App.Progression.Tick`; dùng helper chơi ván của `internal/game` test hoặc viết helper riêng `playFoolsMate(t, api, rated)` gọi API thật):
+  - `TestXPAfterCasualGame`: ván casual fool's mate, `Tick` trả 1; đen +30 XP, trắng +10; mỗi bên nhận `ProgressionUpdated` với `xp_gained` đúng, `rank_delta == 0`; `GetMe().progress` có `xp` đúng, `level 1`.
+  - `TestRankAfterRatedGame`: ván rated 180+0 fool's mate (ply 4, checkmate): đen blitz 20 điểm, trắng 0 (sàn Tốt); `GetMe().season_ranks` blitz của đen `points 20, games 1, tier PAWN, division 3`; có 2 dòng `rank_changes`.
+  - `TestUpsetBonus`: chèn trước `season_ranks` của trắng 600 điểm (Tượng); đen 0 thắng → đen +30.
+  - `TestTierFloorOnLoss`: đen có 300 điểm, thua → vẫn 300, `rank_changes.delta == 0`.
+  - `TestRankAntiFarm`: ván rated đầu hàng ở ply 4 → không có `rank_changes`, `games` không tăng, XP cả hai bằng 0; 4 ván rated hợp lệ cùng cặp trong một ngày → ván thứ 4 không tính rank (ván thứ 4 vẫn có XP).
+  - Test nào ghi bảng `settings` thì gọi `api.App.Settings.Invalidate()` ngay sau đó.
+  - `TestDailyXPCap`: cấu hình `daily_xp_cap = 50`: thắng hai ván liền → 30 rồi 20; ván thứ ba → 0.
+  - `TestReprocessIsIdempotent`: sau `Tick`, đặt lại `processed_at = NULL` rồi `Tick` lần nữa → XP, `games` và số dòng `rank_changes` không đổi.
+  - `TestConcurrentTicks`: hai `Worker` cùng `Tick` song song trên một dòng → tổng `processed == 1`, mỗi người đúng 1 `ProgressionUpdated`.
+  - `TestLevelRewardRetroactive`: người chơi đã có 150 XP (level 2) trước khi cấu hình; đặt `reward_only = true` cho vật phẩm X và `level_rewards = [{level: 2, item_id: X}]`; chơi một ván rồi `Tick` → X `owned`, có `RewardGranted{item_id: X, source_ref: "level:2"}`; `Buy(X)` của người khác → `FailedPrecondition`.
+  - `TestGameInClosedSeason`: ván rated có `ended_at` thuộc mùa đã `closed` → chỉ có XP, không có `rank_changes`.
+  - `TestGetCurrentSeason`: khách chưa đăng nhập gọi được; `id` = `SeasonFor(now)`.
+  - `TestBackoff` (unit): 0 → 1s; 3 → 8s; 20 → 5 phút.
+- [ ] **Step 2:** Chạy `go test ./internal/progression/ ./internal/account/ -count=1`. Kỳ vọng FAIL.
+- [ ] **Step 3:** Viết query, `make gen-go`, cài đặt, nối vào `app.New`.
+- [ ] **Step 4:** Chạy `go test ./... -count=1 -race`. Kỳ vọng PASS.
+- [ ] **Step 5: Commit** `feat(progression): worker cộng XP, điểm rank và thưởng mốc level`.
+
+---
+
+### Task 16: Worker chuyển mùa và thưởng mùa
+
+**Files:**
+- Create: `backend-go/internal/progression/rollover.go`, `rollover_test.go`
+- Modify: `backend-go/db/queries/progression.sql`, `internal/app/app.go`
+
+**Interfaces:**
+- Consumes: `CurrentSeason`, `SeasonFor`, `RewardTiers`, `TierOf` (Task 7, 15); `items.Grant` (Task 9); `settings.Snapshot.SeasonRewards`, `SeasonMinGames`.
+- Produces:
+  - `progression.NewRolloverWorker(d Deps, interval time.Duration) *RolloverWorker`, `interval ≤ 0` nghĩa là 1 phút, tên `"season-rollover"`.
+  - `(*RolloverWorker).Tick(ctx) (rolled bool, err error)`:
+    - không có mùa `active` → tạo mùa của `SeasonFor(now)`, trả `false`;
+    - mùa `active` có `ends_at > now` → không làm gì;
+    - ngược lại, trong **một** transaction: khoá dòng mùa (`FOR UPDATE`, kiểm tra lại vẫn `active`); với mọi `season_ranks` của mùa có `games ≥ SeasonMinGames` và người chơi không bị khoá tại `now` (`banned_until` NULL hoặc ≤ now): với mỗi bậc trong `RewardTiers(peak_points)` có cấu hình trong `SeasonRewards`, `items.Grant(ref = "season:<id>:<category>:<tierKey>")`; đặt mùa `closed`, `closed_at = now`; tạo mùa kế tiếp `SeasonFor(ends_at)` ở trạng thái `active`.
+    - Sau khi commit: publish `Announcement{message: "Mùa <id mới> đã bắt đầu."}` lên `system`, và `RewardGranted` cho từng vật phẩm vừa được trao. Cùng một vật phẩm trao qua nhiều nguồn chỉ phát một `RewardGranted`.
+  - `App.Seasons *progression.RolloverWorker`, đăng ký worker.
+
+- [ ] **Step 1: Viết test hỏng** trong `rollover_test.go` (đồng hồ giả, gọi `Tick` trực tiếp):
+  - `TestRolloverCreatesFirstSeason`: DB chưa có mùa → `Tick` tạo mùa của tháng hiện tại.
+  - `TestRolloverGrantsSeasonRewards`: cấu hình `season_rewards = {ma: A, tuong: B, xe: C}` (A, B, C `reward_only`); người P có `season_ranks` blitz `peak_points 950, games 10`; Q có `peak 950, games 9`; R `peak 950, games 10` nhưng đang bị khoá. Tiến đồng hồ qua `ends_at`, `Tick` → P sở hữu A, B, C (3 nguồn `season:<id>:blitz:ma|tuong|xe`); Q và R không có gì; mùa cũ `closed`, có mùa mới `active`; P nhận đủ `RewardGranted`, client bất kỳ nhận `Announcement`.
+  - `TestRolloverSameItemTwoCategories`: P đạt Mã ở cả bullet và blitz → A có 2 nguồn, chỉ 1 `RewardGranted` cho A.
+  - `TestNextSeasonStartPoints`: sau chuyển mùa, P (cuối mùa 1350 điểm blitz) chơi ván rated blitz đầu tiên → `season_ranks` mới có `start_points 1050` và điểm sau ván tính từ 1050.
+  - `TestRolloverConcurrent`: hai `RolloverWorker` cùng `Tick` → đúng một trả `rolled = true`, mỗi nguồn thưởng chỉ một dòng, chỉ một mùa `active`.
+- [ ] **Step 2:** Chạy `go test ./internal/progression/ -run Rollover -count=1`. Kỳ vọng FAIL.
+- [ ] **Step 3:** Cài đặt và đăng ký trong `app.New`.
+- [ ] **Step 4:** Chạy `go test ./internal/progression/ ./internal/app/ -count=1 -race`. Kỳ vọng PASS.
+- [ ] **Step 5: Commit** `feat(progression): chuyển mùa, thưởng theo bậc cao nhất`.
+
+---
+
+### Task 17: Hoàn tiến trình khi annul ván
+
+**Files:**
+- Create: `backend-go/internal/progression/annul.go`, `annul_test.go`
+- Modify: `backend-go/internal/progression/worker.go`, `backend-go/db/queries/progression.sql`
+
+**Interfaces:**
+- Consumes: `items.Revoke` (Task 9); `LevelForXP`, `RewardTiers`, `TierOf` (Task 7); worker (Task 15).
+- Produces (theo spec bổ sung mục 5.8): worker xử lý `kind = 'annul'` trong một transaction (khoá `users` theo id tăng dần, rồi `season_ranks`):
+  1. Nếu dòng `finish` của ván chưa xử lý: đánh dấu nó đã xử lý mà không cộng gì, đánh dấu dòng `annul` đã xử lý, kết thúc.
+  2. **XP:** với mỗi `xp_awards` chưa annul của ván: `users.xp -= xp` (không âm), đặt `annulled_at`.
+  3. **Rank:** với mỗi `rank_changes` chưa annul của ván: `points = max(0, points − delta)` (không áp sàn), `games − 1`, đặt `annulled_at`; `peak_points` = max `points_after` của các `rank_changes` chưa annul cùng mùa, người, thể thức; không còn dòng nào thì `start_points`. Áp dụng cả khi mùa đã `closed`.
+  4. **Thu hồi:** `items.Revoke` cho mọi nguồn `level:N` mà N > level mới; nếu mùa của ván đã `closed`, tính lại điều kiện thưởng mùa (bậc của `peak_points` mới, `games` mới ≥ `SeasonMinGames`) và `items.Revoke` các nguồn `season:<id>:<category>:<tierKey>` không còn đủ điều kiện. `items.Revoke` tự đưa loadout về mặc định khi vật phẩm hết nguồn.
+  5. Đánh dấu dòng `annul` đã xử lý.
+  6. Sau khi commit: `ProgressionUpdated` với `xp_gained` âm, `rank_delta` âm và `revoked_item_ids`; `RewardRevoked` cho từng vật phẩm mất quyền sở hữu.
+
+- [ ] **Step 1: Viết test hỏng** trong `annul_test.go` (chèn trực tiếp dòng `progression_outbox(game_id, 'annul')`, rồi `Tick`):
+  - `TestAnnulReversesXPAndLevel`: người chơi lên level 2 nhờ ván G (cấu hình mốc level 2 → X `reward_only`, đang đặt X vào loadout); annul G → `xp` về giá trị trước ván, level 1, X không còn `owned`, loadout nhóm của X về mặc định; nhận `RewardRevoked{X, "level:2"}`.
+  - `TestAnnulReversesRankAndPeak`: hai ván rated thắng liên tiếp (20 → 40, peak 40); annul ván thứ hai → `points 20`, `peak 20`, `games 1`; annul ván thứ nhất → `points 0`, `peak = start_points`, `games 0`.
+  - `TestAnnulInClosedSeasonRevokesSeasonReward`: mùa đã chốt và P nhận thưởng Mã (peak 300, games 10); annul một ván thắng của P trong mùa đó → peak dưới 300 hoặc games 9 → nguồn `season:…:ma` bị thu hồi.
+  - `TestAnnulKeepsItemWithOtherSource`: X có cả nguồn `level:2` và `season:…`; annul làm mất nguồn level → X vẫn `owned`, không có `RewardRevoked` cho X.
+  - `TestAnnulBeforeFinishProcessed`: ghi `annul` khi dòng `finish` chưa xử lý → sau `Tick`, không có `xp_awards` hay `rank_changes` cho ván, cả hai dòng outbox đã xử lý.
+  - `TestAnnulIdempotent`: đặt lại `processed_at = NULL` cho dòng `annul` rồi `Tick` → XP, điểm và nguồn không thay đổi thêm.
+- [ ] **Step 2:** Chạy `go test ./internal/progression/ -run Annul -count=1`. Kỳ vọng FAIL.
+- [ ] **Step 3:** Cài đặt.
+- [ ] **Step 4:** Chạy `go test ./... -count=1 -race`. Kỳ vọng PASS.
+- [ ] **Step 5: Commit** `feat(progression): hoàn XP, điểm rank và thu hồi đồ thưởng khi annul`.
+
+---
+
+### Task 18: Smoke test trên stack dev và cập nhật tài liệu
 
 **Files:**
 - Modify:
   - `backend-go/internal/smoke/smoke_test.go`;
   - `docs/superpowers/plans/2026-11-26-phase-1-followups.md`: đánh dấu 4 mục đã xử lý và ghi commit;
   - `docs/superpowers/plans/2026-11-26-scaffold-contract.md`: sửa dòng còn liệt kê goose là go tool;
-  - `docs/superpowers/plans/2026-11-26-monarch-go-platform-roadmap.md`: ghi giai đoạn 2 đã xong.
+  - `docs/superpowers/plans/2026-11-26-monarch-go-platform-roadmap.md`: ghi giai đoạn 2 đã xong, kèm level, rank theo mùa và đồ thưởng; ghi cho giai đoạn 4 việc làm RPC annul (ghi outbox `annul`), giao diện cấu hình thưởng và xem dòng outbox lỗi; cho giai đoạn 3 bảng xếp hạng rank theo mùa.
 - Create: `docs/superpowers/plans/2026-11-27-phase-2-followups.md`, chỉ khi review còn để lại việc tồn đọng.
 
 **Interfaces:**
@@ -740,7 +959,8 @@ Gom phần ghép nối đang lặp ở `cmd/api/main.go` và `internal/testenv/a
   - cả hai mở WebSocket thật;
   - đi fool's mate;
   - kiểm tra: B nhận `GameEnded` với `BLACK_WINS`; `GetMe` của B có `points == 10` và blitz 1220; A có blitz 1180;
-  - B mua vật phẩm rẻ nhất mà mình đủ điểm, nếu có: số dư giảm đúng giá.
+  - B mua vật phẩm rẻ nhất mà mình đủ điểm và không `reward_only`, nếu có: số dư giảm đúng giá;
+  - trong tối đa 5 giây (stack dev chạy worker): B nhận `ProgressionUpdated`; `GetMe` của B có `progress.xp == 30` và `season_ranks` blitz `points == 20`; A có `progress.xp == 10`.
 - [ ] **Step 2:** Chạy `make dev-down; make dev` (nền), rồi `make smoke`. Kỳ vọng PASS cả smoke cũ lẫn smoke mới.
 - [ ] **Step 3:** Chạy `make test` và `cd backend-go && go test ./... -race -count=1`, cả hai với Docker. Kỳ vọng PASS. Chạy `make gen && git diff --exit-code`. Kỳ vọng sạch.
 - [ ] **Step 4:** Cập nhật các tài liệu đã liệt kê ở trên.
