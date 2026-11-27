@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { Color, GameStatus } from "@monarch/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Maximize, Minimize } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/auth";
@@ -34,6 +34,15 @@ export function GamePage({ id }: { id: string }) {
   const post = usePostGame(id);
   const [dialogOpen, setDialogOpen] = useState(true);
   const [replayPly, setReplayPly] = useState<number>();
+  const enterRef = useRef<HTMLButtonElement>(null);
+  const exitRef = useRef<HTMLButtonElement>(null);
+  const shownExpanded = useRef(expanded);
+  // The toggled button unmounts, so hand keyboard focus to its replacement; only on a real change.
+  useEffect(() => {
+    if (shownExpanded.current === expanded) return;
+    shownExpanded.current = expanded;
+    (expanded ? exitRef : enterRef).current?.focus();
+  }, [expanded]);
   const myColor = game ? myColorIn(game, me?.user?.id ?? "") : Color.UNSPECIFIED;
   const opponent = oppositeColor(myColor);
   const online = useOpponentPresence(
@@ -97,6 +106,22 @@ export function GamePage({ id }: { id: string }) {
         game={game}
         myColor={myColor}
         renderBar={bar}
+        toolbarEnd={
+          expanded ? (
+            <Button
+              ref={exitRef}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="room-fullscreen-toggle"
+              aria-keyshortcuts="Escape"
+              onClick={toggle}
+            >
+              <Minimize size={16} aria-hidden="true" />
+              <span>Thoát toàn màn hình</span>
+            </Button>
+          ) : undefined
+        }
         controllerProps={{
           fen,
           canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
@@ -105,21 +130,19 @@ export function GamePage({ id }: { id: string }) {
         }}
       />
       <aside aria-label="Điều khiển phòng đấu" className="room-side min-w-0 space-y-4">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="room-fullscreen-toggle w-full"
-          aria-keyshortcuts={expanded ? "Escape" : undefined}
-          onClick={toggle}
-        >
-          {expanded ? (
-            <Minimize size={16} aria-hidden="true" />
-          ) : (
+        {expanded ? null : (
+          <Button
+            ref={enterRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="room-fullscreen-toggle w-full"
+            onClick={toggle}
+          >
             <Maximize size={16} aria-hidden="true" />
-          )}
-          <span>{expanded ? "Thoát toàn màn hình" : "Toàn màn hình"}</span>
-        </Button>
+            <span>Toàn màn hình</span>
+          </Button>
+        )}
         <Card className="room-ledger">
           {waiting ? (
             <WaitingPanel game={game} myColor={myColor} />

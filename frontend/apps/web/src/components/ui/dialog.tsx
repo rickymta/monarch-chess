@@ -39,7 +39,11 @@ export function Dialog({ open, title, onClose, children }: Props) {
     let backwards = false;
     const onKey = (e: KeyboardEvent) => {
       if (!isTop()) return;
-      if (e.key === "Escape") return onCloseRef.current();
+      if (e.key === "Escape") {
+        // Handled here: outer Escape handlers (the room focus layout) must not act on it too.
+        e.preventDefault();
+        return onCloseRef.current();
+      }
       if (e.key !== "Tab") return;
       backwards = e.shiftKey;
       const items = focusables();
