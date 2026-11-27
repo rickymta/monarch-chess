@@ -55,6 +55,38 @@ func (q *Queries) InsertPointTransaction(ctx context.Context, arg InsertPointTra
 	return err
 }
 
+const listGameWinTransactions = `-- name: ListGameWinTransactions :many
+SELECT id, user_id, delta, reason, ref, created_by, created_at FROM point_transactions WHERE reason = 'game_win' AND ref = $1 ORDER BY user_id, id
+`
+
+func (q *Queries) ListGameWinTransactions(ctx context.Context, ref string) ([]PointTransaction, error) {
+	rows, err := q.db.Query(ctx, listGameWinTransactions, ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PointTransaction
+	for rows.Next() {
+		var i PointTransaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Delta,
+			&i.Reason,
+			&i.Ref,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUser = `-- name: LockUser :one
 SELECT points FROM users WHERE id = $1 FOR NO KEY UPDATE
 `

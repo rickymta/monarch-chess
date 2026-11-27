@@ -55,6 +55,7 @@ const (
 	MsgDrawAlreadyOffered = "Bạn đã gửi lời mời hòa."
 	MsgNoDrawOffer        = "Không có lời mời hòa nào."
 	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
+	MsgCannotAnnul        = "Chỉ annul được ván đã kết thúc và chưa bị annul."
 
 	MsgForbidden = "Bạn không có quyền thực hiện thao tác này."
 

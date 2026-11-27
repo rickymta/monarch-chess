@@ -301,6 +301,10 @@ func TestAdminGameAuthz(t *testing.T) {
 			return err
 		},
 	}
+	calls["AnnulGame"] = func(c adminGameClient) error {
+		_, err := c.AnnulGame(ctx, connect.NewRequest(&monarchv1.AnnulGameRequest{GameId: id, Reason: "x"}))
+		return err
+	}
 	player := api.NewPlayer(t, "Plain")
 	mod := staff(t, api, "Modx", "moderator")
 	for name, call := range calls {
@@ -319,9 +323,8 @@ func TestAdminGameAuthz(t *testing.T) {
 	if err := calls["AbortGame"](mod.Staff.Game); err != nil {
 		t.Errorf("AbortGame moderator: %v", err)
 	}
-	// AnnulGame stays Unimplemented until its own task.
-	_, err := mod.Staff.Game.AnnulGame(ctx, connect.NewRequest(&monarchv1.AnnulGameRequest{GameId: id, Reason: "x"}))
-	wantCode(t, err, connect.CodeUnimplemented, "")
+	// The game is active, so a moderator passes authz and is refused by the state check.
+	wantCode(t, calls["AnnulGame"](mod.Staff.Game), connect.CodeFailedPrecondition, apperr.MsgCannotAnnul)
 }
 
 type adminGameClient = monarchv1connect.AdminGameServiceClient

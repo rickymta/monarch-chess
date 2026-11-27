@@ -11,9 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const annulRatingChanges = `-- name: AnnulRatingChanges :exec
+UPDATE rating_changes SET annulled_at = $1 WHERE game_id = $2 AND annulled_at IS NULL
+`
+
+type AnnulRatingChangesParams struct {
+	Now    pgtype.Timestamptz
+	GameID pgtype.UUID
+}
+
+func (q *Queries) AnnulRatingChanges(ctx context.Context, arg AnnulRatingChangesParams) error {
+	_, err := q.db.Exec(ctx, annulRatingChanges, arg.Now, arg.GameID)
+	return err
+}
+
 const countPairRatedGamesSince = `-- name: CountPairRatedGamesSince :one
 SELECT count(*) FROM rating_changes rc JOIN games g ON g.id = rc.game_id
 WHERE rc.user_id = $1 AND rc.category = $2 AND rc.created_at >= $3
+  AND rc.annulled_at IS NULL
   AND (g.white_id = $4 OR g.black_id = $4)
 `
 
@@ -79,6 +94,39 @@ func (q *Queries) InsertRatingChange(ctx context.Context, arg InsertRatingChange
 		arg.Now,
 	)
 	return err
+}
+
+const listActiveRatingChanges = `-- name: ListActiveRatingChanges :many
+SELECT game_id, user_id, category, rating_before, rating_after, delta, created_at, annulled_at FROM rating_changes WHERE game_id = $1 AND annulled_at IS NULL ORDER BY user_id
+`
+
+func (q *Queries) ListActiveRatingChanges(ctx context.Context, gameID pgtype.UUID) ([]RatingChange, error) {
+	rows, err := q.db.Query(ctx, listActiveRatingChanges, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RatingChange
+	for rows.Next() {
+		var i RatingChange
+		if err := rows.Scan(
+			&i.GameID,
+			&i.UserID,
+			&i.Category,
+			&i.RatingBefore,
+			&i.RatingAfter,
+			&i.Delta,
+			&i.CreatedAt,
+			&i.AnnulledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listUserRatings = `-- name: ListUserRatings :many
@@ -148,6 +196,28 @@ type ResetRatingParams struct {
 func (q *Queries) ResetRating(ctx context.Context, arg ResetRatingParams) error {
 	_, err := q.db.Exec(ctx, resetRating,
 		arg.Rating,
+		arg.Now,
+		arg.UserID,
+		arg.Category,
+	)
+	return err
+}
+
+const revertRating = `-- name: RevertRating :exec
+UPDATE ratings SET rating = rating - $1, games = greatest(games - 1, 0), updated_at = $2
+WHERE user_id = $3 AND category = $4
+`
+
+type RevertRatingParams struct {
+	Delta    int32
+	Now      pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Category string
+}
+
+func (q *Queries) RevertRating(ctx context.Context, arg RevertRatingParams) error {
+	_, err := q.db.Exec(ctx, revertRating,
+		arg.Delta,
 		arg.Now,
 		arg.UserID,
 		arg.Category,

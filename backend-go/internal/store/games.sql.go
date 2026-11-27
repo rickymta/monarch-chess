@@ -11,6 +11,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const annulGame = `-- name: AnnulGame :one
+UPDATE games SET result = NULL, termination = 'annulled', version = version + 1, updated_at = $1
+WHERE id = $2
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
+`
+
+type AnnulGameParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) AnnulGame(ctx context.Context, arg AnnulGameParams) (Game, error) {
+	row := q.db.QueryRow(ctx, annulGame, arg.Now, arg.ID)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.CreatorID,
+		&i.WhiteID,
+		&i.BlackID,
+		&i.InitialSeconds,
+		&i.IncrementSeconds,
+		&i.Category,
+		&i.Rated,
+		&i.Status,
+		&i.Result,
+		&i.Termination,
+		&i.Fen,
+		&i.Ply,
+		&i.WhiteMs,
+		&i.BlackMs,
+		&i.TurnStartedAt,
+		&i.DeadlineAt,
+		&i.DrawOffer,
+		&i.WhitePieces3d,
+		&i.WhitePieces2d,
+		&i.BlackPieces3d,
+		&i.BlackPieces2d,
+		&i.Board,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.Source,
+	)
+	return i, err
+}
+
 const applyGameMove = `-- name: ApplyGameMove :one
 UPDATE games SET
     fen = $1,

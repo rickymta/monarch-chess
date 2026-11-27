@@ -21,8 +21,7 @@ import (
 // the player-facing Service (same dependencies). Authorisation is enforced by
 // the admin interceptor before a handler runs.
 type AdminService struct {
-	monarchv1connect.UnimplementedAdminGameServiceHandler // AnnulGame: later task
-	s                                                     *Service
+	s *Service
 }
 
 var _ monarchv1connect.AdminGameServiceHandler = (*AdminService)(nil)
