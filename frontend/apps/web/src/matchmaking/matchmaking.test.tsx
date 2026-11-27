@@ -55,27 +55,39 @@ type Opts = {
 function setup(opts: Opts = {}) {
   let serverQueued = opts.queueJoinedAgoMs !== undefined;
   let serverActive = opts.active ?? "";
+  let serverUser = "u1";
+  // The next GetMe answers from the state at call time but only once the gate opens.
+  let gate: Promise<void> | undefined;
   const joinQueue = vi.fn(() => {
     serverQueued = true;
     return {};
   });
-  const leaveQueue = vi.fn(() => ({}));
+  const leaveQueue = vi.fn(() => {
+    serverQueued = false;
+    return {};
+  });
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, {
-      getMe: () => ({
-        me: create(MeSchema, {
-          user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
-          emailVerified: opts.verified ?? true,
-          activeGameId: serverActive,
-          queue: !serverQueued
-            ? undefined
-            : create(QueueStateSchema, {
-                timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
-                rated: true,
-                joinedAt: timestampFromMs(serverNow() - (opts.queueJoinedAgoMs ?? 0)),
-              }),
-        }),
-      }),
+      getMe: async () => {
+        const res = {
+          me: create(MeSchema, {
+            user: create(UserSummarySchema, { id: serverUser, displayName: "An" }),
+            emailVerified: opts.verified ?? true,
+            activeGameId: serverActive,
+            queue: !serverQueued
+              ? undefined
+              : create(QueueStateSchema, {
+                  timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
+                  rated: true,
+                  joinedAt: timestampFromMs(serverNow() - (opts.queueJoinedAgoMs ?? 0)),
+                }),
+          }),
+        };
+        const pending = gate;
+        gate = undefined;
+        await pending;
+        return res;
+      },
     });
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
     service(GameService, { getGame: () => ({ game: create(GameSchema, { id: "g1" }) }) });
@@ -90,6 +102,17 @@ function setup(opts: Opts = {}) {
     joinQueue,
     leaveQueue,
     // The server drops the queue entry when a match is made.
+    holdNextGetMe: () => {
+      let open!: () => void;
+      gate = new Promise<void>((r) => (open = r));
+      return open;
+    },
+    // Another tab signed in as someone else; this tab learns of it on its next GetMe.
+    switchUser: (id: string, activeGameId: string) => {
+      serverUser = id;
+      serverQueued = false;
+      serverActive = activeGameId;
+    },
     matchMade: (activeGameId = "") => {
       serverQueued = false;
       serverActive = activeGameId;
@@ -246,4 +269,40 @@ it("reconnect enters a game matched while the socket was down", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("a refetched Me for another user does not count as a match", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { switchUser, router } = setup({ queueJoinedAgoMs: 1000 });
+    const ws = await socket();
+    ws.emit(hello("c1"));
+    await screen.findByRole("button", { name: "Huỷ tìm trận" });
+    switchUser("u2", "g9");
+    await reconnect(ws);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Huỷ tìm trận" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Đã tìm được đối thủ!")).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a GetMe started before leaving cannot bring the queue back", async () => {
+  const { holdNextGetMe, leaveQueue } = setup();
+  const card = within(await screen.findByRole("region", { name: "Ghép trận" }));
+  const release = holdNextGetMe();
+  fireEvent.click(card.getByRole("button", { name: "Tìm trận" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Huỷ tìm trận" }));
+  await waitFor(() => expect(leaveQueue).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Huỷ tìm trận" })).not.toBeInTheDocument(),
+  );
+  // The refetch begun by joining answers "queued" only now, after the queue was left.
+  release();
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(screen.queryByRole("button", { name: "Huỷ tìm trận" })).not.toBeInTheDocument();
+  expect(card.getByRole("button", { name: "Tìm trận" })).toBeInTheDocument();
 });

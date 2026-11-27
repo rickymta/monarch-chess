@@ -46,13 +46,14 @@ export function MatchWatcher() {
 
   // A refetched Me that shows a new active game while we were queued means a match was made
   // during a gap in the socket.
-  const seen = useRef<{ queued: boolean; active: string } | undefined>(undefined);
+  const seen = useRef<{ user?: string; queued: boolean; active: string } | undefined>(undefined);
   useEffect(() => {
     if (!me) return;
-    const now = { queued: me.queue !== undefined, active: me.activeGameId };
+    const now = { user: userId, queued: me.queue !== undefined, active: me.activeGameId };
     const prev = seen.current;
     seen.current = now;
-    if (prev?.queued && now.active && now.active !== prev.active) {
+    // A different user (session switched in another tab) is not a match for this one.
+    if (prev && prev.user === userId && prev.queued && now.active && now.active !== prev.active) {
       setPoolSize(undefined);
       enterGame(now.active);
     }
@@ -96,6 +97,7 @@ export function MatchWatcher() {
           const wasQueued = cachedQueue() !== undefined;
           setPoolSize(undefined);
           setMeQueue(queryClient, transport, undefined);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
           if (wasQueued && maintenance) {
             toast.show("Hàng đợi đã bị huỷ vì hệ thống bảo trì.", "info");
           }

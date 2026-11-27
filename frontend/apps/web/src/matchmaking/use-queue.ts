@@ -115,6 +115,8 @@ export function useQueue() {
     }
     setPoolSize(undefined);
     setMeQueue(queryClient, transport, undefined);
+    // Cancels a GetMe still in flight from before the leave, which would write the queue back.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
   };
   const failure = joinMutation.error ?? leaveMutation.error;
   return {

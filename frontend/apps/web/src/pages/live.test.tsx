@@ -12,7 +12,7 @@ import {
   UserSummarySchema,
   type ListLiveGamesRequest,
 } from "@monarch/api";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
@@ -103,6 +103,27 @@ it("pages through more than 20 games", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
   expect(await screen.findByText("Trắng2")).toBeInTheDocument();
   expect(screen.getByText("Trang 2/3")).toBeInTheDocument();
+});
+
+it("steps back when the list shrinks below the current page", async () => {
+  const listLiveGames = vi.fn((req: ListLiveGamesRequest) =>
+    req.page?.page === 2
+      ? { games: [], page: create(PageInfoSchema, { total: 5 }) }
+      : {
+          games: [liveGame("g1", "Trắng1", "Đen", false)],
+          page: create(PageInfoSchema, { total: 25 }),
+        },
+  );
+  renderApp("/xem", transport({ listLiveGames }));
+  await screen.findByText("Trắng1");
+  fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+  await waitFor(() => expect(listLiveGames).toHaveBeenCalledTimes(3));
+  expect(await screen.findByText("Trắng1")).toBeInTheDocument();
+  expect(screen.queryByText("Hiện chưa có ván nào đang diễn ra.")).not.toBeInTheDocument();
+  expect(listLiveGames).toHaveBeenLastCalledWith(
+    expect.objectContaining({ page: expect.objectContaining({ page: 1 }) }),
+    expect.anything(),
+  );
 });
 
 it("lobby has no coming-soon tiles and previews live games", async () => {

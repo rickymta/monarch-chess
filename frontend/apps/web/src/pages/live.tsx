@@ -1,7 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { GameService, type Game } from "@monarch/api";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Pager } from "@/components/pager";
 import { timeControlLabel } from "@/game/game-row";
@@ -59,6 +59,12 @@ export function LivePage() {
     { refetchInterval: LIVE_REFRESH_MS },
   );
   const games = q.data?.games ?? [];
+  const pages = Math.max(1, Math.ceil((q.data?.page?.total ?? 0) / LIVE_PAGE_SIZE));
+  // The list can shrink while we sit on a later page; step back instead of showing a false empty page.
+  const pastEnd = q.data !== undefined && page > pages;
+  useEffect(() => {
+    if (pastEnd) setPage(pages);
+  }, [pastEnd, pages]);
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-xl text-primary">Ván đang diễn ra</h1>
@@ -66,7 +72,7 @@ export function LivePage() {
         <p role="alert" className="text-sm text-destructive">
           {errorMessage(q.error)}
         </p>
-      ) : q.isLoading ? (
+      ) : q.isLoading || pastEnd ? (
         <p role="status" className="text-sm text-muted-foreground">
           Đang tải
         </p>
