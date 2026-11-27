@@ -15,7 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth";
 import { useClampPage } from "@/lib/use-clamp-page";
 import { BanDialog } from "@/pages/users/ban-dialog";
-import { canActOn } from "@/pages/users/user-actions";
+import { canActOn } from "@/lib/role";
 
 const PAGE_SIZE = 20;
 const MAX_NOTE = 1000;

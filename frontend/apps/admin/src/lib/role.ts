@@ -25,3 +25,14 @@ export const RATING_CATEGORIES: readonly [RatingCategory, string][] = [
   [RatingCategory.BLITZ, "Blitz"],
   [RatingCategory.RAPID, "Rapid"],
 ];
+
+/** Staff may only act on other accounts with a strictly lower role (the backend enforces it too). */
+export function canActOn(
+  actorRole: Role,
+  actorId: string | undefined,
+  target: { id: string; role: Role },
+): boolean {
+  const targetRole = target.role;
+  if (!hasRole(actorRole, Role.MODERATOR) || target.id === actorId) return false;
+  return hasRole(actorRole, targetRole) && !hasRole(targetRole, actorRole);
+}

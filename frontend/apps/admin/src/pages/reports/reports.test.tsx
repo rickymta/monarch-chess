@@ -136,7 +136,9 @@ describe("reports queue", () => {
     renderAdmin("/admin/reports", setup({ onResolve: (r) => calls.push(r) }));
     fireEvent.click(await screen.findByRole("button", { name: "Đã xử lý" }));
     const note = "a".repeat(900);
-    fireEvent.change(screen.getByLabelText("Ghi chú (không bắt buộc)"), { target: { value: note } });
+    const textarea = screen.getByLabelText("Ghi chú (không bắt buộc)");
+    expect(textarea).toHaveAttribute("maxlength", "1000");
+    fireEvent.change(textarea, { target: { value: note } });
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận đã xử lý" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]?.note).toBe(note);

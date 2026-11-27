@@ -9,24 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
-import { hasRole, RATING_CATEGORIES, Role, ROLE_LABEL } from "@/lib/role";
+import { canActOn, hasRole, RATING_CATEGORIES, Role, ROLE_LABEL } from "@/lib/role";
 import { BanDialog } from "./ban-dialog";
 import { isBanned } from "./ban-badge";
 import { useInvalidateUsers } from "./invalidate";
 
 const MAX_DELTA = 1_000_000;
 type Action = "ban" | "unban" | "revoke" | "points" | "rating" | "verify" | "role";
-
-/** Staff may only act on other accounts with a strictly lower role (the backend enforces it too). */
-export function canActOn(
-  actorRole: Role,
-  actorId: string | undefined,
-  target: { id: string; role: Role },
-): boolean {
-  const targetRole = target.role;
-  if (!hasRole(actorRole, Role.MODERATOR) || target.id === actorId) return false;
-  return hasRole(actorRole, targetRole) && !hasRole(targetRole, actorRole);
-}
 
 /** Moderation buttons for one user; each opens a ReasonDialog. */
 export function UserActions({ user }: { user: AdminUser }) {
