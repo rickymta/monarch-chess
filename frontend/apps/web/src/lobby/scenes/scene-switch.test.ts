@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
   layouts: 0,
 }));
 vi.mock("./interior", () => ({
+  preloadInterior: vi.fn(() => vi.fn()),
   buildInterior: vi.fn(() => {
     const room = {
       scene: {},

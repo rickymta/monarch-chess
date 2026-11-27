@@ -1,7 +1,7 @@
 import type { WebGLRenderer } from "three";
 import type { AvatarLook } from "../avatar";
 import type { LobbyZone } from "../zones";
-import { buildInterior, type Interior, type InteriorLayout } from "./interior";
+import { buildInterior, preloadInterior, type Interior, type InteriorLayout } from "./interior";
 import {
   advance,
   blackAlpha,
@@ -74,6 +74,8 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
   let state = createTransition(prefersReducedMotion());
   let zone: LobbyZone | null = null;
   let interior: Interior | undefined;
+  // Fetch the room kit while the player is still in the hall so entering shows the finished room.
+  const releasePreload = preloadInterior(deps.renderer, deps.quality);
 
   const cover = document.createElement("div");
   cover.setAttribute("aria-hidden", "true");
@@ -89,7 +91,7 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
 
   function build() {
     if (!zone) return;
-    interior = buildInterior(zone, deps.getLook(), deps.quality);
+    interior = buildInterior(zone, deps.getLook(), deps.quality, deps.renderer);
     publish();
     interior.greet();
   }
@@ -173,6 +175,7 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
     },
     dispose() {
       free();
+      releasePreload();
       cover.remove();
     },
   };

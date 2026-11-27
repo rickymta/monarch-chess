@@ -21,10 +21,18 @@ import {
   SRGBColorSpace,
   Vector3,
   type BufferGeometry,
+  type WebGLRenderer,
   type Material,
   type Texture,
 } from "three";
 import type { AvatarLook } from "../avatar";
+import {
+  acquireEnvironmentMap,
+  releaseEnvironmentMap,
+  type EnvAssets,
+  type Quality,
+} from "../env/env-assets";
+import { buildInteriorEnv, retainEnvAssets } from "../env/interior-env";
 import { createNpc, type Npc } from "../hall/npc";
 import { createCharacter, type Character } from "../models/character-model";
 import type { LobbyZone, ZoneProp } from "../zones";
@@ -81,6 +89,9 @@ const CAM = { x: 0, y: 2.0, z: 7.4, pitch: 0.078 };
 /** Narrowest horizontal and vertical view the framing needs (radians). */
 const MIN_HFOV = (46 * Math.PI) / 180;
 const MIN_VFOV = 54;
+
+/** Strength of the image-based lighting (the key and fill lights are tuned against it). */
+const ENV_INTENSITY = 0.7;
 
 const dark = (hex: number, k: number) => new Color(hex).multiplyScalar(k);
 
@@ -235,22 +246,22 @@ const DECOR: Record<ZoneProp, Decor> = {
   podium() {},
 };
 
-/** Builds the zone's room. `quality: "low"` drops decorations and shadows. */
-export function buildInterior(
-  zone: LobbyZone,
-  look: AvatarLook,
-  quality: "low" | "high",
-): Interior {
+/** What a room's look is made of: swapped as a unit when the environment kit arrives. */
+interface Room {
+  group: Group;
+  lights: Group;
+  dispose(): void;
+}
+
+/** The pre-kit room (flat boxes): used until the kit is loaded and if it fails to load. */
+function legacyRoom(zone: LobbyZone, quality: Quality, tex: Texture): Room {
   const high = quality === "high";
   const stuff = new Stuff();
-  const scene = new Scene();
-  scene.background = new Color(0x080e0f);
   const root = new Group();
-  scene.add(root);
+  const lights = new Group();
 
-  // Lights.
-  scene.add(new HemisphereLight(0xcfe8e4, 0x182321, 1.0));
-  scene.add(new AmbientLight(0x6f8f8c, 0.3));
+  lights.add(new HemisphereLight(0xcfe8e4, 0x182321, 1.0));
+  lights.add(new AmbientLight(0x6f8f8c, 0.3));
   const sun = new DirectionalLight(0xffefd2, 1.9);
   sun.position.set(4, 10, 8);
   sun.target.position.set(0, 0, -1);
@@ -261,10 +272,10 @@ export function buildInterior(
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
   }
-  scene.add(sun, sun.target);
+  lights.add(sun, sun.target);
   const glowLight = new PointLight(zone.color, 18, 14, 1.6);
   glowLight.position.set(0, 4, -2.5);
-  scene.add(glowLight);
+  lights.add(glowLight);
 
   // Room: floor and three walls in the zone's colour.
   const floorMat = stuff.std(dark(zone.color, 0.55), 0, "floor");
@@ -289,8 +300,6 @@ export function buildInterior(
   rug.rotation.x = -Math.PI / 2;
 
   // Electronic board: dark frame and a glowing face with the title and headline.
-  const tex = boardTexture(zone);
-  stuff.texs.push(tex);
   stuff.mesh(
     root,
     new BoxGeometry(BOARD.w + 0.5, BOARD.h + 0.5, 0.25),
@@ -315,6 +324,117 @@ export function buildInterior(
     BOARD.y - BOARD.h / 2 - 0.3,
     BOARD.z,
   );
+  if (high) DECOR[zone.prop](stuff, root, zone);
+  return {
+    group: root,
+    lights,
+    dispose() {
+      sun.shadow.dispose();
+      stuff.dispose();
+      root.removeFromParent();
+      lights.removeFromParent();
+    },
+  };
+}
+
+/** Starts loading the room kit and image-based lighting early (the hall calls this once). */
+export function preloadInterior(renderer: WebGLRenderer | undefined, quality: Quality): () => void {
+  const assets = retainEnvAssets(quality);
+  let released = false;
+  if (renderer) {
+    void acquireEnvironmentMap(renderer, quality).catch(() => undefined);
+  }
+  return () => {
+    if (released) return;
+    released = true;
+    assets.release();
+    if (renderer) releaseEnvironmentMap(renderer);
+  };
+}
+
+/**
+ * Builds the zone's room. `quality: "low"` drops decorations and shadows. With the environment
+ * kit already loaded (see `preloadInterior`) the room is built from it at once; otherwise the
+ * flat-box room stands in and is replaced when the kit arrives (and stays if it never does).
+ * `renderer` supplies the shared image-based lighting.
+ */
+export function buildInterior(
+  zone: LobbyZone,
+  look: AvatarLook,
+  quality: Quality,
+  renderer?: WebGLRenderer,
+): Interior {
+  const high = quality === "high";
+  const scene = new Scene();
+  scene.background = new Color(0x080e0f);
+
+  const boardTex = () => boardTexture(zone);
+  let disposed = false;
+  const assets = retainEnvAssets(quality);
+  let envMap = false;
+  if (renderer) {
+    envMap = true;
+    void acquireEnvironmentMap(renderer, quality).then(
+      (t) => {
+        if (!disposed) scene.environment = t;
+      },
+      () => undefined,
+    );
+  }
+
+  const mountLegacy = (): Room => {
+    const tex = boardTex();
+    const r = legacyRoom(zone, quality, tex);
+    return {
+      ...r,
+      dispose() {
+        r.dispose();
+        tex.dispose();
+      },
+    };
+  };
+  const mountEnv = (a: EnvAssets): Room => {
+    const tex = boardTex();
+    try {
+      const r = buildInteriorEnv({ assets: a, zone, quality, board: BOARD, boardTexture: tex });
+      return {
+        ...r,
+        dispose() {
+          r.dispose();
+          tex.dispose();
+        },
+      };
+    } catch (e) {
+      tex.dispose();
+      throw e;
+    }
+  };
+  let room: Room;
+  const ready = assets.ready();
+  try {
+    room = ready ? mountEnv(ready) : mountLegacy();
+  } catch {
+    room = mountLegacy();
+  }
+  scene.add(room.group, room.lights);
+  scene.environmentIntensity = ENV_INTENSITY;
+  if (!ready) {
+    assets.whenReady().then(
+      (a) => {
+        if (disposed) return;
+        try {
+          const next = mountEnv(a);
+          room.dispose();
+          room = next;
+          scene.add(room.group, room.lights);
+        } catch {
+          // keep the flat-box room
+        }
+      },
+      () => undefined,
+    );
+  }
+
   const bz = BOARD.z + 0.06;
   const boardCorners = [
     new Vector3(-BOARD.w / 2, BOARD.y + BOARD.h / 2, bz),
@@ -322,8 +442,6 @@ export function buildInterior(
     new Vector3(BOARD.w / 2, BOARD.y - BOARD.h / 2, bz),
     new Vector3(-BOARD.w / 2, BOARD.y - BOARD.h / 2, bz),
   ] as const;
-
-  if (high) DECOR[zone.prop](stuff, root, zone);
 
   // The people.
   let npc: Npc | undefined;
@@ -420,10 +538,12 @@ export function buildInterior(
       camera.lookAt(target);
     },
     dispose() {
+      disposed = true;
       npc?.dispose();
       player.dispose();
-      sun.shadow.dispose();
-      stuff.dispose();
+      room.dispose();
+      assets.release();
+      if (renderer && envMap) releaseEnvironmentMap(renderer);
       scene.clear();
     },
   };
