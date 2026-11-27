@@ -283,3 +283,21 @@ func TestStoreSetWritesAndInvalidates(t *testing.T) {
 		t.Fatalf("upsert: %d", got.MMRangeStep)
 	}
 }
+
+func TestStoreSetRejectsUnknownRewardItem(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	st := settings.NewStore(env.Queries, 0, slog.Default())
+	for key, val := range map[string]string{
+		"level_rewards":  `[{"level":5,"item_id":"missing"}]`,
+		"season_rewards": `{"vua":"missing"}`,
+	} {
+		if err := st.Set(ctx, key, json.RawMessage(val), uuid.Nil); err == nil {
+			t.Fatalf("Set(%s) accepted a nonexistent item", key)
+		}
+	}
+	var n int
+	if err := env.Pool.QueryRow(ctx, `SELECT count(*) FROM settings`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rows written: %d %v", n, err)
+	}
+}

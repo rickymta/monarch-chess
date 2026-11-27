@@ -224,6 +224,26 @@ func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessa
 	}
 }
 
+// validate parses raw for key into a copy of base and checks that every
+// reward item it references is reward_only. Get and Set share it, so a value
+// accepted by Set is always accepted by Get.
+func validate(base Snapshot, key string, raw json.RawMessage, rewardOnly []string) (Snapshot, error) {
+	parse, ok := keys[key]
+	if !ok {
+		return base, fmt.Errorf("unknown setting %q", key)
+	}
+	next := base
+	if err := parse(&next, raw); err != nil {
+		return base, err
+	}
+	for _, id := range rewardItemIDs(next) {
+		if !slices.Contains(rewardOnly, id) {
+			return base, fmt.Errorf("item %q does not exist or is not reward_only", id)
+		}
+	}
+	return next, nil
+}
+
 // Store reads settings with a short cache.
 type Store struct {
 	q   *store.Queries
@@ -253,12 +273,14 @@ func (s *Store) WithClock(now func() time.Time) *Store {
 // Set validates value with the key's parser, upserts it (by is the acting
 // user; uuid.Nil stores NULL) and drops the cache. Unknown keys are rejected.
 func (s *Store) Set(ctx context.Context, key string, value json.RawMessage, by uuid.UUID) error {
-	parse, ok := keys[key]
-	if !ok {
+	if _, ok := keys[key]; !ok {
 		return fmt.Errorf("unknown setting %q", key)
 	}
-	next := Defaults()
-	if err := parse(&next, value); err != nil {
+	rewardOnly, err := s.q.ListRewardOnlyItemIDs(ctx)
+	if err != nil {
+		return fmt.Errorf("list reward items: %w", err)
+	}
+	if _, err := validate(Defaults(), key, value, rewardOnly); err != nil {
 		return fmt.Errorf("invalid value for %q: %w", key, err)
 	}
 	if err := s.q.UpsertSetting(ctx, store.UpsertSettingParams{
@@ -296,21 +318,10 @@ func (s *Store) Get(ctx context.Context) (Snapshot, error) {
 	}
 	snap := Defaults()
 	for _, r := range rows {
-		parse, ok := keys[r.Key]
-		if !ok {
+		if _, ok := keys[r.Key]; !ok {
 			continue
 		}
-		// Parse into a copy so a failing key leaves no partial result.
-		next := snap
-		err := parse(&next, r.Value)
-		if err == nil {
-			for _, id := range rewardItemIDs(next) {
-				if !slices.Contains(rewardOnly, id) {
-					err = fmt.Errorf("item %q does not exist or is not reward_only", id)
-					break
-				}
-			}
-		}
+		next, err := validate(snap, r.Key, r.Value, rewardOnly)
 		if err != nil {
 			s.log.Warn("invalid setting, keeping default", "key", r.Key, "err", err)
 			continue
