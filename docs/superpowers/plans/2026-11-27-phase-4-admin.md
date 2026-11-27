@@ -30,14 +30,14 @@
 - `docs/superpowers/specs/2026-11-27-progression-design.md`: mục 5.8 (annul), mục 4 bước 4 (outbox lỗi), các key thưởng `level_rewards`/`season_rewards`.
 - Việc tồn đọng: `2026-11-27-phase-2-followups.md` (mục "Cấu hình"), `2026-11-27-phase-3-followups.md` (mục "Phải làm trước hoặc ngay đầu giai đoạn 4").
 
-## Câu hỏi sản phẩm cần chủ dự án quyết
+## Câu hỏi sản phẩm (✅ chủ dự án duyệt ngày 2026-11-27: chọn đúng các đề xuất bên dưới)
 
 1. **Ai được khoá ai?** Đề xuất: chỉ được khoá, mở khoá hay đăng xuất người có **vai trò thấp hơn** mình. Moderator thao tác được với player; admin thao tác được với player và moderator. Không ai thao tác được với chính mình. Muốn khoá một admin thì phải hạ vai trò trước.
 2. **Khoá người đang có ván:** đề xuất để như cơ chế sẵn có. Lệnh khoá ngắt WebSocket, sau 60 giây (`disconnect_timeout_seconds`) abandon watcher tự xử thua. Phương án khác là xử thua (`abandon`) ngay trong lệnh khoá.
 3. **Ván bị annul hiển thị thế nào với người chơi?** Đề xuất: xoá kết quả (`result = NULL`), đặt `termination = 'annulled'`, và app web hiện "Ván đã bị huỷ kết quả". Kết quả gốc chỉ còn trong audit log (cột `before`). Phương án khác là giữ kết quả gốc kèm nhãn "không tính". Lựa chọn này ảnh hưởng tới app web mà session `web-phase3-ui` đang làm.
 4. **Báo cáo kèm ván** (câu hỏi treo từ giai đoạn 3): người báo cáo có bắt buộc phải là một trong hai người chơi của ván không? Hiện tại chỉ người **bị** báo cáo phải chơi trong ván, nên khán giả cũng báo cáo được. Đề xuất giữ nguyên, để khán giả báo cáo gian lận.
 
-## Quyết định do người lập kế hoạch tự chốt (chủ dự án kiểm tra giúp)
+## Quyết định do người lập kế hoạch tự chốt (✅ chủ dự án duyệt ngày 2026-11-27)
 
 - **Phân quyền theo đúng bảng ở spec mục 9.** Moderator được dùng Dashboard, Người dùng (xem, khoá, mở khoá, đăng xuất mọi phiên), Ván đấu (xem, PGN, huỷ, annul) và Báo cáo. Chỉ admin được cộng/trừ điểm, reset Elo, xác minh email thủ công, đổi vai trò, sửa Cửa hàng, sửa Cài đặt (gồm thưởng, bảo trì, banner), xem Audit log và màn hình outbox tiến trình.
 - **Cộng/trừ điểm:** `delta ≠ 0`, `|delta| ≤ 1.000.000`, bắt buộc ghi lý do. Không cho trừ làm số dư âm (khác với annul, nơi spec 12.11 cho phép âm).
@@ -218,7 +218,7 @@
 **Interfaces:**
 - Consumes: `audit.Record` (Task 2), `toAdminUser` (Task 3), `points.Apply`, `realtime.Bus.{Publish,DisconnectUser}`, `game.QueueLeaver`.
 - Produces (mọi RPC ghi audit; mọi RPC trả `AdminUser` đã cập nhật, trừ `RevokeUserSessions` và `AdjustPoints`):
-  - **Kiểm thứ bậc** `admin.canActOn(actor principal.Principal, target store.User) error`: target là chính mình thì `FailedPrecondition` (`MsgCannotActOnSelf = "Bạn không thể thao tác với tài khoản của chính mình."`); vai trò target ≥ vai trò actor thì `PermissionDenied` (`MsgForbidden`). Áp cho `BanUser`, `UnbanUser`, `RevokeUserSessions`, `SetUserRole`. (Chờ chủ dự án trả lời câu hỏi 1.)
+  - **Kiểm thứ bậc** `admin.canActOn(actor principal.Principal, target store.User) error`: target là chính mình thì `FailedPrecondition` (`MsgCannotActOnSelf = "Bạn không thể thao tác với tài khoản của chính mình."`); vai trò target ≥ vai trò actor thì `PermissionDenied` (`MsgForbidden`). Áp cho `BanUser`, `UnbanUser`, `RevokeUserSessions`, `SetUserRole`.
   - **`BanUser`:** `permanent` hoặc `until > now`, nếu không thì `InvalidArgument` (`MsgBanUntilPast = "Thời hạn khoá phải ở tương lai."`). Trong transaction: `LockUserRow`, đặt `banned_until`/`ban_reason`, chèn `bans`, thu hồi mọi phiên còn hiệu lực (`RevokeUserSessions` query mới, đặt `revoked_at = now`), ghi audit (before/after: `banned_until`, `ban_reason`). Sau commit: publish `AccountBanned{until, reason}` lên `user:{id}`, `Bus.DisconnectUser`, `Queue.Leave`. Khoá người đang bị khoá thì ghi đè thời hạn (ghi thêm một dòng `bans` mới).
   - **`UnbanUser`:** người không bị khoá thì `FailedPrecondition` (`MsgNotBanned = "Người này không bị khoá."`). Xoá `banned_until`/`ban_reason`, đặt `lifted_at/lifted_by/lift_reason` cho dòng `bans` chưa gỡ mới nhất.
   - **`RevokeUserSessions`:** thu hồi mọi phiên, ngắt WebSocket, trả `revoked` (số phiên bị thu hồi).
@@ -284,7 +284,7 @@
     2. Khoá `users` của hai người theo id tăng dần.
     3. Với các `rating_changes` của ván có `annulled_at IS NULL`: khoá `ratings` theo `user_id` tăng dần, đặt `rating = rating - delta`, `games = greatest(games - 1, 0)` (query mới `RevertRating`), đặt `rating_changes.annulled_at = now` (query mới `AnnulRatingChanges`).
     4. Với mỗi giao dịch `game_win` có `ref = game_id` (query mới `ListGameWinTransactions`): `points.Apply(delta = -tx.delta, ReasonAnnul, Ref = game_id, CreatedBy = actor)`. Số dư được âm (spec 12.11).
-    5. `UPDATE games SET result = NULL, termination = 'annulled', version = version + 1, updated_at = @now` (query mới `AnnulGame`). Theo đề xuất ở câu hỏi 3; nếu chủ dự án chọn giữ kết quả thì bỏ `result = NULL`.
+    5. `UPDATE games SET result = NULL, termination = 'annulled', version = version + 1, updated_at = @now` (query mới `AnnulGame`).
     6. `InsertProgressionOutbox(kind = 'annul')`.
     7. `audit.Record(game.annul)`, before `{result, termination, rating_deltas, points_refunded}`, after `{termination: "annulled"}`.
   - Sau commit: publish `PointsChanged` cho người bị trừ điểm. Không phát `GameEnded` lần nữa.
@@ -316,7 +316,7 @@
   - `report.NewAdminService(report.AdminDeps{Pool, Queries, Now, Log}) *report.AdminService`.
   - `ListReports`: lọc `status` (UNSPECIFIED = mọi trạng thái), `target_id`. Báo cáo `open` sắp xếp cũ nhất trước (hàng đợi xử lý); các lọc khác thì mới nhất trước. Trả kèm reporter, target, handled_by (`UserSummary`), note.
   - `ResolveReport`/`DismissReport`: báo cáo không tồn tại thì `NotFound` (`MsgReportNotFound = "Không tìm thấy báo cáo."`); không còn `open` thì `FailedPrecondition` (`MsgReportHandled = "Báo cáo này đã được xử lý."`). Đặt `status`, `handled_at`, `handled_by`, `note`; audit `report.resolve`/`report.dismiss`. Câu `UPDATE` kèm `WHERE status = 'open'` để hai moderator bấm cùng lúc chỉ một người thắng.
-  - Followup giai đoạn 3: thay `GetUserByID` trong `ReportPlayer` bằng query `UserExists`. Câu hỏi 4 không đổi code nếu chủ dự án đồng ý giữ nguyên.
+  - Followup giai đoạn 3: thay `GetUserByID` trong `ReportPlayer` bằng query `UserExists`. Câu hỏi 4: giữ nguyên hành vi hiện tại (khán giả cũng báo cáo được).
 
 - [ ] **Step 1: Viết test hỏng** `TestAdminReports`: liệt kê (thứ tự open cũ nhất trước, lọc theo target), resolve kèm ghi chú, resolve lần hai bị `FailedPrecondition`, dismiss, hai lời gọi song song chỉ một thành công, audit đúng. Phân quyền: player bị từ chối.
 - [ ] **Step 2:** Chạy `go test ./internal/report/ -count=1`. Kỳ vọng FAIL.
