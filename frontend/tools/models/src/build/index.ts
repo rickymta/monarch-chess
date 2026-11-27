@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Document } from "@gltf-transform/core";
-import type { BodyType } from "../../../../apps/web/src/lobby/avatar.ts";
+import type { BodyType } from "../../../../apps/web/src/lobby/avatar-data.ts";
 import { CLIP_NAMES } from "../../../../apps/web/src/lobby/models/model-spec.ts";
 import { OUT_DIR } from "../paths.ts";
 import { buildAnims } from "./anims.ts";

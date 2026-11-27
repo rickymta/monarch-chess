@@ -15,7 +15,7 @@ import {
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { getBounds } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
-import { OUTFITS } from "../../../apps/web/src/lobby/avatar.ts";
+import { OUTFITS } from "../../../apps/web/src/lobby/avatar-data.ts";
 import {
   BODY_HAIR,
   BUDGET,

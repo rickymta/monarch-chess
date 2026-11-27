@@ -33,3 +33,15 @@ Phân vai: Haiku khảo sát; Sonnet viết runtime, validator, công cụ đo; 
 
 - Muốn NPC có gương mặt/trang phục riêng: tạo bằng Tripo3D/Meshy theo `2026-11-27-character-models-ai-prompts.md`, rồi `pnpm --filter @monarch/model-tools import`.
 - Muốn bộ đồ phong phú hơn: mua gói Source / Modular Outfits của Quaternius (CC0) — pipeline nhận được vì cùng khung xương.
+
+## Giai đoạn C — môi trường sảnh và cảnh khu (mở rộng phạm vi 2026-11-27)
+
+Spec: `docs/superpowers/specs/2026-11-27-lobby-environment-standard.md`.
+
+13. **Nguồn**: `T/src/fetch.ts` thêm Quaternius Fantasy Props + Stylized Nature (Standard, CC0) và Poly Haven (6 texture 1k + HDRI `ballroom`, CC0), kiểm SHA-256/MD5.
+14. **Pipeline môi trường** `T/src/env/*` → `W/public/models/env/{kit,props}(.lod1).glb`, `hall.hdr`, `manifest.json`; validator mở rộng; trang `env-viewer.html` (dev).
+15. **Runtime môi trường** `W/src/lobby/env/*`: nạp kit/props/HDRI, thư viện material, instancing, cutaway tường.
+16. **Sảnh chính**: sàn ô cờ cẩm thạch/granite, tường module + lan can, cột, tượng trên bệ tiện, bệ khu + cổng vòm + biển tên nổi + cờ hiệu, props theo `prop`, trang trí chung, IBL + tone mapping. Giữ vật cản/điều hướng.
+17. **Cảnh interior**: phòng theo khu bằng kit, khung bảng điện tử, decor; giữ layout panel.
+18. **Bục top 3**: bậc cẩm thạch/vàng, cúp, figure mô hình chuẩn (đã có ở bước 11).
+19. Đo lại trước (develop 805348d) / sau, ảnh desktop + mobile cho sảnh và từng khu, review Opus, test/typecheck/lint, commit.

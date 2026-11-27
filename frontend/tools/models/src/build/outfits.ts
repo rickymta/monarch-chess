@@ -1,4 +1,4 @@
-import type { OutfitId } from "../../../../apps/web/src/lobby/avatar.ts";
+import type { OutfitId } from "../../../../apps/web/src/lobby/avatar-data.ts";
 import { type MaterialSlot, REGION } from "../../../../apps/web/src/lobby/models/model-spec.ts";
 import { type Body, NECK } from "./body-model.ts";
 import { computeNormals, concat, type MeshData } from "./mesh-data.ts";

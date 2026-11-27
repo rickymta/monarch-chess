@@ -3,7 +3,7 @@
  * Spec: docs/superpowers/specs/2026-11-27-character-model-standard.md. Kept free of three.js so
  * the Node validator can import it.
  */
-import type { BodyType, OutfitId } from "../avatar";
+import type { BodyType, OutfitId } from "../avatar-data";
 
 export const MODEL_BASE = "/models/characters/";
 

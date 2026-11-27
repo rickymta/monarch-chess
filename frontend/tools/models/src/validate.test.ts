@@ -9,7 +9,7 @@ import {
 } from "@gltf-transform/extensions";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { OUTFITS } from "../../../apps/web/src/lobby/avatar.ts";
+import { OUTFITS } from "../../../apps/web/src/lobby/avatar-data.ts";
 import {
   BODY_HAIR,
   CLIP_NAMES,

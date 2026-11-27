@@ -12,7 +12,7 @@ import {
 import { ALL_EXTENSIONS, KHRTextureTransform } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { Matrix3, Matrix4, Vector3 } from "three";
-import type { BodyType } from "../../../../apps/web/src/lobby/avatar.ts";
+import type { BodyType } from "../../../../apps/web/src/lobby/avatar-data.ts";
 import {
   BODY_HAIR,
   type HairStyle,

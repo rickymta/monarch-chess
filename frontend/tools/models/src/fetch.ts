@@ -34,13 +34,27 @@ export const PACKS: readonly Pack[] = [
     sha256: "cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724",
     license: "CC0 1.0",
   },
+  {
+    dir: "props",
+    page: "https://quaternius.itch.io/fantasy-props-megakit",
+    uploadId: 13887750, // "Fantasy Props MegaKit[Standard].zip", 143 MB
+    sha256: "8b6f7e806d222e585478f0e1bdc6b271bbc7bc6f84dd6af8ca703a7c64f0cb1e",
+    license: "CC0 1.0",
+  },
+  {
+    dir: "nature",
+    page: "https://quaternius.itch.io/stylized-nature-megakit",
+    uploadId: 11055123, // "Stylized Nature MegaKit[Standard].zip", 99 MB
+    sha256: "298f6732b872e4cf7b30e6e7abf9641c7f6dc6b326df37ac089533ed7e3d58c9",
+    license: "CC0 1.0",
+  },
 ];
 
 async function fetchPack(p: Pack): Promise<void> {
   const dir = resolve(CACHE_DIR, p.dir);
   const zip = resolve(dir, "pack.zip");
   mkdirSync(dir, { recursive: true });
-  if (!existsSync(zip) || sha256(readFileSync(zip)) !== p.sha256) {
+  if (!existsSync(zip) || (p.sha256 && sha256(readFileSync(zip)) !== p.sha256)) {
     const page = await fetch(p.page);
     const cookie = page.headers
       .getSetCookie()
@@ -58,10 +72,10 @@ async function fetchPack(p: Pack): Promise<void> {
     if (!url) throw new Error(`itch.io refused the download of ${p.page}`);
     const bin = new Uint8Array(await (await fetch(url)).arrayBuffer());
     const got = sha256(bin);
-    if (got !== p.sha256) throw new Error(`${p.dir}: sha256 ${got} != ${p.sha256} (pack updated?)`);
+    if (p.sha256 && got !== p.sha256) throw new Error(`${p.dir}: sha256 ${got} != ${p.sha256} (pack updated?)`);
     writeFileSync(zip, bin);
   }
-  execFileSync("unzip", ["-q", "-o", zip, "-d", dir]);
+  execFileSync("unzip", ["-q", "-n", zip, "-d", dir]); // -n: some packs ship read-only files
   console.log(`${p.dir}: ok`);
 }
 
@@ -69,6 +83,54 @@ function sha256(b: Uint8Array): string {
   return createHash("sha256").update(b).digest("hex");
 }
 
+
+/** Poly Haven (CC0) textures at 1k (colour, OpenGL normal, AO/rough/metal) and one HDRI. */
+export const POLYHAVEN = {
+  textures: ["marble_01", "herringbone_parquet", "dark_wood", "velour_velvet", "beige_wall_001", "granite_tile"],
+  hdris: ["ballroom"],
+} as const;
+
+interface PhFile {
+  url: string;
+  md5: string;
+}
+
+async function fetchPolyHaven(): Promise<void> {
+  const dir = resolve(CACHE_DIR, "polyhaven");
+  mkdirSync(dir, { recursive: true });
+  const get = async (f: PhFile) => {
+    const out = resolve(dir, f.url.split("/").pop()!);
+    if (existsSync(out) && createHash("md5").update(readFileSync(out)).digest("hex") === f.md5) return;
+    const bin = new Uint8Array(await (await fetch(f.url)).arrayBuffer());
+    const md5 = createHash("md5").update(bin).digest("hex");
+    if (md5 !== f.md5) throw new Error(`${f.url}: md5 ${md5} != ${f.md5}`);
+    writeFileSync(out, bin);
+  };
+  for (const id of POLYHAVEN.textures) {
+    const files = (await (await fetch(`https://api.polyhaven.com/files/${id}`)).json()) as Record<
+      string,
+      Record<string, Record<string, PhFile>>
+    >;
+    const pick = (keys: string[]) => {
+      const k = keys.find((x) => files[x]?.["1k"]);
+      if (!k) throw new Error(`${id}: none of ${keys.join("/")} at 1k`);
+      return files[k]!["1k"]!.jpg ?? files[k]!["1k"]!.png!;
+    };
+    await get(pick(["Diffuse", "col_01", "diff"]));
+    await get(pick(["nor_gl"]));
+    await get(pick(["arm"]));
+    console.log(`polyhaven ${id}: ok`);
+  }
+  for (const id of POLYHAVEN.hdris) {
+    const files = (await (await fetch(`https://api.polyhaven.com/files/${id}`)).json()) as {
+      hdri: Record<string, { hdr: PhFile }>;
+    };
+    await get(files.hdri["1k"]!.hdr);
+    console.log(`polyhaven ${id}: ok`);
+  }
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   for (const p of PACKS) await fetchPack(p);
+  await fetchPolyHaven();
 }
