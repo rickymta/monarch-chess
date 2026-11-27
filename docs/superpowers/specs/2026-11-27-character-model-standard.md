@@ -45,7 +45,7 @@ Branch: `feature/quandh/model_3d_standard`. Không sửa `assets/**`, `backend-g
 | Hạng mục                                                        | LOD0 (desktop) | LOD1 (mobile, NPC xa) |
 | --------------------------------------------------------------- | -------------- | --------------------- |
 | Tam giác hiển thị / nhân vật (thân + mắt + mày + tóc + 1 bộ đồ) | ≤ 28 000       | ≤ 12 500              |
-| Tam giác cả file (mọi bộ đồ + tóc)                              | ≤ 70 000       | ≤ 28 000              |
+| Tam giác cả file (mọi bộ đồ + tóc)                              | ≤ 70 000       | ≤ 34 000              |
 | Texture lớn nhất                                                | 1024²          | 512²                  |
 | Số texture / file                                               | ≤ 10           | ≤ 10                  |
 | Material hiển thị / nhân vật (= draw call, không tính bóng)     | ≤ 9            | ≤ 9                   |
