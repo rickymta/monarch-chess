@@ -1,3 +1,3 @@
-// Package report: Player reports and the moderation report queue.
-// Skeleton only; business logic comes later.
+// Package report files player reports (ReportService). Admin handling of the
+// report queue comes later.
 package report

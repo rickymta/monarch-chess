@@ -46,6 +46,9 @@ message ServerEvent {
 message Hello {
   string connection_id = 1;
   google.protobuf.Timestamp server_time = 2;
+  // True when the connection is anonymous (guest ticket). A client that
+  // expected a logged-in connection can use it to detect a stale session.
+  bool guest = 3;
 }
 
 message GameStarted {
@@ -89,12 +92,16 @@ message OpponentPresence {
 
 message MatchFound {
   string game_id = 1;
+  // color is the side the recipient plays.
+  Color color = 2;
 }
 
 message QueueStatus {
   bool in_queue = 1;
   uint32 waited_seconds = 2;
   uint32 players_in_pool = 3;
+  TimeControl time_control = 4;
+  bool rated = 5;
 }
 
 message PointsChanged {
@@ -111,6 +118,7 @@ message AccountBanned {
 message Announcement {
   string message = 1;
   bool maintenance = 2;
+  string banner = 3;
 }
 
 message AdminStats {

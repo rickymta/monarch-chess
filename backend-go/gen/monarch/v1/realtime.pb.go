@@ -434,9 +434,12 @@ func (*ServerEvent_RewardGranted) isServerEvent_Payload() {}
 func (*ServerEvent_RewardRevoked) isServerEvent_Payload() {}
 
 type Hello struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ConnectionId  string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
-	ServerTime    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	ServerTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
+	// True when the connection is anonymous (guest ticket). A client that
+	// expected a logged-in connection can use it to detect a stale session.
+	Guest         bool `protobuf:"varint,3,opt,name=guest,proto3" json:"guest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -483,6 +486,13 @@ func (x *Hello) GetServerTime() *timestamppb.Timestamp {
 		return x.ServerTime
 	}
 	return nil
+}
+
+func (x *Hello) GetGuest() bool {
+	if x != nil {
+		return x.Guest
+	}
+	return false
 }
 
 type GameStarted struct {
@@ -870,8 +880,10 @@ func (x *OpponentPresence) GetColor() Color {
 }
 
 type MatchFound struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GameId        string                 `protobuf:"bytes,1,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	GameId string                 `protobuf:"bytes,1,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
+	// color is the side the recipient plays.
+	Color         Color `protobuf:"varint,2,opt,name=color,proto3,enum=monarch.v1.Color" json:"color,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -913,11 +925,20 @@ func (x *MatchFound) GetGameId() string {
 	return ""
 }
 
+func (x *MatchFound) GetColor() Color {
+	if x != nil {
+		return x.Color
+	}
+	return Color_COLOR_UNSPECIFIED
+}
+
 type QueueStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	InQueue       bool                   `protobuf:"varint,1,opt,name=in_queue,json=inQueue,proto3" json:"in_queue,omitempty"`
 	WaitedSeconds uint32                 `protobuf:"varint,2,opt,name=waited_seconds,json=waitedSeconds,proto3" json:"waited_seconds,omitempty"`
 	PlayersInPool uint32                 `protobuf:"varint,3,opt,name=players_in_pool,json=playersInPool,proto3" json:"players_in_pool,omitempty"`
+	TimeControl   *TimeControl           `protobuf:"bytes,4,opt,name=time_control,json=timeControl,proto3" json:"time_control,omitempty"`
+	Rated         bool                   `protobuf:"varint,5,opt,name=rated,proto3" json:"rated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -971,6 +992,20 @@ func (x *QueueStatus) GetPlayersInPool() uint32 {
 		return x.PlayersInPool
 	}
 	return 0
+}
+
+func (x *QueueStatus) GetTimeControl() *TimeControl {
+	if x != nil {
+		return x.TimeControl
+	}
+	return nil
+}
+
+func (x *QueueStatus) GetRated() bool {
+	if x != nil {
+		return x.Rated
+	}
+	return false
 }
 
 type PointsChanged struct {
@@ -1089,6 +1124,7 @@ type Announcement struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
 	Maintenance   bool                   `protobuf:"varint,2,opt,name=maintenance,proto3" json:"maintenance,omitempty"`
+	Banner        string                 `protobuf:"bytes,3,opt,name=banner,proto3" json:"banner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1135,6 +1171,13 @@ func (x *Announcement) GetMaintenance() bool {
 		return x.Maintenance
 	}
 	return false
+}
+
+func (x *Announcement) GetBanner() string {
+	if x != nil {
+		return x.Banner
+	}
+	return ""
 }
 
 type AdminStats struct {
@@ -1459,11 +1502,12 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\x13progression_updated\x18\x17 \x01(\v2\x1e.monarch.v1.ProgressionUpdatedH\x00R\x12progressionUpdated\x12B\n" +
 	"\x0ereward_granted\x18\x18 \x01(\v2\x19.monarch.v1.RewardGrantedH\x00R\rrewardGranted\x12B\n" +
 	"\x0ereward_revoked\x18\x19 \x01(\v2\x19.monarch.v1.RewardRevokedH\x00R\rrewardRevokedB\t\n" +
-	"\apayload\"i\n" +
+	"\apayload\"\x7f\n" +
 	"\x05Hello\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12;\n" +
 	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"serverTime\"3\n" +
+	"serverTime\x12\x14\n" +
+	"\x05guest\x18\x03 \x01(\bR\x05guest\"3\n" +
 	"\vGameStarted\x12$\n" +
 	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"\xdb\x01\n" +
 	"\bMoveMade\x12\x17\n" +
@@ -1491,24 +1535,28 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\x10OpponentPresence\x12\x17\n" +
 	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
 	"\x06online\x18\x02 \x01(\bR\x06online\x12'\n" +
-	"\x05color\x18\x03 \x01(\x0e2\x11.monarch.v1.ColorR\x05color\"%\n" +
+	"\x05color\x18\x03 \x01(\x0e2\x11.monarch.v1.ColorR\x05color\"N\n" +
 	"\n" +
 	"MatchFound\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"w\n" +
+	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12'\n" +
+	"\x05color\x18\x02 \x01(\x0e2\x11.monarch.v1.ColorR\x05color\"\xc9\x01\n" +
 	"\vQueueStatus\x12\x19\n" +
 	"\bin_queue\x18\x01 \x01(\bR\ainQueue\x12%\n" +
 	"\x0ewaited_seconds\x18\x02 \x01(\rR\rwaitedSeconds\x12&\n" +
-	"\x0fplayers_in_pool\x18\x03 \x01(\rR\rplayersInPool\"W\n" +
+	"\x0fplayers_in_pool\x18\x03 \x01(\rR\rplayersInPool\x12:\n" +
+	"\ftime_control\x18\x04 \x01(\v2\x17.monarch.v1.TimeControlR\vtimeControl\x12\x14\n" +
+	"\x05rated\x18\x05 \x01(\bR\x05rated\"W\n" +
 	"\rPointsChanged\x12\x14\n" +
 	"\x05delta\x18\x01 \x01(\x03R\x05delta\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"Y\n" +
 	"\rAccountBanned\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x120\n" +
-	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"J\n" +
+	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"b\n" +
 	"\fAnnouncement\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\x12 \n" +
-	"\vmaintenance\x18\x02 \x01(\bR\vmaintenance\"u\n" +
+	"\vmaintenance\x18\x02 \x01(\bR\vmaintenance\x12\x16\n" +
+	"\x06banner\x18\x03 \x01(\tR\x06banner\"u\n" +
 	"\n" +
 	"AdminStats\x12!\n" +
 	"\fonline_users\x18\x01 \x01(\rR\vonlineUsers\x12!\n" +
@@ -1580,8 +1628,9 @@ var file_monarch_v1_realtime_proto_goTypes = []any{
 	(Color)(0),                    // 23: monarch.v1.Color
 	(GameResult)(0),               // 24: monarch.v1.GameResult
 	(Termination)(0),              // 25: monarch.v1.Termination
-	(RatingCategory)(0),           // 26: monarch.v1.RatingCategory
-	(RankTier)(0),                 // 27: monarch.v1.RankTier
+	(*TimeControl)(nil),           // 26: monarch.v1.TimeControl
+	(RatingCategory)(0),           // 27: monarch.v1.RatingCategory
+	(RankTier)(0),                 // 28: monarch.v1.RankTier
 }
 var file_monarch_v1_realtime_proto_depIdxs = []int32{
 	19, // 0: monarch.v1.IssueTicketResponse.expires_at:type_name -> google.protobuf.Timestamp
@@ -1611,16 +1660,18 @@ var file_monarch_v1_realtime_proto_depIdxs = []int32{
 	24, // 24: monarch.v1.GameEnded.result:type_name -> monarch.v1.GameResult
 	25, // 25: monarch.v1.GameEnded.termination:type_name -> monarch.v1.Termination
 	23, // 26: monarch.v1.OpponentPresence.color:type_name -> monarch.v1.Color
-	19, // 27: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
-	26, // 28: monarch.v1.ProgressionUpdated.category:type_name -> monarch.v1.RatingCategory
-	27, // 29: monarch.v1.ProgressionUpdated.tier:type_name -> monarch.v1.RankTier
-	0,  // 30: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
-	1,  // 31: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
-	31, // [31:32] is the sub-list for method output_type
-	30, // [30:31] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	23, // 27: monarch.v1.MatchFound.color:type_name -> monarch.v1.Color
+	26, // 28: monarch.v1.QueueStatus.time_control:type_name -> monarch.v1.TimeControl
+	19, // 29: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
+	27, // 30: monarch.v1.ProgressionUpdated.category:type_name -> monarch.v1.RatingCategory
+	28, // 31: monarch.v1.ProgressionUpdated.tier:type_name -> monarch.v1.RankTier
+	0,  // 32: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
+	1,  // 33: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
+	33, // [33:34] is the sub-list for method output_type
+	32, // [32:33] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_realtime_proto_init() }

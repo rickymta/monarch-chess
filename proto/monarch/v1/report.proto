@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "monarch/v1/common.proto";
 
@@ -36,13 +37,21 @@ message Report {
   ReportStatus status = 7;
   google.protobuf.Timestamp created_at = 8;
   google.protobuf.Timestamp handled_at = 9;
+  UserSummary handled_by = 10;
+  string note = 11;
 }
 
 message ReportPlayerRequest {
-  string user_id = 1;
-  string game_id = 2;
-  ReportReason reason = 3;
-  string details = 4;
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string game_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  ReportReason reason = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string details = 4 [(buf.validate.field).string.max_len = 1000];
 }
 
 message ReportPlayerResponse {

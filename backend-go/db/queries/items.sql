@@ -34,3 +34,26 @@ UPDATE users SET
     loadout_board = sqlc.narg('board'),
     updated_at = now()
 WHERE id = @id;
+
+-- name: AdminListCatalogItems :many
+-- Kind order (3D pieces, 2D pieces, boards) must match ListEnabledCatalogItems in shop.sql.
+SELECT * FROM catalog_items
+ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id;
+
+-- name: AdminLockCatalogItem :one
+SELECT * FROM catalog_items WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: AdminUpdateCatalogItem :one
+UPDATE catalog_items SET name = @name, price = @price, enabled = @enabled, sort_order = @sort_order
+WHERE id = @id
+RETURNING *;
+
+-- name: AdminCatalogSales :many
+-- Kind order must match ListEnabledCatalogItems in shop.sql.
+SELECT c.id AS item_id, c.name,
+       count(g.id)::bigint AS purchases,
+       COALESCE(sum(g.price), 0)::bigint AS points_spent
+FROM catalog_items c
+LEFT JOIN item_grants g ON g.item_id = c.id AND g.source = 'purchase'
+GROUP BY c.id, c.name, c.kind, c.sort_order
+ORDER BY CASE c.kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, c.sort_order, c.id;

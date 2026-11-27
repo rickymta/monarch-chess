@@ -18,10 +18,16 @@ RETURNING *;
 UPDATE users SET password_hash = @password_hash, updated_at = now() WHERE id = @id;
 
 -- name: MarkEmailVerified :exec
-UPDATE users SET email_verified_at = @at, updated_at = now() WHERE id = @id;
+UPDATE users SET email_verified_at = @at, updated_at = @at WHERE id = @id;
 
 -- name: SetUserRole :exec
-UPDATE users SET role = @role, updated_at = now() WHERE id = @id;
+UPDATE users SET role = @role, updated_at = @now WHERE id = @id;
 
 -- name: CountAdmins :one
 SELECT count(*) FROM users WHERE role = 'admin';
+
+-- name: ListUsersByIDs :many
+SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
+
+-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = @id);

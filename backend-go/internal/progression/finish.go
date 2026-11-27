@@ -50,7 +50,7 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := store.New(tx)
-	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindFinish, Now: ts(now)}); errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindFinish, Now: ts(now), MaxAttempts: MaxAttempts}); errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
 		return false, fmt.Errorf("lock outbox: %w", err)
@@ -60,7 +60,8 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 		return false, fmt.Errorf("get game: %w", err)
 	}
 	var sides []*side
-	if g.Status == "finished" && g.WhiteID.Valid && g.BlackID.Valid {
+	// An annulled game never counted: skip it (the annul row then has nothing to reverse).
+	if g.Status == "finished" && g.Termination.String != "annulled" && g.WhiteID.Valid && g.BlackID.Valid {
 		sides, err = w.apply(ctx, q, g, snap, now)
 		if errors.Is(err, errSeasonNotReady) {
 			_ = tx.Rollback(ctx)
@@ -191,7 +192,7 @@ const notReadyDelay = 5 * time.Second
 
 // rankSeason returns the season a game's rank counts in, or "" when the game
 // does not count (closed or long-gone season). It takes FOR SHARE on the
-// seasons row so a concurrent rollover (FOR UPDATE) cannot close the season
+// seasons row so a concurrent rollover (FOR NO KEY UPDATE) cannot close the season
 // under us. Lock order: outbox, users asc, seasons, season_ranks asc.
 func (w *Worker) rankSeason(ctx context.Context, q *store.Queries, g store.Game, now time.Time) (string, error) {
 	ended := now

@@ -1,0 +1,213 @@
+import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import {
+  AccountService,
+  Color,
+  GameSchema,
+  GameService,
+  MeSchema,
+  RealtimeService,
+  UserSummarySchema,
+} from "@monarch/api";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderApp } from "@/test/render";
+
+class FakeWebSocket {
+  onmessage = null;
+  onclose = null;
+  send = vi.fn();
+  close = vi.fn();
+}
+
+beforeEach(() => vi.stubGlobal("WebSocket", FakeWebSocket));
+afterEach(() => vi.unstubAllGlobals());
+
+/** The create-room card; the lobby has other cards with the same preset buttons and switch. */
+const createCard = async () => within(await screen.findByRole("region", { name: "Tạo phòng" }));
+
+const makeMe = (emailVerified: boolean, activeGameId = "") =>
+  create(MeSchema, {
+    user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
+    emailVerified,
+    activeGameId,
+  });
+
+function transportWith(
+  me: ReturnType<typeof makeMe>,
+  game: Record<string, unknown> = {},
+  extra: Record<string, unknown> = {},
+) {
+  return createRouterTransport(({ service }) => {
+    service(AccountService, { getMe: () => ({ me }) });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, {
+      getGame: () => ({ game: create(GameSchema, { id: "g1" }) }),
+      ...game,
+    } as never);
+    void extra;
+  });
+}
+
+it("creates a rated 3+2 room as white and opens the game page", async () => {
+  const createRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g1", code: "ABC" }) }));
+  const { router } = renderApp("/", transportWith(makeMe(true), { createRoom }));
+  fireEvent.click((await createCard()).getByRole("button", { name: "3+2" }));
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Tạo phòng" })).getByRole("switch", {
+      name: "Tính Elo",
+    }),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "Trắng" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/van/g1"));
+  expect(createRoom).toHaveBeenCalledWith(
+    expect.objectContaining({
+      timeControl: expect.objectContaining({ initialSeconds: 180, incrementSeconds: 2 }),
+      rated: true,
+      preferredColor: Color.WHITE,
+    }),
+    expect.anything(),
+  );
+});
+
+it("lets an unverified user create a rated room", async () => {
+  const createRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g1", code: "ABC" }) }));
+  renderApp("/", transportWith(makeMe(false), { createRoom }));
+  const card = await createCard();
+  const sw = card.getByRole("switch", { name: "Tính Elo" });
+  expect(sw).toBeEnabled();
+  fireEvent.click(card.getByRole("button", { name: "3+2" }));
+  fireEvent.click(sw);
+  expect(sw).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(card.getByRole("button", { name: "Tạo phòng" }));
+  await waitFor(() =>
+    expect(createRoom).toHaveBeenCalledWith(
+      expect.objectContaining({ rated: true }),
+      expect.anything(),
+    ),
+  );
+});
+
+it("turns rating off and locks it when choosing unlimited", async () => {
+  renderApp("/", transportWith(makeMe(true)));
+  const sw = (await createCard()).getByRole("switch", { name: "Tính Elo" });
+  fireEvent.click(sw);
+  expect(sw).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Tạo phòng" })).getByRole("button", {
+      name: "Không giới hạn",
+    }),
+  );
+  expect(sw).toHaveAttribute("aria-checked", "false");
+  expect(sw).toBeDisabled();
+});
+
+it("shows the server message when joining a room is refused", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
+  });
+  renderApp("/", transportWith(makeMe(false), { joinRoom }));
+  fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
+  fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
+  expect(
+    await screen.findByText("Không tìm thấy phòng hoặc phòng đã bắt đầu."),
+  ).toBeInTheDocument();
+});
+
+it("shows an active-game banner with a way back", async () => {
+  renderApp("/", transportWith(makeMe(true, "g9")));
+  expect(await screen.findByText("Bạn đang có ván dở")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Quay lại" })).toHaveAttribute("href", "/van/g9");
+});
+
+it("join link: joins once and replaces with the game page", async () => {
+  const joinRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g2" }) }));
+  const { router } = renderApp("/phong/XYZ", transportWith(makeMe(true), { joinRoom }), {
+    strict: true,
+  });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/van/g2"));
+  expect(joinRoom).toHaveBeenCalledTimes(1);
+});
+
+it("join link on my own room goes to my active game", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Bạn không thể vào phòng của chính mình.", Code.FailedPrecondition);
+  });
+  const { router } = renderApp("/phong/XYZ", transportWith(makeMe(true, "g7"), { joinRoom }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/van/g7"));
+});
+
+it("join link failure shows the message and a link home", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
+  });
+  renderApp("/phong/XYZ", transportWith(makeMe(true), { joinRoom }));
+  expect(
+    await screen.findByText("Không tìm thấy phòng hoặc phòng đã bắt đầu."),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Về sảnh" })).toHaveAttribute("href", "/");
+});
+
+it("join link with an unfinished game shows the message and a way back", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Bạn đang có một ván chưa kết thúc.", Code.FailedPrecondition);
+  });
+  const { router } = renderApp("/phong/XYZ", transportWith(makeMe(true, "g5"), { joinRoom }));
+  expect(await screen.findByText("Bạn đang có một ván chưa kết thúc.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Quay lại ván" })).toHaveAttribute("href", "/van/g5");
+  expect(router.state.location.pathname).toBe("/phong/XYZ");
+});
+
+it("lobby join card with an unfinished game links back to it", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Bạn đang có một ván chưa kết thúc.", Code.FailedPrecondition);
+  });
+  renderApp("/", transportWith(makeMe(true, "g5"), { joinRoom }));
+  fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
+  fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
+  expect(await screen.findByText(/Bạn đang có một ván chưa kết thúc\./)).toBeInTheDocument();
+  expect(screen.getAllByRole("link", { name: "Quay lại ván" }).length).toBeGreaterThan(0);
+});
+
+it("a new invite code on the same join page joins that room too", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
+  });
+  const { router } = renderApp("/phong/AAA", transportWith(makeMe(true), { joinRoom }));
+  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(1));
+  await act(() => router.navigate({ to: "/phong/$code", params: { code: "BBB" } }));
+  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(2));
+  expect(joinRoom).toHaveBeenLastCalledWith(
+    expect.objectContaining({ code: "BBB" }),
+    expect.anything(),
+  );
+});
+
+it("refreshes me after joining a room from the lobby", async () => {
+  const getMe = vi.fn(() => ({ me: makeMe(true) }));
+  // No game in the reply keeps us on the lobby, so only the join itself can refetch me.
+  const joinRoom = vi.fn(() => ({}));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, { joinRoom } as never);
+  });
+  renderApp("/", transport);
+  fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
+  await new Promise((r) => setTimeout(r, 20));
+  const before = getMe.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
+  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(getMe.mock.calls.length).toBeGreaterThan(before));
+});
+
+it("shows the Vietnamese fallback when creating a room is refused without a message", async () => {
+  const createRoom = vi.fn(() => {
+    throw new ConnectError("", Code.PermissionDenied);
+  });
+  renderApp("/", transportWith(makeMe(true), { createRoom }));
+  fireEvent.click((await createCard()).getByRole("switch", { name: "Tính Elo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
+  expect(await screen.findByText("Bạn không có quyền làm việc này")).toBeInTheDocument();
+});

@@ -1,0 +1,228 @@
+@import "tailwindcss";
+@import "@monarch/ui/tokens.css";
+
+@theme {
+  --color-background: var(--mk-bg);
+  --color-card: var(--mk-surface);
+  --color-foreground: var(--mk-text);
+  --color-primary: var(--mk-gold);
+  --color-primary-foreground: var(--mk-bg);
+  --color-border: var(--mk-border);
+  --color-muted-foreground: var(--mk-muted);
+  --color-destructive: var(--mk-danger);
+  --font-heading: var(--mk-font-heading);
+  --font-sans: var(--mk-font-body);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+}
+
+/*
+ * Room focus layout ("Toàn màn hình"): a CSS layout, not the browser Fullscreen API.
+ * App chrome (header, banners, mobile tab bar) is hidden; the room becomes a fixed overlay.
+ * Wide screens: a square board column of 100dvh on the left, controls and player bars on the right.
+ * Portrait or narrow screens (aspect ratio <= 1, or narrower than 40rem): one column that scrolls
+ * as a whole, in the order top bar, board (min(100%, 100dvh - 8rem) so both bars fit beside it on
+ * phones), bottom bar, toolbar, aside. Between those and 100dvh + 20rem the board shrinks to leave
+ * the right column its 20rem; very short landscape screens let the whole room scroll.
+ */
+body:has(.room-expanded) {
+  overflow: hidden;
+}
+
+.app-shell:has(.room-expanded) > :not(main) {
+  display: none;
+}
+
+.room-expanded {
+  --focus-side-min: 20rem;
+  --focus-board: min(100vh, calc(100vw - var(--focus-side-min)));
+  --focus-board: min(100dvh, calc(100vw - var(--focus-side-min)));
+  --focus-pad: clamp(0.75rem, 2vw, 1.5rem);
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--color-background);
+  display: grid;
+  grid-template-columns: var(--focus-board) minmax(var(--focus-side-min), 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "board tools"
+    "board top"
+    "board side"
+    "board bottom";
+  gap: 0;
+}
+
+/* The board column's children become grid items of the room. */
+.room-expanded .room-board-col {
+  display: contents;
+}
+
+/* The column's space-y margins would push grid items off the 100dvh rows. */
+.room-expanded .room-board-col > * {
+  margin-block: 0;
+}
+
+.room-expanded .room-board-cell {
+  grid-area: board;
+  width: var(--focus-board);
+  height: 100vh;
+  height: 100dvh;
+  align-self: center;
+  /* Narrow landscape: the square is narrower than the viewport is tall, so centre it. */
+  display: grid;
+  align-content: center;
+}
+
+.room-expanded .room-board-box {
+  width: 100%;
+  height: auto;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+}
+
+.room-expanded .room-toolbar,
+.room-expanded .room-bar-top,
+.room-expanded .room-bar-bottom,
+.room-expanded .room-side {
+  justify-self: start;
+  width: 100%;
+  max-width: 40rem;
+  min-width: 0;
+  padding-inline: var(--focus-pad) max(var(--focus-pad), env(safe-area-inset-right));
+}
+
+.room-expanded .room-toolbar {
+  grid-area: tools;
+  padding-top: max(var(--focus-pad), env(safe-area-inset-top));
+  padding-bottom: 0.5rem;
+}
+
+.room-expanded .room-bar-top {
+  grid-area: top;
+  padding-bottom: 0.5rem;
+}
+
+.room-expanded .room-bar-bottom {
+  grid-area: bottom;
+  padding-top: 0.5rem;
+  padding-bottom: max(var(--focus-pad), env(safe-area-inset-bottom));
+}
+
+.room-expanded .room-side {
+  grid-area: side;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* The toolbar is the top row here, so the picker opens downward over the aside. */
+.room-expanded .room-display-panel {
+  top: 100%;
+  bottom: auto;
+  margin-top: 0.25rem;
+  margin-bottom: 0;
+  z-index: 40;
+}
+
+.room-expanded .room-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  /* The aside (or the whole room in one column) is the only scroller. */
+  max-height: none;
+  overflow: visible;
+}
+
+.room-expanded .room-move-list > div {
+  display: grid;
+  grid-template-columns: minmax(1.2rem, auto) repeat(2, minmax(0, 1fr));
+  gap: 0.1rem;
+}
+
+/* Very short landscape: the fixed rows could squeeze the aside to nothing, so the room scrolls. */
+@media (max-height: 26rem) {
+  .room-expanded {
+    overflow-y: auto;
+  }
+  .room-expanded .room-side {
+    min-height: 6rem;
+  }
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 40rem) {
+  .room-expanded {
+    --focus-board: calc(100vh - 8rem);
+    --focus-board: calc(100dvh - 8rem);
+    overflow-x: hidden;
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "top"
+      "board"
+      "bottom"
+      "tools"
+      "side";
+    grid-auto-rows: auto;
+    align-content: start;
+  }
+  /* Sized from 100% (not 100vw) so a classic scrollbar never clips the board's edge. */
+  .room-expanded .room-board-cell {
+    justify-self: center;
+    width: min(100%, var(--focus-board));
+    height: auto;
+    align-self: start;
+  }
+  .room-expanded .room-toolbar,
+  .room-expanded .room-bar-top,
+  .room-expanded .room-bar-bottom,
+  .room-expanded .room-side {
+    justify-self: center;
+    padding-inline: max(var(--focus-pad), env(safe-area-inset-left))
+      max(var(--focus-pad), env(safe-area-inset-right));
+  }
+  .room-expanded .room-bar-top {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+  .room-expanded .room-toolbar {
+    padding-top: 0.5rem;
+  }
+  .room-expanded .room-bar-bottom {
+    padding-bottom: 0;
+  }
+  .room-expanded .room-side {
+    overflow: visible;
+    padding-bottom: max(var(--focus-pad), env(safe-area-inset-bottom));
+  }
+  .room-expanded .room-display-panel {
+    top: auto;
+    bottom: 100%;
+    margin-top: 0;
+    margin-bottom: 0.25rem;
+  }
+}
+
+/* Orbit hint wording follows the input type: mouse users hold the right button, touch drags. */
+.orbit-hint-coarse {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .orbit-hint-fine {
+    display: none;
+  }
+  .orbit-hint-coarse {
+    display: inline;
+  }
+}

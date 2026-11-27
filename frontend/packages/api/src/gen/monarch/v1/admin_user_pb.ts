@@ -4,17 +4,22 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { PageInfo, PageRequest, Rating, RatingCategory, Role, UserSummary } from "./common_pb.js";
 import { file_monarch_v1_common } from "./common_pb.js";
+import type { Report } from "./report_pb.js";
+import { file_monarch_v1_report } from "./report_pb.js";
+import type { PointTransaction } from "./shop_pb.js";
+import { file_monarch_v1_shop } from "./shop_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file monarch/v1/admin_user.proto.
  */
 export const file_monarch_v1_admin_user: GenFile = /*@__PURE__*/
-  fileDesc("Chttb25hcmNoL3YxL2FkbWluX3VzZXIucHJvdG8SCm1vbmFyY2gudjEihAIKCUFkbWluVXNlchIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRINCgVlbWFpbBgCIAEoCRIWCg5lbWFpbF92ZXJpZmllZBgDIAEoCBIOCgZwb2ludHMYBCABKAMSIwoHcmF0aW5ncxgFIAMoCzISLm1vbmFyY2gudjEuUmF0aW5nEjAKDGJhbm5lZF91bnRpbBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKYmFuX3JlYXNvbhgHIAEoCRIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ9ChBMaXN0VXNlcnNSZXF1ZXN0EiUKBHBhZ2UYASABKAsyFy5tb25hcmNoLnYxLlBhZ2VSZXF1ZXN0Eg0KBXF1ZXJ5GAIgASgJEh4KBHJvbGUYAyABKA4yEC5tb25hcmNoLnYxLlJvbGUSEwoLYmFubmVkX29ubHkYBCABKAgiXQoRTGlzdFVzZXJzUmVzcG9uc2USJAoFdXNlcnMYASADKAsyFS5tb25hcmNoLnYxLkFkbWluVXNlchIiCgRwYWdlGAIgASgLMhQubW9uYXJjaC52MS5QYWdlSW5mbyIhCg5HZXRVc2VyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIjYKD0dldFVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIiXAoOQmFuVXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkSKQoFdW50aWwYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjYKD0JhblVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIiMwoQVW5iYW5Vc2VyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSI4ChFVbmJhblVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIiPAoZUmV2b2tlVXNlclNlc3Npb25zUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSItChpSZXZva2VVc2VyU2Vzc2lvbnNSZXNwb25zZRIPCgdyZXZva2VkGAEgASgNIkUKE0FkanVzdFBvaW50c1JlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVkZWx0YRgCIAEoAxIOCgZyZWFzb24YAyABKAkiJwoUQWRqdXN0UG9pbnRzUmVzcG9uc2USDwoHYmFsYW5jZRgBIAEoAyJjChJSZXNldFJhdGluZ1JlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIsCghjYXRlZ29yeRgCIAEoDjIaLm1vbmFyY2gudjEuUmF0aW5nQ2F0ZWdvcnkSDgoGcmVhc29uGAMgASgJIjoKE1Jlc2V0UmF0aW5nUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLm1vbmFyY2gudjEuQWRtaW5Vc2VyIikKFlZlcmlmeVVzZXJFbWFpbFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSI+ChdWZXJpZnlVc2VyRW1haWxSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIiVQoSU2V0VXNlclJvbGVSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSHgoEcm9sZRgCIAEoDjIQLm1vbmFyY2gudjEuUm9sZRIOCgZyZWFzb24YAyABKAkiOgoTU2V0VXNlclJvbGVSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIy4gUKEEFkbWluVXNlclNlcnZpY2USSAoJTGlzdFVzZXJzEhwubW9uYXJjaC52MS5MaXN0VXNlcnNSZXF1ZXN0Gh0ubW9uYXJjaC52MS5MaXN0VXNlcnNSZXNwb25zZRJCCgdHZXRVc2VyEhoubW9uYXJjaC52MS5HZXRVc2VyUmVxdWVzdBobLm1vbmFyY2gudjEuR2V0VXNlclJlc3BvbnNlEkIKB0JhblVzZXISGi5tb25hcmNoLnYxLkJhblVzZXJSZXF1ZXN0GhsubW9uYXJjaC52MS5CYW5Vc2VyUmVzcG9uc2USSAoJVW5iYW5Vc2VyEhwubW9uYXJjaC52MS5VbmJhblVzZXJSZXF1ZXN0Gh0ubW9uYXJjaC52MS5VbmJhblVzZXJSZXNwb25zZRJjChJSZXZva2VVc2VyU2Vzc2lvbnMSJS5tb25hcmNoLnYxLlJldm9rZVVzZXJTZXNzaW9uc1JlcXVlc3QaJi5tb25hcmNoLnYxLlJldm9rZVVzZXJTZXNzaW9uc1Jlc3BvbnNlElEKDEFkanVzdFBvaW50cxIfLm1vbmFyY2gudjEuQWRqdXN0UG9pbnRzUmVxdWVzdBogLm1vbmFyY2gudjEuQWRqdXN0UG9pbnRzUmVzcG9uc2USTgoLUmVzZXRSYXRpbmcSHi5tb25hcmNoLnYxLlJlc2V0UmF0aW5nUmVxdWVzdBofLm1vbmFyY2gudjEuUmVzZXRSYXRpbmdSZXNwb25zZRJaCg9WZXJpZnlVc2VyRW1haWwSIi5tb25hcmNoLnYxLlZlcmlmeVVzZXJFbWFpbFJlcXVlc3QaIy5tb25hcmNoLnYxLlZlcmlmeVVzZXJFbWFpbFJlc3BvbnNlEk4KC1NldFVzZXJSb2xlEh4ubW9uYXJjaC52MS5TZXRVc2VyUm9sZVJlcXVlc3QaHy5tb25hcmNoLnYxLlNldFVzZXJSb2xlUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_google_protobuf_timestamp, file_monarch_v1_common]);
+  fileDesc("Chttb25hcmNoL3YxL2FkbWluX3VzZXIucHJvdG8SCm1vbmFyY2gudjEi0QIKCUFkbWluVXNlchIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRINCgVlbWFpbBgCIAEoCRIWCg5lbWFpbF92ZXJpZmllZBgDIAEoCBIOCgZwb2ludHMYBCABKAMSIwoHcmF0aW5ncxgFIAMoCzISLm1vbmFyY2gudjEuUmF0aW5nEjAKDGJhbm5lZF91bnRpbBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKYmFuX3JlYXNvbhgHIAEoCRIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJ4cBgJIAEoAxINCgVsZXZlbBgKIAEoDRIwCgxsYXN0X3NlZW5fYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIvwBCgxBZG1pblNlc3Npb24SCgoCaWQYASABKAkSLgoKY3JlYXRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXZva2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJpcBgGIAEoCRISCgp1c2VyX2FnZW50GAcgASgJIrECCglCYW5SZWNvcmQSCgoCaWQYASABKAkSKgoJYmFubmVkX2J5GAIgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIOCgZyZWFzb24YAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFdW50aWwYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXBlcm1hbmVudBgGIAEoCBItCglsaWZ0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKCWxpZnRlZF9ieRgIIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSEwoLbGlmdF9yZWFzb24YCSABKAkikAEKEExpc3RVc2Vyc1JlcXVlc3QSJQoEcGFnZRgBIAEoCzIXLm1vbmFyY2gudjEuUGFnZVJlcXVlc3QSFgoFcXVlcnkYAiABKAlCB7pIBHICGEASKAoEcm9sZRgDIAEoDjIQLm1vbmFyY2gudjEuUm9sZUIIukgFggECEAESEwoLYmFubmVkX29ubHkYBCABKAgiXQoRTGlzdFVzZXJzUmVzcG9uc2USJAoFdXNlcnMYASADKAsyFS5tb25hcmNoLnYxLkFkbWluVXNlchIiCgRwYWdlGAIgASgLMhQubW9uYXJjaC52MS5QYWdlSW5mbyIrCg5HZXRVc2VyUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABASLoAQoPR2V0VXNlclJlc3BvbnNlEiMKBHVzZXIYASABKAsyFS5tb25hcmNoLnYxLkFkbWluVXNlchIyCgx0cmFuc2FjdGlvbnMYAiADKAsyHC5tb25hcmNoLnYxLlBvaW50VHJhbnNhY3Rpb24SKgoIc2Vzc2lvbnMYAyADKAsyGC5tb25hcmNoLnYxLkFkbWluU2Vzc2lvbhIrCg9yZXBvcnRzX2FnYWluc3QYBCADKAsyEi5tb25hcmNoLnYxLlJlcG9ydBIjCgRiYW5zGAUgAygLMhUubW9uYXJjaC52MS5CYW5SZWNvcmQihQEKDkJhblVzZXJSZXF1ZXN0EhkKB3VzZXJfaWQYASABKAlCCLpIBXIDsAEBEhoKBnJlYXNvbhgCIAEoCUIKukgHcgUQARj0AxIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcGVybWFuZW50GAQgASgIIjYKD0JhblVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIiSQoQVW5iYW5Vc2VyUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARIaCgZyZWFzb24YAiABKAlCCrpIB3IFEAEY9AMiOAoRVW5iYW5Vc2VyUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLm1vbmFyY2gudjEuQWRtaW5Vc2VyIlAKGVJldm9rZVVzZXJTZXNzaW9uc1JlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESGAoGcmVhc29uGAIgASgJQgi6SAVyAxj0AyItChpSZXZva2VVc2VyU2Vzc2lvbnNSZXNwb25zZRIPCgdyZXZva2VkGAEgASgNIlsKE0FkanVzdFBvaW50c1JlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESDQoFZGVsdGEYAiABKAMSGgoGcmVhc29uGAMgASgJQgq6SAdyBRABGPQDIicKFEFkanVzdFBvaW50c1Jlc3BvbnNlEg8KB2JhbGFuY2UYASABKAMihQEKElJlc2V0UmF0aW5nUmVxdWVzdBIZCgd1c2VyX2lkGAEgASgJQgi6SAVyA7ABARI4CghjYXRlZ29yeRgCIAEoDjIaLm1vbmFyY2gudjEuUmF0aW5nQ2F0ZWdvcnlCCrpIB4IBBBABIAASGgoGcmVhc29uGAMgASgJQgq6SAdyBRABGPQDIjoKE1Jlc2V0UmF0aW5nUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLm1vbmFyY2gudjEuQWRtaW5Vc2VyIk0KFlZlcmlmeVVzZXJFbWFpbFJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESGAoGcmVhc29uGAIgASgJQgi6SAVyAxj0AyI+ChdWZXJpZnlVc2VyRW1haWxSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUubW9uYXJjaC52MS5BZG1pblVzZXIidwoSU2V0VXNlclJvbGVSZXF1ZXN0EhkKB3VzZXJfaWQYASABKAlCCLpIBXIDsAEBEioKBHJvbGUYAiABKA4yEC5tb25hcmNoLnYxLlJvbGVCCrpIB4IBBBABIAASGgoGcmVhc29uGAMgASgJQgq6SAdyBRABGPQDIjoKE1NldFVzZXJSb2xlUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLm1vbmFyY2gudjEuQWRtaW5Vc2VyMuIFChBBZG1pblVzZXJTZXJ2aWNlEkgKCUxpc3RVc2VycxIcLm1vbmFyY2gudjEuTGlzdFVzZXJzUmVxdWVzdBodLm1vbmFyY2gudjEuTGlzdFVzZXJzUmVzcG9uc2USQgoHR2V0VXNlchIaLm1vbmFyY2gudjEuR2V0VXNlclJlcXVlc3QaGy5tb25hcmNoLnYxLkdldFVzZXJSZXNwb25zZRJCCgdCYW5Vc2VyEhoubW9uYXJjaC52MS5CYW5Vc2VyUmVxdWVzdBobLm1vbmFyY2gudjEuQmFuVXNlclJlc3BvbnNlEkgKCVVuYmFuVXNlchIcLm1vbmFyY2gudjEuVW5iYW5Vc2VyUmVxdWVzdBodLm1vbmFyY2gudjEuVW5iYW5Vc2VyUmVzcG9uc2USYwoSUmV2b2tlVXNlclNlc3Npb25zEiUubW9uYXJjaC52MS5SZXZva2VVc2VyU2Vzc2lvbnNSZXF1ZXN0GiYubW9uYXJjaC52MS5SZXZva2VVc2VyU2Vzc2lvbnNSZXNwb25zZRJRCgxBZGp1c3RQb2ludHMSHy5tb25hcmNoLnYxLkFkanVzdFBvaW50c1JlcXVlc3QaIC5tb25hcmNoLnYxLkFkanVzdFBvaW50c1Jlc3BvbnNlEk4KC1Jlc2V0UmF0aW5nEh4ubW9uYXJjaC52MS5SZXNldFJhdGluZ1JlcXVlc3QaHy5tb25hcmNoLnYxLlJlc2V0UmF0aW5nUmVzcG9uc2USWgoPVmVyaWZ5VXNlckVtYWlsEiIubW9uYXJjaC52MS5WZXJpZnlVc2VyRW1haWxSZXF1ZXN0GiMubW9uYXJjaC52MS5WZXJpZnlVc2VyRW1haWxSZXNwb25zZRJOCgtTZXRVc2VyUm9sZRIeLm1vbmFyY2gudjEuU2V0VXNlclJvbGVSZXF1ZXN0Gh8ubW9uYXJjaC52MS5TZXRVc2VyUm9sZVJlc3BvbnNlQipaKG1vbmFyY2gvYmFja2VuZC9nZW4vbW9uYXJjaC92MTttb25hcmNodjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common, file_monarch_v1_report, file_monarch_v1_shop]);
 
 /**
  * @generated from message monarch.v1.AdminUser
@@ -59,6 +64,21 @@ export type AdminUser = Message<"monarch.v1.AdminUser"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 8;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int64 xp = 9;
+   */
+  xp: bigint;
+
+  /**
+   * @generated from field: uint32 level = 10;
+   */
+  level: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_seen_at = 11;
+   */
+  lastSeenAt?: Timestamp | undefined;
 };
 
 /**
@@ -67,6 +87,112 @@ export type AdminUser = Message<"monarch.v1.AdminUser"> & {
  */
 export const AdminUserSchema: GenMessage<AdminUser> = /*@__PURE__*/
   messageDesc(file_monarch_v1_admin_user, 0);
+
+/**
+ * @generated from message monarch.v1.AdminSession
+ */
+export type AdminSession = Message<"monarch.v1.AdminSession"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 2;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_seen_at = 3;
+   */
+  lastSeenAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 4;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp revoked_at = 5;
+   */
+  revokedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string ip = 6;
+   */
+  ip: string;
+
+  /**
+   * @generated from field: string user_agent = 7;
+   */
+  userAgent: string;
+};
+
+/**
+ * Describes the message monarch.v1.AdminSession.
+ * Use `create(AdminSessionSchema)` to create a new message.
+ */
+export const AdminSessionSchema: GenMessage<AdminSession> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_admin_user, 1);
+
+/**
+ * @generated from message monarch.v1.BanRecord
+ */
+export type BanRecord = Message<"monarch.v1.BanRecord"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: monarch.v1.UserSummary banned_by = 2;
+   */
+  bannedBy?: UserSummary | undefined;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 4;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * Ignored by clients when permanent is true.
+   *
+   * @generated from field: google.protobuf.Timestamp until = 5;
+   */
+  until?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool permanent = 6;
+   */
+  permanent: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp lifted_at = 7;
+   */
+  liftedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: monarch.v1.UserSummary lifted_by = 8;
+   */
+  liftedBy?: UserSummary | undefined;
+
+  /**
+   * @generated from field: string lift_reason = 9;
+   */
+  liftReason: string;
+};
+
+/**
+ * Describes the message monarch.v1.BanRecord.
+ * Use `create(BanRecordSchema)` to create a new message.
+ */
+export const BanRecordSchema: GenMessage<BanRecord> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_admin_user, 2);
 
 /**
  * @generated from message monarch.v1.ListUsersRequest
@@ -98,7 +224,7 @@ export type ListUsersRequest = Message<"monarch.v1.ListUsersRequest"> & {
  * Use `create(ListUsersRequestSchema)` to create a new message.
  */
 export const ListUsersRequestSchema: GenMessage<ListUsersRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 1);
+  messageDesc(file_monarch_v1_admin_user, 3);
 
 /**
  * @generated from message monarch.v1.ListUsersResponse
@@ -120,7 +246,7 @@ export type ListUsersResponse = Message<"monarch.v1.ListUsersResponse"> & {
  * Use `create(ListUsersResponseSchema)` to create a new message.
  */
 export const ListUsersResponseSchema: GenMessage<ListUsersResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 2);
+  messageDesc(file_monarch_v1_admin_user, 4);
 
 /**
  * @generated from message monarch.v1.GetUserRequest
@@ -137,7 +263,7 @@ export type GetUserRequest = Message<"monarch.v1.GetUserRequest"> & {
  * Use `create(GetUserRequestSchema)` to create a new message.
  */
 export const GetUserRequestSchema: GenMessage<GetUserRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 3);
+  messageDesc(file_monarch_v1_admin_user, 5);
 
 /**
  * @generated from message monarch.v1.GetUserResponse
@@ -147,6 +273,32 @@ export type GetUserResponse = Message<"monarch.v1.GetUserResponse"> & {
    * @generated from field: monarch.v1.AdminUser user = 1;
    */
   user?: AdminUser | undefined;
+
+  /**
+   * Newest 50.
+   *
+   * @generated from field: repeated monarch.v1.PointTransaction transactions = 2;
+   */
+  transactions: PointTransaction[];
+
+  /**
+   * Newest 20.
+   *
+   * @generated from field: repeated monarch.v1.AdminSession sessions = 3;
+   */
+  sessions: AdminSession[];
+
+  /**
+   * Newest 20.
+   *
+   * @generated from field: repeated monarch.v1.Report reports_against = 4;
+   */
+  reportsAgainst: Report[];
+
+  /**
+   * @generated from field: repeated monarch.v1.BanRecord bans = 5;
+   */
+  bans: BanRecord[];
 };
 
 /**
@@ -154,7 +306,7 @@ export type GetUserResponse = Message<"monarch.v1.GetUserResponse"> & {
  * Use `create(GetUserResponseSchema)` to create a new message.
  */
 export const GetUserResponseSchema: GenMessage<GetUserResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 4);
+  messageDesc(file_monarch_v1_admin_user, 6);
 
 /**
  * @generated from message monarch.v1.BanUserRequest
@@ -171,11 +323,16 @@ export type BanUserRequest = Message<"monarch.v1.BanUserRequest"> & {
   reason: string;
 
   /**
-   * Unset means permanent.
+   * Ignored when permanent is true.
    *
    * @generated from field: google.protobuf.Timestamp until = 3;
    */
   until?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool permanent = 4;
+   */
+  permanent: boolean;
 };
 
 /**
@@ -183,7 +340,7 @@ export type BanUserRequest = Message<"monarch.v1.BanUserRequest"> & {
  * Use `create(BanUserRequestSchema)` to create a new message.
  */
 export const BanUserRequestSchema: GenMessage<BanUserRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 5);
+  messageDesc(file_monarch_v1_admin_user, 7);
 
 /**
  * @generated from message monarch.v1.BanUserResponse
@@ -200,7 +357,7 @@ export type BanUserResponse = Message<"monarch.v1.BanUserResponse"> & {
  * Use `create(BanUserResponseSchema)` to create a new message.
  */
 export const BanUserResponseSchema: GenMessage<BanUserResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 6);
+  messageDesc(file_monarch_v1_admin_user, 8);
 
 /**
  * @generated from message monarch.v1.UnbanUserRequest
@@ -222,7 +379,7 @@ export type UnbanUserRequest = Message<"monarch.v1.UnbanUserRequest"> & {
  * Use `create(UnbanUserRequestSchema)` to create a new message.
  */
 export const UnbanUserRequestSchema: GenMessage<UnbanUserRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 7);
+  messageDesc(file_monarch_v1_admin_user, 9);
 
 /**
  * @generated from message monarch.v1.UnbanUserResponse
@@ -239,7 +396,7 @@ export type UnbanUserResponse = Message<"monarch.v1.UnbanUserResponse"> & {
  * Use `create(UnbanUserResponseSchema)` to create a new message.
  */
 export const UnbanUserResponseSchema: GenMessage<UnbanUserResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 8);
+  messageDesc(file_monarch_v1_admin_user, 10);
 
 /**
  * @generated from message monarch.v1.RevokeUserSessionsRequest
@@ -261,7 +418,7 @@ export type RevokeUserSessionsRequest = Message<"monarch.v1.RevokeUserSessionsRe
  * Use `create(RevokeUserSessionsRequestSchema)` to create a new message.
  */
 export const RevokeUserSessionsRequestSchema: GenMessage<RevokeUserSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 9);
+  messageDesc(file_monarch_v1_admin_user, 11);
 
 /**
  * @generated from message monarch.v1.RevokeUserSessionsResponse
@@ -278,7 +435,7 @@ export type RevokeUserSessionsResponse = Message<"monarch.v1.RevokeUserSessionsR
  * Use `create(RevokeUserSessionsResponseSchema)` to create a new message.
  */
 export const RevokeUserSessionsResponseSchema: GenMessage<RevokeUserSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 10);
+  messageDesc(file_monarch_v1_admin_user, 12);
 
 /**
  * @generated from message monarch.v1.AdjustPointsRequest
@@ -305,7 +462,7 @@ export type AdjustPointsRequest = Message<"monarch.v1.AdjustPointsRequest"> & {
  * Use `create(AdjustPointsRequestSchema)` to create a new message.
  */
 export const AdjustPointsRequestSchema: GenMessage<AdjustPointsRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 11);
+  messageDesc(file_monarch_v1_admin_user, 13);
 
 /**
  * @generated from message monarch.v1.AdjustPointsResponse
@@ -322,7 +479,7 @@ export type AdjustPointsResponse = Message<"monarch.v1.AdjustPointsResponse"> & 
  * Use `create(AdjustPointsResponseSchema)` to create a new message.
  */
 export const AdjustPointsResponseSchema: GenMessage<AdjustPointsResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 12);
+  messageDesc(file_monarch_v1_admin_user, 14);
 
 /**
  * @generated from message monarch.v1.ResetRatingRequest
@@ -349,7 +506,7 @@ export type ResetRatingRequest = Message<"monarch.v1.ResetRatingRequest"> & {
  * Use `create(ResetRatingRequestSchema)` to create a new message.
  */
 export const ResetRatingRequestSchema: GenMessage<ResetRatingRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 13);
+  messageDesc(file_monarch_v1_admin_user, 15);
 
 /**
  * @generated from message monarch.v1.ResetRatingResponse
@@ -366,7 +523,7 @@ export type ResetRatingResponse = Message<"monarch.v1.ResetRatingResponse"> & {
  * Use `create(ResetRatingResponseSchema)` to create a new message.
  */
 export const ResetRatingResponseSchema: GenMessage<ResetRatingResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 14);
+  messageDesc(file_monarch_v1_admin_user, 16);
 
 /**
  * @generated from message monarch.v1.VerifyUserEmailRequest
@@ -376,6 +533,11 @@ export type VerifyUserEmailRequest = Message<"monarch.v1.VerifyUserEmailRequest"
    * @generated from field: string user_id = 1;
    */
   userId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
 };
 
 /**
@@ -383,7 +545,7 @@ export type VerifyUserEmailRequest = Message<"monarch.v1.VerifyUserEmailRequest"
  * Use `create(VerifyUserEmailRequestSchema)` to create a new message.
  */
 export const VerifyUserEmailRequestSchema: GenMessage<VerifyUserEmailRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 15);
+  messageDesc(file_monarch_v1_admin_user, 17);
 
 /**
  * @generated from message monarch.v1.VerifyUserEmailResponse
@@ -400,7 +562,7 @@ export type VerifyUserEmailResponse = Message<"monarch.v1.VerifyUserEmailRespons
  * Use `create(VerifyUserEmailResponseSchema)` to create a new message.
  */
 export const VerifyUserEmailResponseSchema: GenMessage<VerifyUserEmailResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 16);
+  messageDesc(file_monarch_v1_admin_user, 18);
 
 /**
  * @generated from message monarch.v1.SetUserRoleRequest
@@ -427,7 +589,7 @@ export type SetUserRoleRequest = Message<"monarch.v1.SetUserRoleRequest"> & {
  * Use `create(SetUserRoleRequestSchema)` to create a new message.
  */
 export const SetUserRoleRequestSchema: GenMessage<SetUserRoleRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 17);
+  messageDesc(file_monarch_v1_admin_user, 19);
 
 /**
  * @generated from message monarch.v1.SetUserRoleResponse
@@ -444,7 +606,7 @@ export type SetUserRoleResponse = Message<"monarch.v1.SetUserRoleResponse"> & {
  * Use `create(SetUserRoleResponseSchema)` to create a new message.
  */
 export const SetUserRoleResponseSchema: GenMessage<SetUserRoleResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_admin_user, 18);
+  messageDesc(file_monarch_v1_admin_user, 20);
 
 /**
  * @generated from service monarch.v1.AdminUserService

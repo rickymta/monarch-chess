@@ -18,16 +18,23 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"monarch/backend/internal/account"
+	"monarch/backend/internal/admin"
+	"monarch/backend/internal/audit"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/leaderboard"
+	"monarch/backend/internal/matchmaking"
+	"monarch/backend/internal/platform/leader"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/progression"
 	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/report"
 	"monarch/backend/internal/server"
 	"monarch/backend/internal/settings"
 	"monarch/backend/internal/shop"
 	"monarch/backend/internal/store"
+	"monarch/backend/internal/system"
 	"monarch/backend/internal/validation"
 )
 
@@ -58,6 +65,8 @@ type Options struct {
 	PreAuthRule *ratelimit.Rule
 	// DisableWorkers makes Run drive only the realtime hub.
 	DisableWorkers bool
+	// LeaderboardTTL overrides the leaderboard cache TTL (0 = 60 s).
+	LeaderboardTTL time.Duration
 }
 
 // App is the wired application.
@@ -67,16 +76,24 @@ type App struct {
 	Bus     *realtime.Bus
 	// Settings is the shared runtime settings store.
 	Settings *settings.Store
+	// System changes maintenance mode and the banner.
+	System *system.Controller
+	// Queue is the Redis matchmaking queue.
+	Queue *matchmaking.Queue
 	// Game is the game service; Sweeper ends expired games and is also
 	// registered as a worker (tests call Sweeper.Tick directly).
 	Game    *game.Service
 	Sweeper *game.Sweeper
 	// Abandon forfeits games whose player stayed offline too long.
 	Abandon *game.AbandonWatcher
+	// Matchmaker pairs queued players (leader-only).
+	Matchmaker *matchmaking.Worker
 	// Progression turns finished games into XP, rank points and rewards.
 	Progression *progression.Worker
 	// Seasons closes expired seasons and grants season rewards.
 	Seasons *progression.RolloverWorker
+	// AdminStats publishes live dashboard numbers to the admin topic (leader-only).
+	AdminStats *admin.StatsWorker
 
 	workers        []Worker
 	disableWorkers bool
@@ -96,14 +113,14 @@ func New(o Options) (*App, error) {
 	}
 	queries := store.New(o.Pool)
 	sessions := auth.NewSessions(queries, o.Now)
-	settingsStore := settings.NewStore(queries, 0, o.Log)
+	settingsStore := settings.NewStore(queries, 0, o.Log).WithClock(o.Now)
 	bus := realtime.NewBus(o.Redis)
 	tickets := realtime.NewTickets(o.Redis, 0)
 	hub := realtime.NewHub(realtime.HubOptions{
 		Redis:          o.Redis,
 		Tickets:        tickets,
 		Users:          realtime.StoreUsers{Queries: queries, Now: o.Now},
-		Topics:         game.TopicLookup{Queries: queries},
+		Topics:         admin.StaffTopics{Inner: game.TopicLookup{Queries: queries}, Queries: queries},
 		AllowedOrigins: o.PublicOrigins,
 		Log:            o.Log,
 	})
@@ -125,36 +142,60 @@ func New(o Options) (*App, error) {
 		}
 	}
 	interceptors = append(interceptors, auth.NewInterceptor(sessions, auth.PublicProcedures, o.CookieSecure))
+	interceptors = append(interceptors, admin.NewInterceptor(o.TrustedProxies))
 	if o.RateLimit {
 		interceptors = append(interceptors, ratelimit.NewInterceptor(limiter, o.TrustedProxies))
 	}
 
+	queue := matchmaking.NewQueue(o.Redis)
 	gameSvc := game.NewService(game.Deps{
-		Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log,
+		Pool: o.Pool, Queries: queries, Bus: bus, Redis: o.Redis, Settings: settingsStore, Queue: queue, Now: o.Now, Log: o.Log,
 	})
 	sweeper := game.NewSweeper(gameSvc, 0)
-	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, 0)
+	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, leader.New(o.Redis, "leader:abandon", 3*time.Second), 0)
+
+	// Interval 500 ms gives a leader TTL of max(2s, 3*500ms) = 2s.
+	matcher := matchmaking.NewWorker(matchmaking.WorkerDeps{
+		Queue: queue, Game: gameSvc, Bus: bus, Settings: settingsStore, Redis: o.Redis,
+		Lock: leader.New(o.Redis, "leader:matchmaking", 2*time.Second), Now: o.Now, Log: o.Log,
+	}, 500*time.Millisecond)
 
 	progDeps := progression.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}
 	prog := progression.NewWorker(progDeps, 0)
 	seasons := progression.NewRolloverWorker(progDeps, 0)
 
+	statsDeps := admin.StatsDeps{Queries: queries, Redis: o.Redis, Queue: queue, Now: o.Now, Log: o.Log}
+	adminStats := admin.NewStatsWorker(statsDeps, leader.New(o.Redis, "leader:adminstats", 15*time.Second), 0)
+
+	ctl := system.NewController(settingsStore, bus, o.Now, o.Log)
 	handler := server.NewHandler(server.Deps{
-		Postgres:     server.PingFunc(o.Pool.Ping),
-		Redis:        server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
-		Interceptors: interceptors,
-		Auth:         authSvc,
-		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now),
-		Season:       progression.NewSeasonService(progDeps),
-		Game:         gameSvc,
-		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
-		Realtime:     realtime.NewService(tickets),
-		WS:           hub,
-		Origins:      o.PublicOrigins,
+		Postgres:         server.PingFunc(o.Pool.Ping),
+		Redis:            server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
+		Interceptors:     interceptors,
+		Auth:             authSvc,
+		Account:          account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
+		Matchmaking:      matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
+		Report:           report.NewService(report.Deps{Queries: queries, Now: o.Now, Log: o.Log}),
+		Leaderboard:      leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
+		Season:           progression.NewSeasonService(progDeps),
+		System:           system.NewService(settingsStore, o.Log),
+		Game:             gameSvc,
+		Shop:             shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		AdminGame:        game.NewAdminService(gameSvc),
+		AdminCatalog:     shop.NewAdminCatalogService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		AdminReport:      report.NewAdminService(report.AdminDeps{Pool: o.Pool, Queries: queries, Now: o.Now, Log: o.Log}),
+		AdminSettings:    system.NewAdminSettingsService(system.AdminDeps{Pool: o.Pool, Queries: queries, Store: settingsStore, Controller: ctl, Now: o.Now, Log: o.Log}),
+		AdminProgression: progression.NewAdminService(progDeps),
+		AdminStats:       admin.NewStatsService(statsDeps),
+		AdminAudit:       audit.NewService(queries, o.Log),
+		AdminUser:        admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
+		Realtime:         realtime.NewService(tickets),
+		WS:               hub,
+		Origins:          o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
-		workers: []Worker{sweeper, abandon, prog, seasons}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: ctl, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons, AdminStats: adminStats,
+		workers: []Worker{sweeper, abandon, matcher, prog, seasons, adminStats}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

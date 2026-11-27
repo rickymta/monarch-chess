@@ -67,3 +67,41 @@ func OnlineMany(ctx context.Context, rdb *redis.Client, ids []uuid.UUID) (map[uu
 	}
 	return out, nil
 }
+
+// CountOnline counts the users with a live connection on any instance. It
+// walks the presence keys with SCAN and prunes expired members on the way, so
+// a key whose members all expired does not count.
+func CountOnline(ctx context.Context, rdb *redis.Client) (int, error) {
+	total := 0
+	seen := map[string]struct{}{}
+	var cursor uint64
+	for {
+		keys, next, err := rdb.Scan(ctx, cursor, presenceKeyPrefix+"*", 1000).Result()
+		if err != nil {
+			return 0, fmt.Errorf("realtime: scan presence: %w", err)
+		}
+		// SCAN may return a key more than once.
+		fresh := keys[:0]
+		for _, k := range keys {
+			if _, dup := seen[k]; !dup {
+				seen[k] = struct{}{}
+				fresh = append(fresh, k)
+			}
+		}
+		if len(fresh) > 0 {
+			res, err := onlineScript.Run(ctx, rdb, fresh).Slice()
+			if err != nil {
+				return 0, fmt.Errorf("realtime: presence: %w", err)
+			}
+			for _, v := range res {
+				if n, _ := v.(int64); n > 0 {
+					total++
+				}
+			}
+		}
+		cursor = next
+		if cursor == 0 {
+			return total, nil
+		}
+	}
+}

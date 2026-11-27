@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -21,12 +22,66 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type LeaderboardKind int32
+
+const (
+	LeaderboardKind_LEADERBOARD_KIND_UNSPECIFIED LeaderboardKind = 0
+	LeaderboardKind_LEADERBOARD_KIND_ELO         LeaderboardKind = 1
+	LeaderboardKind_LEADERBOARD_KIND_SEASON_RANK LeaderboardKind = 2
+)
+
+// Enum value maps for LeaderboardKind.
+var (
+	LeaderboardKind_name = map[int32]string{
+		0: "LEADERBOARD_KIND_UNSPECIFIED",
+		1: "LEADERBOARD_KIND_ELO",
+		2: "LEADERBOARD_KIND_SEASON_RANK",
+	}
+	LeaderboardKind_value = map[string]int32{
+		"LEADERBOARD_KIND_UNSPECIFIED": 0,
+		"LEADERBOARD_KIND_ELO":         1,
+		"LEADERBOARD_KIND_SEASON_RANK": 2,
+	}
+)
+
+func (x LeaderboardKind) Enum() *LeaderboardKind {
+	p := new(LeaderboardKind)
+	*p = x
+	return p
+}
+
+func (x LeaderboardKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LeaderboardKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_monarch_v1_leaderboard_proto_enumTypes[0].Descriptor()
+}
+
+func (LeaderboardKind) Type() protoreflect.EnumType {
+	return &file_monarch_v1_leaderboard_proto_enumTypes[0]
+}
+
+func (x LeaderboardKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LeaderboardKind.Descriptor instead.
+func (LeaderboardKind) EnumDescriptor() ([]byte, []int) {
+	return file_monarch_v1_leaderboard_proto_rawDescGZIP(), []int{0}
+}
+
 type LeaderboardEntry struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Rank          uint32                 `protobuf:"varint,1,opt,name=rank,proto3" json:"rank,omitempty"`
-	User          *UserSummary           `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
-	Rating        int32                  `protobuf:"varint,3,opt,name=rating,proto3" json:"rating,omitempty"`
-	Games         uint32                 `protobuf:"varint,4,opt,name=games,proto3" json:"games,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Rank  uint32                 `protobuf:"varint,1,opt,name=rank,proto3" json:"rank,omitempty"`
+	User  *UserSummary           `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	// Elo rating; 0 on the season leaderboard.
+	Rating int32  `protobuf:"varint,3,opt,name=rating,proto3" json:"rating,omitempty"`
+	Games  uint32 `protobuf:"varint,4,opt,name=games,proto3" json:"games,omitempty"`
+	// Season leaderboard only.
+	Tier          RankTier `protobuf:"varint,5,opt,name=tier,proto3,enum=monarch.v1.RankTier" json:"tier,omitempty"`
+	Division      uint32   `protobuf:"varint,6,opt,name=division,proto3" json:"division,omitempty"`
+	RankPoints    int32    `protobuf:"varint,7,opt,name=rank_points,json=rankPoints,proto3" json:"rank_points,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -89,10 +144,33 @@ func (x *LeaderboardEntry) GetGames() uint32 {
 	return 0
 }
 
+func (x *LeaderboardEntry) GetTier() RankTier {
+	if x != nil {
+		return x.Tier
+	}
+	return RankTier_RANK_TIER_UNSPECIFIED
+}
+
+func (x *LeaderboardEntry) GetDivision() uint32 {
+	if x != nil {
+		return x.Division
+	}
+	return 0
+}
+
+func (x *LeaderboardEntry) GetRankPoints() int32 {
+	if x != nil {
+		return x.RankPoints
+	}
+	return 0
+}
+
 type GetLeaderboardRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Category      RatingCategory         `protobuf:"varint,1,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
-	Page          *PageRequest           `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Category RatingCategory         `protobuf:"varint,1,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
+	Page     *PageRequest           `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	// UNSPECIFIED is treated as ELO.
+	Kind          LeaderboardKind `protobuf:"varint,3,opt,name=kind,proto3,enum=monarch.v1.LeaderboardKind" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -141,10 +219,19 @@ func (x *GetLeaderboardRequest) GetPage() *PageRequest {
 	return nil
 }
 
+func (x *GetLeaderboardRequest) GetKind() LeaderboardKind {
+	if x != nil {
+		return x.Kind
+	}
+	return LeaderboardKind_LEADERBOARD_KIND_UNSPECIFIED
+}
+
 type GetLeaderboardResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*LeaderboardEntry    `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	Page          *PageInfo              `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Entries []*LeaderboardEntry    `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	Page    *PageInfo              `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	// Set on the season leaderboard.
+	SeasonId      string `protobuf:"bytes,3,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -193,23 +280,41 @@ func (x *GetLeaderboardResponse) GetPage() *PageInfo {
 	return nil
 }
 
+func (x *GetLeaderboardResponse) GetSeasonId() string {
+	if x != nil {
+		return x.SeasonId
+	}
+	return ""
+}
+
 var File_monarch_v1_leaderboard_proto protoreflect.FileDescriptor
 
 const file_monarch_v1_leaderboard_proto_rawDesc = "" +
 	"\n" +
 	"\x1cmonarch/v1/leaderboard.proto\x12\n" +
-	"monarch.v1\x1a\x17monarch/v1/common.proto\"\x81\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\"\xe8\x01\n" +
 	"\x10LeaderboardEntry\x12\x12\n" +
 	"\x04rank\x18\x01 \x01(\rR\x04rank\x12+\n" +
 	"\x04user\x18\x02 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x16\n" +
 	"\x06rating\x18\x03 \x01(\x05R\x06rating\x12\x14\n" +
-	"\x05games\x18\x04 \x01(\rR\x05games\"|\n" +
-	"\x15GetLeaderboardRequest\x126\n" +
-	"\bcategory\x18\x01 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\x12+\n" +
-	"\x04page\x18\x02 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\"z\n" +
+	"\x05games\x18\x04 \x01(\rR\x05games\x12(\n" +
+	"\x04tier\x18\x05 \x01(\x0e2\x14.monarch.v1.RankTierR\x04tier\x12\x1a\n" +
+	"\bdivision\x18\x06 \x01(\rR\bdivision\x12\x1f\n" +
+	"\vrank_points\x18\a \x01(\x05R\n" +
+	"rankPoints\"\xb9\x01\n" +
+	"\x15GetLeaderboardRequest\x12B\n" +
+	"\bcategory\x18\x01 \x01(\x0e2\x1a.monarch.v1.RatingCategoryB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\bcategory\x12+\n" +
+	"\x04page\x18\x02 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12/\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x1b.monarch.v1.LeaderboardKindR\x04kind\"\x97\x01\n" +
 	"\x16GetLeaderboardResponse\x126\n" +
 	"\aentries\x18\x01 \x03(\v2\x1c.monarch.v1.LeaderboardEntryR\aentries\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page2m\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\x12\x1b\n" +
+	"\tseason_id\x18\x03 \x01(\tR\bseasonId*o\n" +
+	"\x0fLeaderboardKind\x12 \n" +
+	"\x1cLEADERBOARD_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14LEADERBOARD_KIND_ELO\x10\x01\x12 \n" +
+	"\x1cLEADERBOARD_KIND_SEASON_RANK\x10\x022m\n" +
 	"\x12LeaderboardService\x12W\n" +
 	"\x0eGetLeaderboard\x12!.monarch.v1.GetLeaderboardRequest\x1a\".monarch.v1.GetLeaderboardResponseB*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
 
@@ -225,29 +330,34 @@ func file_monarch_v1_leaderboard_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_leaderboard_proto_rawDescData
 }
 
+var file_monarch_v1_leaderboard_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_monarch_v1_leaderboard_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_monarch_v1_leaderboard_proto_goTypes = []any{
-	(*LeaderboardEntry)(nil),       // 0: monarch.v1.LeaderboardEntry
-	(*GetLeaderboardRequest)(nil),  // 1: monarch.v1.GetLeaderboardRequest
-	(*GetLeaderboardResponse)(nil), // 2: monarch.v1.GetLeaderboardResponse
-	(*UserSummary)(nil),            // 3: monarch.v1.UserSummary
-	(RatingCategory)(0),            // 4: monarch.v1.RatingCategory
-	(*PageRequest)(nil),            // 5: monarch.v1.PageRequest
-	(*PageInfo)(nil),               // 6: monarch.v1.PageInfo
+	(LeaderboardKind)(0),           // 0: monarch.v1.LeaderboardKind
+	(*LeaderboardEntry)(nil),       // 1: monarch.v1.LeaderboardEntry
+	(*GetLeaderboardRequest)(nil),  // 2: monarch.v1.GetLeaderboardRequest
+	(*GetLeaderboardResponse)(nil), // 3: monarch.v1.GetLeaderboardResponse
+	(*UserSummary)(nil),            // 4: monarch.v1.UserSummary
+	(RankTier)(0),                  // 5: monarch.v1.RankTier
+	(RatingCategory)(0),            // 6: monarch.v1.RatingCategory
+	(*PageRequest)(nil),            // 7: monarch.v1.PageRequest
+	(*PageInfo)(nil),               // 8: monarch.v1.PageInfo
 }
 var file_monarch_v1_leaderboard_proto_depIdxs = []int32{
-	3, // 0: monarch.v1.LeaderboardEntry.user:type_name -> monarch.v1.UserSummary
-	4, // 1: monarch.v1.GetLeaderboardRequest.category:type_name -> monarch.v1.RatingCategory
-	5, // 2: monarch.v1.GetLeaderboardRequest.page:type_name -> monarch.v1.PageRequest
-	0, // 3: monarch.v1.GetLeaderboardResponse.entries:type_name -> monarch.v1.LeaderboardEntry
-	6, // 4: monarch.v1.GetLeaderboardResponse.page:type_name -> monarch.v1.PageInfo
-	1, // 5: monarch.v1.LeaderboardService.GetLeaderboard:input_type -> monarch.v1.GetLeaderboardRequest
-	2, // 6: monarch.v1.LeaderboardService.GetLeaderboard:output_type -> monarch.v1.GetLeaderboardResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4, // 0: monarch.v1.LeaderboardEntry.user:type_name -> monarch.v1.UserSummary
+	5, // 1: monarch.v1.LeaderboardEntry.tier:type_name -> monarch.v1.RankTier
+	6, // 2: monarch.v1.GetLeaderboardRequest.category:type_name -> monarch.v1.RatingCategory
+	7, // 3: monarch.v1.GetLeaderboardRequest.page:type_name -> monarch.v1.PageRequest
+	0, // 4: monarch.v1.GetLeaderboardRequest.kind:type_name -> monarch.v1.LeaderboardKind
+	1, // 5: monarch.v1.GetLeaderboardResponse.entries:type_name -> monarch.v1.LeaderboardEntry
+	8, // 6: monarch.v1.GetLeaderboardResponse.page:type_name -> monarch.v1.PageInfo
+	2, // 7: monarch.v1.LeaderboardService.GetLeaderboard:input_type -> monarch.v1.GetLeaderboardRequest
+	3, // 8: monarch.v1.LeaderboardService.GetLeaderboard:output_type -> monarch.v1.GetLeaderboardResponse
+	8, // [8:9] is the sub-list for method output_type
+	7, // [7:8] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_leaderboard_proto_init() }
@@ -261,13 +371,14 @@ func file_monarch_v1_leaderboard_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_leaderboard_proto_rawDesc), len(file_monarch_v1_leaderboard_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_monarch_v1_leaderboard_proto_goTypes,
 		DependencyIndexes: file_monarch_v1_leaderboard_proto_depIdxs,
+		EnumInfos:         file_monarch_v1_leaderboard_proto_enumTypes,
 		MessageInfos:      file_monarch_v1_leaderboard_proto_msgTypes,
 	}.Build()
 	File_monarch_v1_leaderboard_proto = out.File

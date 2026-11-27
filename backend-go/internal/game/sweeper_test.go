@@ -8,10 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
@@ -198,5 +200,57 @@ func TestFlaggedCallerGetsFlaggedMessage(t *testing.T) {
 	wantCode(t, err, connect.CodeFailedPrecondition, apperr.MsgFlagged)
 	if got := get(t, w, id).Game.Termination; got != monarchv1.Termination_TERMINATION_TIMEOUT {
 		t.Fatalf("termination = %v", got)
+	}
+}
+
+func TestSweeperPoisonedGameBackoff(t *testing.T) {
+	api, clk := start(t)
+	var ids []string
+	for i := 0; i < 11; i++ {
+		w, b, id := startGame(t, api, tc(60, 0), false)
+		mustMove(t, w, id, "e2e4", 0)
+		mustMove(t, b, id, "e7e5", 1)
+		ids = append(ids, id)
+	}
+	poisoned := ids[0]
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE game_moves SET uci = 'zzzz' WHERE game_id = $1 AND ply = 0`, poisoned); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(61 * time.Second)
+	n, err := api.App.Sweeper.Tick(context.Background())
+	if err == nil {
+		t.Fatal("expected the poisoned game to fail")
+	}
+	if n != 10 {
+		t.Fatalf("ended = %d, want 10", n)
+	}
+	// Within the 2 s backoff the poisoned game is not retried.
+	clk.Advance(time.Second)
+	if n, err := api.App.Sweeper.Tick(context.Background()); err != nil || n != 0 {
+		t.Fatalf("tick during backoff = %d, %v", n, err)
+	}
+	clk.Advance(time.Second)
+	if _, err := api.App.Sweeper.Tick(context.Background()); err == nil {
+		t.Fatal("poisoned game was not retried after the backoff")
+	}
+}
+
+// A nil exclude list must not hide expired games (ANY(NULL) is NULL in SQL).
+func TestListExpiredGameIDsNilExclude(t *testing.T) {
+	api, clk := start(t)
+	a := api.NewPlayer(t, "alice")
+	g, err := create(t, a, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(31 * time.Minute)
+	ids, err := api.Env.Queries.ListExpiredGameIDs(context.Background(), store.ListExpiredGameIDsParams{
+		Now: pgtype.Timestamptz{Time: clk.Now(), Valid: true}, Exclude: nil, PageLimit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || uuid.UUID(ids[0].Bytes).String() != g.Id {
+		t.Fatalf("ids = %v, want game %s", ids, g.Id)
 	}
 }

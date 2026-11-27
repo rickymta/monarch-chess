@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -22,11 +23,14 @@ const (
 )
 
 type ListGamesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Page          *PageRequest           `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
-	Status        GameStatus             `protobuf:"varint,2,opt,name=status,proto3,enum=monarch.v1.GameStatus" json:"status,omitempty"`
-	UserId        string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	RatedOnly     bool                   `protobuf:"varint,4,opt,name=rated_only,json=ratedOnly,proto3" json:"rated_only,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Page      *PageRequest           `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
+	Status    GameStatus             `protobuf:"varint,2,opt,name=status,proto3,enum=monarch.v1.GameStatus" json:"status,omitempty"`
+	UserId    string                 `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	RatedOnly bool                   `protobuf:"varint,4,opt,name=rated_only,json=ratedOnly,proto3" json:"rated_only,omitempty"`
+	// Room code or player display name.
+	Query         string      `protobuf:"bytes,5,opt,name=query,proto3" json:"query,omitempty"`
+	Termination   Termination `protobuf:"varint,6,opt,name=termination,proto3,enum=monarch.v1.Termination" json:"termination,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -87,6 +91,20 @@ func (x *ListGamesRequest) GetRatedOnly() bool {
 		return x.RatedOnly
 	}
 	return false
+}
+
+func (x *ListGamesRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *ListGamesRequest) GetTermination() Termination {
+	if x != nil {
+		return x.Termination
+	}
+	return Termination_TERMINATION_UNSPECIFIED
 }
 
 type ListGamesResponse struct {
@@ -514,32 +532,36 @@ var File_monarch_v1_admin_game_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_game_proto_rawDesc = "" +
 	"\n" +
 	"\x1bmonarch/v1/admin_game.proto\x12\n" +
-	"monarch.v1\x1a\x17monarch/v1/common.proto\"\xa7\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\"\xa2\x02\n" +
 	"\x10ListGamesRequest\x12+\n" +
-	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12.\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x16.monarch.v1.GameStatusR\x06status\x12\x17\n" +
-	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x1d\n" +
+	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x128\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x16.monarch.v1.GameStatusB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06status\x12$\n" +
+	"\auser_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06userId\x12\x1d\n" +
 	"\n" +
-	"rated_only\x18\x04 \x01(\bR\tratedOnly\"e\n" +
+	"rated_only\x18\x04 \x01(\bR\tratedOnly\x12\x1d\n" +
+	"\x05query\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18@R\x05query\x12C\n" +
+	"\vtermination\x18\x06 \x01(\x0e2\x17.monarch.v1.TerminationB\b\xbaH\x05\x82\x01\x02\x10\x01R\vtermination\"e\n" +
 	"\x11ListGamesResponse\x12&\n" +
 	"\x05games\x18\x01 \x03(\v2\x10.monarch.v1.GameR\x05games\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"9\n" +
-	"\x1eAdminGameServiceGetGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"G\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"C\n" +
+	"\x1eAdminGameServiceGetGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"G\n" +
 	"\x1fAdminGameServiceGetGameResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"+\n" +
-	"\x10ExportPgnRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"%\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"5\n" +
+	"\x10ExportPgnRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"%\n" +
 	"\x11ExportPgnResponse\x12\x10\n" +
-	"\x03pgn\x18\x01 \x01(\tR\x03pgn\"C\n" +
-	"\x10AbortGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"9\n" +
+	"\x03pgn\x18\x01 \x01(\tR\x03pgn\"Y\n" +
+	"\x10AbortGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12\"\n" +
+	"\x06reason\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"9\n" +
 	"\x11AbortGameResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"C\n" +
-	"\x10AnnulGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"9\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"Y\n" +
+	"\x10AnnulGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12\"\n" +
+	"\x06reason\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"9\n" +
 	"\x11AnnulGameResponse\x12$\n" +
 	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game2\x9e\x03\n" +
 	"\x10AdminGameService\x12H\n" +
@@ -575,32 +597,34 @@ var file_monarch_v1_admin_game_proto_goTypes = []any{
 	(*AnnulGameResponse)(nil),               // 9: monarch.v1.AnnulGameResponse
 	(*PageRequest)(nil),                     // 10: monarch.v1.PageRequest
 	(GameStatus)(0),                         // 11: monarch.v1.GameStatus
-	(*Game)(nil),                            // 12: monarch.v1.Game
-	(*PageInfo)(nil),                        // 13: monarch.v1.PageInfo
+	(Termination)(0),                        // 12: monarch.v1.Termination
+	(*Game)(nil),                            // 13: monarch.v1.Game
+	(*PageInfo)(nil),                        // 14: monarch.v1.PageInfo
 }
 var file_monarch_v1_admin_game_proto_depIdxs = []int32{
 	10, // 0: monarch.v1.ListGamesRequest.page:type_name -> monarch.v1.PageRequest
 	11, // 1: monarch.v1.ListGamesRequest.status:type_name -> monarch.v1.GameStatus
-	12, // 2: monarch.v1.ListGamesResponse.games:type_name -> monarch.v1.Game
-	13, // 3: monarch.v1.ListGamesResponse.page:type_name -> monarch.v1.PageInfo
-	12, // 4: monarch.v1.AdminGameServiceGetGameResponse.game:type_name -> monarch.v1.Game
-	12, // 5: monarch.v1.AbortGameResponse.game:type_name -> monarch.v1.Game
-	12, // 6: monarch.v1.AnnulGameResponse.game:type_name -> monarch.v1.Game
-	0,  // 7: monarch.v1.AdminGameService.ListGames:input_type -> monarch.v1.ListGamesRequest
-	2,  // 8: monarch.v1.AdminGameService.GetGame:input_type -> monarch.v1.AdminGameServiceGetGameRequest
-	4,  // 9: monarch.v1.AdminGameService.ExportPgn:input_type -> monarch.v1.ExportPgnRequest
-	6,  // 10: monarch.v1.AdminGameService.AbortGame:input_type -> monarch.v1.AbortGameRequest
-	8,  // 11: monarch.v1.AdminGameService.AnnulGame:input_type -> monarch.v1.AnnulGameRequest
-	1,  // 12: monarch.v1.AdminGameService.ListGames:output_type -> monarch.v1.ListGamesResponse
-	3,  // 13: monarch.v1.AdminGameService.GetGame:output_type -> monarch.v1.AdminGameServiceGetGameResponse
-	5,  // 14: monarch.v1.AdminGameService.ExportPgn:output_type -> monarch.v1.ExportPgnResponse
-	7,  // 15: monarch.v1.AdminGameService.AbortGame:output_type -> monarch.v1.AbortGameResponse
-	9,  // 16: monarch.v1.AdminGameService.AnnulGame:output_type -> monarch.v1.AnnulGameResponse
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	12, // 2: monarch.v1.ListGamesRequest.termination:type_name -> monarch.v1.Termination
+	13, // 3: monarch.v1.ListGamesResponse.games:type_name -> monarch.v1.Game
+	14, // 4: monarch.v1.ListGamesResponse.page:type_name -> monarch.v1.PageInfo
+	13, // 5: monarch.v1.AdminGameServiceGetGameResponse.game:type_name -> monarch.v1.Game
+	13, // 6: monarch.v1.AbortGameResponse.game:type_name -> monarch.v1.Game
+	13, // 7: monarch.v1.AnnulGameResponse.game:type_name -> monarch.v1.Game
+	0,  // 8: monarch.v1.AdminGameService.ListGames:input_type -> monarch.v1.ListGamesRequest
+	2,  // 9: monarch.v1.AdminGameService.GetGame:input_type -> monarch.v1.AdminGameServiceGetGameRequest
+	4,  // 10: monarch.v1.AdminGameService.ExportPgn:input_type -> monarch.v1.ExportPgnRequest
+	6,  // 11: monarch.v1.AdminGameService.AbortGame:input_type -> monarch.v1.AbortGameRequest
+	8,  // 12: monarch.v1.AdminGameService.AnnulGame:input_type -> monarch.v1.AnnulGameRequest
+	1,  // 13: monarch.v1.AdminGameService.ListGames:output_type -> monarch.v1.ListGamesResponse
+	3,  // 14: monarch.v1.AdminGameService.GetGame:output_type -> monarch.v1.AdminGameServiceGetGameResponse
+	5,  // 15: monarch.v1.AdminGameService.ExportPgn:output_type -> monarch.v1.ExportPgnResponse
+	7,  // 16: monarch.v1.AdminGameService.AbortGame:output_type -> monarch.v1.AbortGameResponse
+	9,  // 17: monarch.v1.AdminGameService.AnnulGame:output_type -> monarch.v1.AnnulGameResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_admin_game_proto_init() }

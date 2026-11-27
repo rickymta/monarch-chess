@@ -4,15 +4,18 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
 import type { Value } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
+import type { GetSystemStatusResponse } from "./system_pb.js";
+import { file_monarch_v1_system } from "./system_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file monarch/v1/admin_settings.proto.
  */
 export const file_monarch_v1_admin_settings: GenFile = /*@__PURE__*/
-  fileDesc("Ch9tb25hcmNoL3YxL2FkbWluX3NldHRpbmdzLnByb3RvEgptb25hcmNoLnYxIj0KB1NldHRpbmcSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIhQKEkdldFNldHRpbmdzUmVxdWVzdCI8ChNHZXRTZXR0aW5nc1Jlc3BvbnNlEiUKCHNldHRpbmdzGAEgAygLMhMubW9uYXJjaC52MS5TZXR0aW5nIk4KFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIlCghzZXR0aW5ncxgBIAMoCzITLm1vbmFyY2gudjEuU2V0dGluZxIOCgZyZWFzb24YAiABKAkiPwoWVXBkYXRlU2V0dGluZ3NSZXNwb25zZRIlCghzZXR0aW5ncxgBIAMoCzITLm1vbmFyY2gudjEuU2V0dGluZzK/AQoUQWRtaW5TZXR0aW5nc1NlcnZpY2USTgoLR2V0U2V0dGluZ3MSHi5tb25hcmNoLnYxLkdldFNldHRpbmdzUmVxdWVzdBofLm1vbmFyY2gudjEuR2V0U2V0dGluZ3NSZXNwb25zZRJXCg5VcGRhdGVTZXR0aW5ncxIhLm1vbmFyY2gudjEuVXBkYXRlU2V0dGluZ3NSZXF1ZXN0GiIubW9uYXJjaC52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlQipaKG1vbmFyY2gvYmFja2VuZC9nZW4vbW9uYXJjaC92MTttb25hcmNodjFiBnByb3RvMw", [file_google_protobuf_struct]);
+  fileDesc("Ch9tb25hcmNoL3YxL2FkbWluX3NldHRpbmdzLnByb3RvEgptb25hcmNoLnYxIkYKB1NldHRpbmcSFAoDa2V5GAEgASgJQge6SARyAhhAEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIhQKEkdldFNldHRpbmdzUmVxdWVzdCI8ChNHZXRTZXR0aW5nc1Jlc3BvbnNlEiUKCHNldHRpbmdzGAEgAygLMhMubW9uYXJjaC52MS5TZXR0aW5nImQKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIxCghzZXR0aW5ncxgBIAMoCzITLm1vbmFyY2gudjEuU2V0dGluZ0IKukgHkgEECAEQKBIYCgZyZWFzb24YAiABKAlCCLpIBXIDGPQDIj8KFlVwZGF0ZVNldHRpbmdzUmVzcG9uc2USJQoIc2V0dGluZ3MYASADKAsyEy5tb25hcmNoLnYxLlNldHRpbmciXQoVU2V0TWFpbnRlbmFuY2VSZXF1ZXN0Eg8KB2VuYWJsZWQYASABKAgSGQoHbWVzc2FnZRgCIAEoCUIIukgFcgMY9AMSGAoGcmVhc29uGAMgASgJQgi6SAVyAxj0AyJNChZTZXRNYWludGVuYW5jZVJlc3BvbnNlEjMKBnN0YXR1cxgBIAEoCzIjLm1vbmFyY2gudjEuR2V0U3lzdGVtU3RhdHVzUmVzcG9uc2UiRgoQU2V0QmFubmVyUmVxdWVzdBIYCgZiYW5uZXIYASABKAlCCLpIBXIDGPQDEhgKBnJlYXNvbhgCIAEoCUIIukgFcgMY9AMiSAoRU2V0QmFubmVyUmVzcG9uc2USMwoGc3RhdHVzGAEgASgLMiMubW9uYXJjaC52MS5HZXRTeXN0ZW1TdGF0dXNSZXNwb25zZTLiAgoUQWRtaW5TZXR0aW5nc1NlcnZpY2USTgoLR2V0U2V0dGluZ3MSHi5tb25hcmNoLnYxLkdldFNldHRpbmdzUmVxdWVzdBofLm1vbmFyY2gudjEuR2V0U2V0dGluZ3NSZXNwb25zZRJXCg5VcGRhdGVTZXR0aW5ncxIhLm1vbmFyY2gudjEuVXBkYXRlU2V0dGluZ3NSZXF1ZXN0GiIubW9uYXJjaC52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlElcKDlNldE1haW50ZW5hbmNlEiEubW9uYXJjaC52MS5TZXRNYWludGVuYW5jZVJlcXVlc3QaIi5tb25hcmNoLnYxLlNldE1haW50ZW5hbmNlUmVzcG9uc2USSAoJU2V0QmFubmVyEhwubW9uYXJjaC52MS5TZXRCYW5uZXJSZXF1ZXN0Gh0ubW9uYXJjaC52MS5TZXRCYW5uZXJSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_struct, file_monarch_v1_system]);
 
 /**
  * Setting values are free-form JSON validated server-side per key
@@ -110,6 +113,89 @@ export const UpdateSettingsResponseSchema: GenMessage<UpdateSettingsResponse> = 
   messageDesc(file_monarch_v1_admin_settings, 4);
 
 /**
+ * @generated from message monarch.v1.SetMaintenanceRequest
+ */
+export type SetMaintenanceRequest = Message<"monarch.v1.SetMaintenanceRequest"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message monarch.v1.SetMaintenanceRequest.
+ * Use `create(SetMaintenanceRequestSchema)` to create a new message.
+ */
+export const SetMaintenanceRequestSchema: GenMessage<SetMaintenanceRequest> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_admin_settings, 5);
+
+/**
+ * @generated from message monarch.v1.SetMaintenanceResponse
+ */
+export type SetMaintenanceResponse = Message<"monarch.v1.SetMaintenanceResponse"> & {
+  /**
+   * @generated from field: monarch.v1.GetSystemStatusResponse status = 1;
+   */
+  status?: GetSystemStatusResponse | undefined;
+};
+
+/**
+ * Describes the message monarch.v1.SetMaintenanceResponse.
+ * Use `create(SetMaintenanceResponseSchema)` to create a new message.
+ */
+export const SetMaintenanceResponseSchema: GenMessage<SetMaintenanceResponse> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_admin_settings, 6);
+
+/**
+ * @generated from message monarch.v1.SetBannerRequest
+ */
+export type SetBannerRequest = Message<"monarch.v1.SetBannerRequest"> & {
+  /**
+   * @generated from field: string banner = 1;
+   */
+  banner: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message monarch.v1.SetBannerRequest.
+ * Use `create(SetBannerRequestSchema)` to create a new message.
+ */
+export const SetBannerRequestSchema: GenMessage<SetBannerRequest> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_admin_settings, 7);
+
+/**
+ * @generated from message monarch.v1.SetBannerResponse
+ */
+export type SetBannerResponse = Message<"monarch.v1.SetBannerResponse"> & {
+  /**
+   * @generated from field: monarch.v1.GetSystemStatusResponse status = 1;
+   */
+  status?: GetSystemStatusResponse | undefined;
+};
+
+/**
+ * Describes the message monarch.v1.SetBannerResponse.
+ * Use `create(SetBannerResponseSchema)` to create a new message.
+ */
+export const SetBannerResponseSchema: GenMessage<SetBannerResponse> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_admin_settings, 8);
+
+/**
  * @generated from service monarch.v1.AdminSettingsService
  */
 export const AdminSettingsService: GenService<{
@@ -128,6 +214,22 @@ export const AdminSettingsService: GenService<{
     methodKind: "unary";
     input: typeof UpdateSettingsRequestSchema;
     output: typeof UpdateSettingsResponseSchema;
+  },
+  /**
+   * @generated from rpc monarch.v1.AdminSettingsService.SetMaintenance
+   */
+  setMaintenance: {
+    methodKind: "unary";
+    input: typeof SetMaintenanceRequestSchema;
+    output: typeof SetMaintenanceResponseSchema;
+  },
+  /**
+   * @generated from rpc monarch.v1.AdminSettingsService.SetBanner
+   */
+  setBanner: {
+    methodKind: "unary";
+    input: typeof SetBannerRequestSchema;
+    output: typeof SetBannerResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_monarch_v1_admin_settings, 0);

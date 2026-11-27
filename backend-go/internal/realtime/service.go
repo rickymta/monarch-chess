@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
@@ -22,13 +23,15 @@ type Service struct {
 // NewService returns the RealtimeService handler.
 func NewService(t *Tickets) *Service { return &Service{tickets: t} }
 
-// IssueTicket returns a single-use ticket for opening /ws.
+// IssueTicket returns a single-use ticket for opening /ws; it is public.
 func (s *Service) IssueTicket(ctx context.Context, _ *connect.Request[monarchv1.IssueTicketRequest]) (*connect.Response[monarchv1.IssueTicketResponse], error) {
-	p, ok := principal.From(ctx)
-	if !ok {
-		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	// Without a principal the ticket is a guest ticket (nil ids): the socket
+	// only receives the system topic and spectated games.
+	var userID, sessionID uuid.UUID
+	if p, ok := principal.From(ctx); ok {
+		userID, sessionID = p.UserID, p.SessionID
 	}
-	raw, exp, err := s.tickets.Issue(ctx, p.UserID, p.SessionID)
+	raw, exp, err := s.tickets.Issue(ctx, userID, sessionID)
 	if err != nil {
 		slog.Error("realtime: issue ticket", "err", err)
 		return nil, apperr.New(connect.CodeInternal, apperr.MsgInternal)

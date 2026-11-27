@@ -1,32 +1,36 @@
 # Giai đoạn 2: việc tồn đọng chuyển sang các giai đoạn sau
 
+> **Cập nhật cuối giai đoạn 3:** các mục gạch ngang (~~...~~) đã được xử lý ở giai đoạn 3. Việc tồn đọng mới của giai đoạn 3 nằm ở `2026-11-27-phase-3-followups.md`.
+>
+> **Cập nhật cuối giai đoạn 4:** các mục gạch ngang có ghi "giai đoạn 4" đã được xử lý ở giai đoạn 4. Việc tồn đọng mới của giai đoạn 4 nằm ở `2026-11-27-phase-4-followups.md`.
+
 Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu, kinh tế, tiến trình). Không mục nào chặn việc chốt giai đoạn 2. Phân loại theo thời điểm cần xử lý.
 
 ## Phải làm trước hoặc ngay đầu giai đoạn 3 (ghép trận, khán giả, BXH)
 - **Realtime hub và presence:**
-  - `presMu` là mutex toàn cục và `syncPresence` dùng context của `Run` không có timeout, nên Redis treo sẽ chặn đăng ký kết nối mới. Cần timeout khoảng 2 giây hoặc chia stripe;
-  - `addConnTopics` khi đang tắt đóng bằng mã 1011, nên là 1001;
-  - chưa có assertion cho việc hub làm mới điểm presence (≈ now + `PresenceTTL`).
+  - ~~`presMu` là mutex toàn cục và `syncPresence` dùng context của `Run` không có timeout, nên Redis treo sẽ chặn đăng ký kết nối mới. Cần timeout khoảng 2 giây hoặc chia stripe;~~ ✅ Đã xử lý ở giai đoạn 3 (timeout 2 giây và chia stripe);
+  - ~~`addConnTopics` khi đang tắt đóng bằng mã 1011, nên là 1001;~~ ✅ Đã xử lý ở giai đoạn 3;
+  - ~~chưa có assertion cho việc hub làm mới điểm presence (≈ now + `PresenceTTL`).~~ ✅ Đã xử lý ở giai đoạn 3.
 - **Phát hiện mất kết nối (abandon watcher):**
-  - chưa kiểm tra lại trạng thái online ngay trước khi xử thua, snapshot cũ giữa nhiều instance có thể gây nhấp nháy;
-  - khoá offline còn sót khi ván kết thúc ở nơi khác;
-  - `markOnline` và `markOffline` xử lý lỗi không nhất quán;
-  - mỗi tick gọi Redis 2 lần cho mỗi người chơi, nên gom lại;
-  - khối replay lặp 4 lần, cần tách `replayMoves`.
-- **Sweeper:** ván "độc" làm kẹt cả batch quét, cần backoff theo ván.
-- **Proto:** `admin_game.proto` (4 message) và `report.proto` thiếu rule `uuid` cho `game_id` (report cần `IGNORE_IF_ZERO_VALUE`). Làm khi hai service này được hiện thực.
-- **Lõi cờ (`Board`):** vẫn nhận nước đi sau khi hoà do lặp thế hoặc 50 nước (tầng ván phải tự kiểm trạng thái); nên lưu kết quả cuối ngay trong `Board`.
-- **Mùa:** `Run` của chuyển mùa chờ đủ một chu kỳ mới chạy tick đầu.
+  - ~~chưa kiểm tra lại trạng thái online ngay trước khi xử thua, snapshot cũ giữa nhiều instance có thể gây nhấp nháy;~~ ✅ Đã xử lý ở giai đoạn 3;
+  - ~~khoá offline còn sót khi ván kết thúc ở nơi khác;~~ ✅ Đã xử lý ở giai đoạn 3;
+  - ~~`markOnline` và `markOffline` xử lý lỗi không nhất quán;~~ ✅ Đã xử lý ở giai đoạn 3;
+  - ~~mỗi tick gọi Redis 2 lần cho mỗi người chơi, nên gom lại;~~ ✅ Đã xử lý ở giai đoạn 3 (gom batch);
+  - ~~khối replay lặp 4 lần, cần tách `replayMoves`.~~ ✅ Đã xử lý ở giai đoạn 3.
+- ~~**Sweeper:** ván "độc" làm kẹt cả batch quét, cần backoff theo ván.~~ ✅ Đã xử lý ở giai đoạn 3.
+- ~~**Proto:** `admin_game.proto` (4 message) và `report.proto` thiếu rule `uuid` cho `game_id` (report cần `IGNORE_IF_ZERO_VALUE`). Làm khi hai service này được hiện thực.~~ ✅ Đã xử lý ở giai đoạn 3.
+- **Lõi cờ (`Board`):** (chưa xử lý ở giai đoạn 3) vẫn nhận nước đi sau khi hoà do lặp thế hoặc 50 nước (tầng ván phải tự kiểm trạng thái); nên lưu kết quả cuối ngay trong `Board`.
+- ~~**Mùa:** `Run` của chuyển mùa chờ đủ một chu kỳ mới chạy tick đầu.~~ ✅ Đã xử lý ở giai đoạn 3 (chạy tick đầu ngay).
 
 ## Từ review cuối giai đoạn 2
-- **Phải làm trước giai đoạn 4 (`AnnulGame`):** chuyển `LockGameByID`, `LockGameByCode`, `LockExpiredGame`, `LockUserRow`, `LockUser` và `LockSeasonUsers` sang `FOR NO KEY UPDATE`. Nếu không, `AnnulGame` (games rồi users) sẽ đua với worker tiến trình (users rồi khoá chìa khoá chia sẻ FK trên games) và gây deadlock.
-- **Trước khi chạy nhiều instance:** abandon watcher cần leader lock (spec nền tảng §6 yêu cầu worker dùng leader lock).
-- **Khoá và giới hạn tốc độ:** người không chơi vẫn lấy được `FOR UPDATE` trên bất kỳ dòng `games` nào trước khi kiểm tra chỗ ngồi; `MakeMove`, `Resign`, `RespondDraw`, `Abort`, `GetGame` chưa có rate rule theo người dùng.
-- **Câu hỏi sản phẩm cho chủ dự án:**
-  - ván xếp hạng còn nằm trong outbox khi mùa đóng sẽ mất điểm rank (spec §5.4 đã chấp nhận);
-  - chiếu hết nhanh (ply < 20) bỏ qua anti-farm cho điểm, XP và rank;
-  - hòa thỏa thuận ngay lập tức vẫn cho mỗi bên 20 XP;
-  - phòng riêng xếp hạng chưa có anti-farm cho Elo.
+- ~~**Phải làm trước giai đoạn 4 (`AnnulGame`):** chuyển `LockGameByID`, `LockGameByCode`, `LockExpiredGame`, `LockUserRow`, `LockUser` và `LockSeasonUsers` sang `FOR NO KEY UPDATE`. Nếu không, `AnnulGame` (games rồi users) sẽ đua với worker tiến trình (users rồi khoá chìa khoá chia sẻ FK trên games) và gây deadlock.~~ ✅ Đã xử lý ở giai đoạn 3 (Task 1).
+- ~~**Trước khi chạy nhiều instance:** abandon watcher cần leader lock (spec nền tảng §6 yêu cầu worker dùng leader lock).~~ ✅ Đã xử lý ở giai đoạn 3.
+- ~~**Khoá và giới hạn tốc độ:** người không chơi vẫn lấy được `FOR UPDATE` trên bất kỳ dòng `games` nào trước khi kiểm tra chỗ ngồi; `MakeMove`, `Resign`, `RespondDraw`, `Abort`, `GetGame` chưa có rate rule theo người dùng.~~ ✅ Đã xử lý ở giai đoạn 3.
+- **Câu hỏi sản phẩm cho chủ dự án** (✅ chủ dự án đã trả lời ngày 2026-11-27, đã xử lý ở giai đoạn 3):
+  - ~~ván xếp hạng còn nằm trong outbox khi mùa đóng sẽ mất điểm rank (spec §5.4 đã chấp nhận);~~ Trả lời: đã chấp nhận hành vi này, giữ nguyên;
+  - ~~chiếu hết nhanh (ply < 20) bỏ qua anti-farm cho điểm, XP và rank;~~ Trả lời: giữ nguyên, vẫn được điểm thắng, XP và rank;
+  - ~~hòa thỏa thuận ngay lập tức vẫn cho mỗi bên 20 XP;~~ Trả lời: hòa thỏa thuận khi ply < 20 thì không bên nào được XP (đã làm);
+  - ~~phòng riêng xếp hạng chưa có anti-farm cho Elo.~~ Trả lời: mỗi cặp tối đa 3 ván tính Elo mỗi ngày (giờ Việt Nam) trên mỗi thể thức, áp cho cả phòng riêng lẫn ghép trận, admin chỉnh qua `elo_daily_games_per_opponent` (đã làm).
 
 ## Phải làm trước khi mở public (giai đoạn 5–6)
 - **Dữ liệu và migration:**
@@ -40,12 +44,12 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
   - `SumPointsSince` và cửa sổ anti-farm không có cận trên;
   - `LockSeasonUsers` khoá `FOR UPDATE` trên diện rộng, cân nhắc `FOR NO KEY UPDATE`, chỉ khoá người đủ điều kiện hoặc chia batch.
 - **Worker tiến trình:**
-  - khi tắt server, vòng xử lý đốt lượt thử lại (cần `break` khi `ctx.Err()` và bỏ qua `recordFailure` lúc bị huỷ);
+  - ~~khi tắt server, vòng xử lý đốt lượt thử lại (cần `break` khi `ctx.Err()` và bỏ qua `recordFailure` lúc bị huỷ);~~ ✅ Đã xử lý ở giai đoạn 4 (Task 10, `TestWorkerStopsOnCancel`);
   - backoff dùng số lần thử cũ;
-  - `FailProgressionOutbox` thiếu bộ lọc `processed_at IS NULL`;
+  - ~~`FailProgressionOutbox` thiếu bộ lọc `processed_at IS NULL`;~~ ✅ Đã xử lý ở giai đoạn 4 (Task 10);
   - `DeferProgressionOutbox` lỗi cũng đốt một lượt thử.
 - **Sự kiện `ProgressionUpdated`:** `RankDelta` đang là `-delta` thay vì mức thay đổi thực sau khi kẹp sàn.
-- **Cấu hình:** `time_controls` chấp nhận `{0,0}` và trùng lặp; `level_rewards` chấp nhận `null` trong khi `season_rewards` thì không; `Apply` không từ chối `Delta == 0`.
+- **Cấu hình:** ~~`time_controls` chấp nhận `{0,0}` và trùng lặp; `level_rewards` chấp nhận `null` trong khi `season_rewards` thì không;~~ ✅ Đã xử lý ở giai đoạn 4 (Task 9: từ chối `{0,0}`, thể thức trùng, `level_rewards` `null` và level trùng). Còn lại: `Apply` không từ chối `Delta == 0`.
 - **Thể thức bảo vệ:** `NewStore` nhận logger nil sẽ panic; `Get` trả slice `TimeControls` dùng chung với cache, caller sửa được; mutex giữ qua truy vấn DB (chấp nhận đánh đổi, ghi lại để biết).
 - **Invalid `Result`** trong tính XP rơi vào nhánh thua, nên báo lỗi.
 

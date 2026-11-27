@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -20,13 +21,25 @@ import (
 const (
 	defaultSweepInterval = 250 * time.Millisecond
 	sweepBatch           = 50
+	maxSweepBackoff      = 60 * time.Second
+	forgetBackoffAfter   = 10 * time.Minute
 )
+
+// backoff delays the next attempt on a game whose sweep keeps failing, so a
+// poisoned game cannot occupy the batch every tick.
+type backoff struct {
+	next time.Time
+	n    int
+}
 
 // Sweeper ends games whose deadline_at has passed: flagged clocks, first
 // moves never played and waiting rooms nobody joined.
 type Sweeper struct {
 	s        *Service
 	interval time.Duration
+
+	mu      sync.Mutex
+	backoff map[uuid.UUID]backoff
 }
 
 // NewSweeper returns a Sweeper; interval <= 0 means 250 ms.
@@ -34,7 +47,7 @@ func NewSweeper(s *Service, interval time.Duration) *Sweeper {
 	if interval <= 0 {
 		interval = defaultSweepInterval
 	}
-	return &Sweeper{s: s, interval: interval}
+	return &Sweeper{s: s, interval: interval, backoff: map[uuid.UUID]backoff{}}
 }
 
 // Name identifies the worker in logs and errors.
@@ -60,7 +73,9 @@ func (w *Sweeper) Run(ctx context.Context) error {
 func (w *Sweeper) Tick(ctx context.Context) (int, error) {
 	s := w.s
 	now := s.d.Now()
-	ids, err := s.d.Queries.ListExpiredGameIDs(ctx, store.ListExpiredGameIDsParams{Now: ptz(now), PageLimit: sweepBatch})
+	ids, err := s.d.Queries.ListExpiredGameIDs(ctx, store.ListExpiredGameIDsParams{
+		Now: ptz(now), Exclude: w.backedOff(now), PageLimit: sweepBatch,
+	})
 	if err != nil {
 		return 0, fmt.Errorf("list expired games: %w", err)
 	}
@@ -76,14 +91,53 @@ func (w *Sweeper) Tick(ctx context.Context) (int, error) {
 	for _, id := range ids {
 		ok, err := w.sweepOne(ctx, id, snap, now)
 		if err != nil {
+			w.fail(uuidOf(id), now)
 			errs = append(errs, fmt.Errorf("sweep game %s: %w", uuidOf(id), err))
 			continue
 		}
+		w.succeed(uuidOf(id))
 		if ok {
 			n++
 		}
 	}
 	return n, errors.Join(errs...)
+}
+
+// backedOff returns the games still waiting out a backoff at now, and forgets
+// entries that expired long ago.
+func (w *Sweeper) backedOff(now time.Time) []pgtype.UUID {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := []pgtype.UUID{}
+	for id, b := range w.backoff {
+		switch {
+		case b.next.After(now):
+			out = append(out, pg(id))
+		case now.Sub(b.next) > forgetBackoffAfter:
+			delete(w.backoff, id)
+		}
+	}
+	return out
+}
+
+// fail records a failed sweep: wait min(2^n s, 60 s) before the next try.
+func (w *Sweeper) fail(id uuid.UUID, now time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	b := w.backoff[id]
+	b.n++
+	wait := maxSweepBackoff
+	if b.n < 6 { // 2^6 s already exceeds the cap
+		wait = min(time.Duration(1<<b.n)*time.Second, maxSweepBackoff)
+	}
+	b.next = now.Add(wait)
+	w.backoff[id] = b
+}
+
+func (w *Sweeper) succeed(id uuid.UUID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.backoff, id)
 }
 
 func (w *Sweeper) sweepOne(ctx context.Context, id pgtype.UUID, snap settings.Snapshot, now time.Time) (bool, error) {
@@ -123,15 +177,7 @@ func (s *Service) endIfExpired(ctx context.Context, tx pgx.Tx, g store.Game, sna
 	}
 	o := outcome{Status: "aborted", Termination: "aborted"}
 	if g.Status == "active" && g.Ply >= 2 {
-		moves, err := store.New(tx).ListGameMoves(ctx, g.ID)
-		if err != nil {
-			return nil, err
-		}
-		ucis := make([]string, len(moves))
-		for i, m := range moves {
-			ucis[i] = m.Uci
-		}
-		board, err := chessrules.Replay(ucis)
+		board, _, err := s.replayMoves(ctx, store.New(tx), g.ID)
 		if err != nil {
 			return nil, err
 		}

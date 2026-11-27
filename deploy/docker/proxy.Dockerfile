@@ -6,6 +6,9 @@ WORKDIR /src/frontend
 COPY frontend/ ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
+# Asset catalog for the web app's Vite plugin (repoRoot = ../../.. from the plugin).
+COPY assets/ /src/assets/
+COPY backend-go/db/assetseed/catalog.json /src/backend-go/db/assetseed/catalog.json
 RUN pnpm --filter @monarch/web --filter @monarch/admin build
 
 FROM caddy:2-alpine

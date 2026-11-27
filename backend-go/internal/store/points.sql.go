@@ -55,8 +55,45 @@ func (q *Queries) InsertPointTransaction(ctx context.Context, arg InsertPointTra
 	return err
 }
 
+const listGameWinTransactions = `-- name: ListGameWinTransactions :many
+SELECT id, user_id, delta, reason, ref, created_by, created_at FROM point_transactions WHERE user_id = ANY($1::uuid[]) AND reason = 'game_win' AND ref = $2 ORDER BY user_id, id
+`
+
+type ListGameWinTransactionsParams struct {
+	UserIds []pgtype.UUID
+	Ref     string
+}
+
+func (q *Queries) ListGameWinTransactions(ctx context.Context, arg ListGameWinTransactionsParams) ([]PointTransaction, error) {
+	rows, err := q.db.Query(ctx, listGameWinTransactions, arg.UserIds, arg.Ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PointTransaction
+	for rows.Next() {
+		var i PointTransaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Delta,
+			&i.Reason,
+			&i.Ref,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUser = `-- name: LockUser :one
-SELECT points FROM users WHERE id = $1 FOR UPDATE
+SELECT points FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (int64, error) {

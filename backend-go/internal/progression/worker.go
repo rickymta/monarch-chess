@@ -15,7 +15,7 @@ import (
 
 const (
 	defaultInterval = time.Second
-	maxAttempts     = 10
+	MaxAttempts     = 10 // outbox rows with attempts >= MaxAttempts are "failed"
 	maxBackoff      = 5 * time.Minute
 
 	kindFinish = "finish"
@@ -73,7 +73,7 @@ func backoff(attempts int) time.Duration {
 // how many it processed.
 func (w *Worker) Tick(ctx context.Context) (int, error) {
 	now := w.d.Now()
-	due, err := w.d.Queries.ListDueProgressionOutbox(ctx, ts(now))
+	due, err := w.d.Queries.ListDueProgressionOutbox(ctx, store.ListDueProgressionOutboxParams{Now: ts(now), MaxAttempts: MaxAttempts})
 	if err != nil {
 		return 0, fmt.Errorf("list outbox: %w", err)
 	}
@@ -87,6 +87,9 @@ func (w *Worker) Tick(ctx context.Context) (int, error) {
 	var n int
 	var errs []error
 	for _, row := range due {
+		if ctx.Err() != nil {
+			break
+		}
 		var ok bool
 		var err error
 		if row.Kind == kindAnnul {
@@ -95,6 +98,9 @@ func (w *Worker) Tick(ctx context.Context) (int, error) {
 			ok, err = w.processOne(ctx, row.GameID, snap, now)
 		}
 		if err != nil {
+			if ctx.Err() != nil { // shutting down: the failure is the cancellation, not the row
+				break
+			}
 			errs = append(errs, fmt.Errorf("progression %s game %x: %w", row.Kind, row.GameID.Bytes, err))
 			w.recordFailure(ctx, row.GameID, row.Kind, int(row.Attempts), err, now)
 			continue
@@ -130,7 +136,7 @@ func (w *Worker) recordFailure(ctx context.Context, id pgtype.UUID, kind string,
 		w.d.Log.Error("progression record failure", "err", err)
 		return
 	}
-	if got >= maxAttempts {
+	if got >= MaxAttempts {
 		w.d.Log.Error("progression outbox giving up", "game", fmt.Sprintf("%x", id.Bytes), "attempts", got, "err", cause)
 	}
 }

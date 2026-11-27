@@ -107,7 +107,7 @@ func Promote(ctx context.Context, q *store.Queries, email string) error {
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
-	return q.SetUserRole(ctx, store.SetUserRoleParams{Role: roleAdmin, ID: u.ID})
+	return q.SetUserRole(ctx, store.SetUserRoleParams{Role: roleAdmin, ID: u.ID, Now: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}})
 }
 
 // BootstrapFromEnv promotes the user with the given email to admin when the
@@ -143,7 +143,7 @@ func BootstrapFromEnv(ctx context.Context, q *store.Queries, email string, log *
 		log.Warn("BOOTSTRAP_ADMIN_EMAIL user has not verified the email yet (email chưa xác minh); skipping", "email", norm)
 		return nil
 	}
-	if err := q.SetUserRole(ctx, store.SetUserRoleParams{Role: roleAdmin, ID: u.ID}); err != nil {
+	if err := q.SetUserRole(ctx, store.SetUserRoleParams{Role: roleAdmin, ID: u.ID, Now: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}}); err != nil {
 		return fmt.Errorf("promote: %w", err)
 	}
 	log.Info("bootstrap admin promoted", "email", norm)

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "monarch/v1/common.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -13,7 +14,7 @@ service MatchmakingService {
 }
 
 message JoinQueueRequest {
-  TimeControl time_control = 1;
+  TimeControl time_control = 1 [(buf.validate.field).required = true];
   bool rated = 2;
 }
 

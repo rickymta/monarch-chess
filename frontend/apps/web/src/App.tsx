@@ -1,11 +1,24 @@
-import { Card } from "@monarch/ui";
+import { TransportProvider } from "@connectrpc/connect-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
+import { ToastProvider } from "@/components/toast";
+import { RealtimeProvider } from "@/realtime/realtime-provider";
+import type { createAppRouter } from "@/router";
 
-export function App() {
+type AppRouter = ReturnType<typeof createAppRouter>;
+
+/** The router context owns the query client and transport, so guards and hooks share one cache. */
+export function App({ router }: { router: AppRouter }) {
+  const { queryClient, transport, onAuthLost } = router.options.context;
   return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 16 }}>
-      <Card style={{ textAlign: "center", maxWidth: 480 }}>
-        <h1>Monarch · Cờ vua 3D — đang xây dựng</h1>
-      </Card>
-    </main>
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <RealtimeProvider onAuthLost={onAuthLost}>
+            <RouterProvider router={router} />
+          </RealtimeProvider>
+        </ToastProvider>
+      </QueryClientProvider>
+    </TransportProvider>
   );
 }

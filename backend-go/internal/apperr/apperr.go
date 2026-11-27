@@ -26,16 +26,25 @@ const (
 	MsgPlayerNotFound = "Không tìm thấy người chơi."
 	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
 
-	MsgItemNotFound    = "Không tìm thấy vật phẩm."
-	MsgItemOwned       = "Bạn đã sở hữu vật phẩm này."
-	MsgNotEnoughPoints = "Bạn không đủ điểm để mua vật phẩm này."
-	MsgItemNotOwned    = "Bạn chưa sở hữu vật phẩm này."
-	MsgItemWrongKind   = "Vật phẩm không đúng loại."
-	MsgRewardOnly      = "Vật phẩm này chỉ có được qua phần thưởng."
+	MsgCannotReportSelf = "Bạn không thể báo cáo chính mình."
+	MsgNotInGame        = "Người này không chơi trong ván đó."
+	MsgAlreadyReported  = "Bạn đã báo cáo người này, quản trị viên đang xem xét."
+	MsgReportNotFound   = "Không tìm thấy báo cáo."
+	MsgReportHandled    = "Báo cáo này đã được xử lý."
+
+	MsgItemNotFound        = "Không tìm thấy vật phẩm."
+	MsgItemOwned           = "Bạn đã sở hữu vật phẩm này."
+	MsgNotEnoughPoints     = "Bạn không đủ điểm để mua vật phẩm này."
+	MsgItemNotOwned        = "Bạn chưa sở hữu vật phẩm này."
+	MsgItemWrongKind       = "Vật phẩm không đúng loại."
+	MsgRewardOnly          = "Vật phẩm này chỉ có được qua phần thưởng."
+	MsgDefaultItemRequired = "Không thể tắt vật phẩm mặc định."
+
+	MsgOutboxNotFound  = "Không tìm thấy dòng outbox."
+	MsgOutboxProcessed = "Dòng này đã được xử lý."
 
 	MsgUnlimitedCasual = "Ván không giới hạn thời gian luôn là ván thường."
 	MsgBadTimeControl  = "Thể thức thời gian không hợp lệ."
-	MsgVerifyForRated  = "Bạn cần xác minh email để chơi ván tính Elo."
 	MsgHasActiveGame   = "Bạn đang có một ván chưa kết thúc."
 	MsgRoomNotFound    = "Không tìm thấy phòng hoặc phòng đã bắt đầu."
 	MsgOwnRoom         = "Bạn không thể vào phòng của chính mình."
@@ -51,6 +60,21 @@ const (
 	MsgDrawAlreadyOffered = "Bạn đã gửi lời mời hòa."
 	MsgNoDrawOffer        = "Không có lời mời hòa nào."
 	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
+	MsgCannotAnnul        = "Chỉ annul được ván đã kết thúc và chưa bị annul."
+
+	MsgForbidden = "Bạn không có quyền thực hiện thao tác này."
+
+	MsgCannotActOnSelf = "Bạn không thể thao tác với tài khoản của chính mình."
+	MsgBanUntilPast    = "Thời hạn khoá phải ở tương lai."
+	MsgNotBanned       = "Người này không bị khoá."
+	MsgStatsRange      = "Khoảng thời gian không hợp lệ (tối đa 366 ngày)."
+	MsgBalanceNegative = "Số dư không đủ để trừ."
+	MsgLastAdmin       = "Không thể hạ vai trò của admin cuối cùng."
+
+	// MsgSettingInvalidFmt rejects a settings update; the argument is the key.
+	MsgSettingInvalidFmt = "Cài đặt %q không hợp lệ."
+
+	MsgMaintenance = "Hệ thống đang bảo trì, tạm thời chưa thể bắt đầu ván mới."
 
 	// MsgSeasonStartedFmt announces a new season; the argument is the season id.
 	MsgSeasonStartedFmt = "Mùa %s đã bắt đầu."

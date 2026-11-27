@@ -2,12 +2,16 @@ package game_test
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/platform/leader"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/testenv"
 )
@@ -162,7 +166,7 @@ func TestPresenceEventsOnce(t *testing.T) {
 	api, _ := start(t)
 	w, _, _, ww, bw := startPlayed(t, api, tc(600, 0))
 	waitOffline(t, api, w, ww)
-	a2 := game.NewAbandonWatcher(api.App.Game, api.Env.Redis, 0)
+	a2 := game.NewAbandonWatcher(api.App.Game, api.Env.Redis, leader.New(api.Env.Redis, "leader:abandon", 3*time.Second), 0)
 	var wg sync.WaitGroup
 	for _, wd := range []*game.AbandonWatcher{api.App.Abandon, a2} {
 		wg.Add(1)
@@ -183,28 +187,127 @@ func TestPresenceEventsOnce(t *testing.T) {
 	}
 }
 
-func TestOfflineBeforeSecondPlyWindowStartsAtPly2(t *testing.T) {
+func gameKeys(t *testing.T, api *testenv.API, gid string) []string {
+	t.Helper()
+	var out []string
+	for _, pat := range []string{"game:offline:" + gid + ":*", "game:presence:" + gid + ":*"} {
+		ks, err := api.Env.Redis.Keys(context.Background(), pat).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, ks...)
+	}
+	return out
+}
+
+func TestPresenceEventsBeforePly2(t *testing.T) {
 	api, clk := start(t)
 	w, b, id := startGame(t, api, tc(600, 0), false)
 	ww, bw := w.Dial(t), b.Dial(t)
-	_ = bw
 	wd := api.App.Abandon
 	waitOffline(t, api, w, ww)
 	abandonTick(t, wd)
-	clk.Advance(20 * time.Second) // offline during ply 0-1, within the first-move timeout
+	bw.WaitFor(t, presence(false, monarchv1.Color_COLOR_WHITE))
+	clk.Advance(120 * time.Second)
+	abandonTick(t, wd)
+	if g := get(t, b, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
+		t.Fatalf("status = %v, want active (only the first-move timeout may end it)", g.Status)
+	}
+	if ks := api.Env.Redis.Keys(context.Background(), "game:offline:*").Val(); len(ks) != 0 {
+		t.Fatalf("offline marker before ply 2: %v", ks)
+	}
+	_ = w.Dial(t)
+	abandonTick(t, wd)
+	bw.WaitFor(t, presence(true, monarchv1.Color_COLOR_WHITE))
+}
+
+func TestAbandonTimerStartsAtPly2(t *testing.T) {
+	api, clk := start(t)
+	w, b, id := startGame(t, api, tc(600, 0), false)
+	ww, bw := w.Dial(t), b.Dial(t)
+	wd := api.App.Abandon
+	waitOffline(t, api, w, ww)
+	abandonTick(t, wd)
+	clk.Advance(20 * time.Second) // offline during plies 0-1 does not count
 	abandonTick(t, wd)
 	mustMove(t, w, id, "e2e4", 0)
 	mustMove(t, b, id, "e7e5", 1)
-	abandonTick(t, wd) // first observation at ply 2 starts the window
-	if g := get(t, w, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
-		t.Fatalf("forfeited early: %v", g.Status)
-	}
+	_ = bw
+	abandonTick(t, wd) // T: first observation at ply 2 starts the window
 	clk.Advance(59 * time.Second)
 	abandonTick(t, wd)
 	if g := get(t, w, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
-		t.Fatalf("forfeited before 60s: %v", g.Status)
+		t.Fatalf("forfeited before T+60s: %v", g.Status)
 	}
-	clk.Advance(2 * time.Second)
+	clk.Advance(time.Second)
 	abandonTick(t, wd)
 	assertAbandon(t, b, id, monarchv1.GameResult_GAME_RESULT_BLACK_WINS)
+}
+
+func TestForfeitRechecksOnline(t *testing.T) {
+	api, clk := start(t)
+	w, _, id, _, _ := startPlayed(t, api, tc(600, 0))
+	_ = w
+	ctx := context.Background()
+	key := "game:offline:" + id + ":white"
+	stale := strconv.FormatInt(clk.Now().Add(-10*time.Minute).UnixMilli(), 10)
+	if err := api.Env.Redis.Set(ctx, key, stale, time.Hour).Err(); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := api.App.Settings.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// White is online (open socket) although the marker says it is overdue.
+	err = api.App.Abandon.ForfeitForTest(ctx, uuid.MustParse(id), [2]bool{true, false}, snap, clk.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := get(t, w, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
+		t.Fatalf("status = %v, want active", g.Status)
+	}
+	if n := api.Env.Redis.Exists(ctx, key).Val(); n != 0 {
+		t.Fatal("offline marker not cleared")
+	}
+}
+
+func TestOfflineKeysClearedOnResign(t *testing.T) {
+	api, _ := start(t)
+	w, b, id, ww, _ := startPlayed(t, api, tc(600, 0))
+	waitOffline(t, api, w, ww)
+	abandonTick(t, api.App.Abandon)
+	if len(gameKeys(t, api, id)) == 0 {
+		t.Fatal("expected offline/presence keys before the resign")
+	}
+	if _, err := resign(b, id); err != nil {
+		t.Fatal(err)
+	}
+	if ks := gameKeys(t, api, id); len(ks) != 0 {
+		t.Fatalf("keys left after resign: %v", ks)
+	}
+}
+
+func TestAbandonNonLeaderSkips(t *testing.T) {
+	api, clk := start(t)
+	other := leader.New(api.Env.Redis, "leader:abandon", time.Minute)
+	if ok, err := other.Acquire(context.Background()); err != nil || !ok {
+		t.Fatalf("other acquire = %v, %v", ok, err)
+	}
+	w, b, id, ww, bw := startPlayed(t, api, tc(600, 0))
+	_ = b
+	waitOffline(t, api, w, ww)
+	abandonTick(t, api.App.Abandon)
+	clk.Advance(2 * time.Minute)
+	abandonTick(t, api.App.Abandon)
+	if ks := gameKeys(t, api, id); len(ks) != 0 {
+		t.Fatalf("non-leader wrote keys: %v", ks)
+	}
+	for _, e := range bw.Drain(300 * time.Millisecond) {
+		if e.GetOpponentPresence() != nil {
+			t.Fatal("non-leader published presence")
+		}
+	}
+	if g := get(t, w, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
+		t.Fatalf("status = %v", g.Status)
+	}
 }

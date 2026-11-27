@@ -46,7 +46,7 @@ func (w *Worker) processAnnul(ctx context.Context, gameID pgtype.UUID, snap sett
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := store.New(tx)
-	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindAnnul, Now: ts(now)}); errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindAnnul, Now: ts(now), MaxAttempts: MaxAttempts}); errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
 		return false, fmt.Errorf("lock outbox: %w", err)

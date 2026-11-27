@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -298,9 +299,9 @@ var File_monarch_v1_matchmaking_proto protoreflect.FileDescriptor
 const file_monarch_v1_matchmaking_proto_rawDesc = "" +
 	"\n" +
 	"\x1cmonarch/v1/matchmaking.proto\x12\n" +
-	"monarch.v1\x1a\x17monarch/v1/common.proto\"d\n" +
-	"\x10JoinQueueRequest\x12:\n" +
-	"\ftime_control\x18\x01 \x01(\v2\x17.monarch.v1.TimeControlR\vtimeControl\x12\x14\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\"l\n" +
+	"\x10JoinQueueRequest\x12B\n" +
+	"\ftime_control\x18\x01 \x01(\v2\x17.monarch.v1.TimeControlB\x06\xbaH\x03\xc8\x01\x01R\vtimeControl\x12\x14\n" +
 	"\x05rated\x18\x02 \x01(\bR\x05rated\"\x13\n" +
 	"\x11JoinQueueResponse\"\x13\n" +
 	"\x11LeaveQueueRequest\"\x14\n" +

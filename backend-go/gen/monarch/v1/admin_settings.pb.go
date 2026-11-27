@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
@@ -253,26 +254,240 @@ func (x *UpdateSettingsResponse) GetSettings() []*Setting {
 	return nil
 }
 
+type SetMaintenanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMaintenanceRequest) Reset() {
+	*x = SetMaintenanceRequest{}
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMaintenanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMaintenanceRequest) ProtoMessage() {}
+
+func (x *SetMaintenanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMaintenanceRequest.ProtoReflect.Descriptor instead.
+func (*SetMaintenanceRequest) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_admin_settings_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SetMaintenanceRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SetMaintenanceRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *SetMaintenanceRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type SetMaintenanceResponse struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Status        *GetSystemStatusResponse `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMaintenanceResponse) Reset() {
+	*x = SetMaintenanceResponse{}
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMaintenanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMaintenanceResponse) ProtoMessage() {}
+
+func (x *SetMaintenanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMaintenanceResponse.ProtoReflect.Descriptor instead.
+func (*SetMaintenanceResponse) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_admin_settings_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetMaintenanceResponse) GetStatus() *GetSystemStatusResponse {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
+type SetBannerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Banner        string                 `protobuf:"bytes,1,opt,name=banner,proto3" json:"banner,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBannerRequest) Reset() {
+	*x = SetBannerRequest{}
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBannerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBannerRequest) ProtoMessage() {}
+
+func (x *SetBannerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBannerRequest.ProtoReflect.Descriptor instead.
+func (*SetBannerRequest) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_admin_settings_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SetBannerRequest) GetBanner() string {
+	if x != nil {
+		return x.Banner
+	}
+	return ""
+}
+
+func (x *SetBannerRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type SetBannerResponse struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Status        *GetSystemStatusResponse `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBannerResponse) Reset() {
+	*x = SetBannerResponse{}
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBannerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBannerResponse) ProtoMessage() {}
+
+func (x *SetBannerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_admin_settings_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBannerResponse.ProtoReflect.Descriptor instead.
+func (*SetBannerResponse) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_admin_settings_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SetBannerResponse) GetStatus() *GetSystemStatusResponse {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 var File_monarch_v1_admin_settings_proto protoreflect.FileDescriptor
 
 const file_monarch_v1_admin_settings_proto_rawDesc = "" +
 	"\n" +
 	"\x1fmonarch/v1/admin_settings.proto\x12\n" +
-	"monarch.v1\x1a\x1cgoogle/protobuf/struct.proto\"I\n" +
-	"\aSetting\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x17monarch/v1/system.proto\"R\n" +
+	"\aSetting\x12\x19\n" +
+	"\x03key\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value\"\x14\n" +
 	"\x12GetSettingsRequest\"F\n" +
 	"\x13GetSettingsResponse\x12/\n" +
-	"\bsettings\x18\x01 \x03(\v2\x13.monarch.v1.SettingR\bsettings\"`\n" +
-	"\x15UpdateSettingsRequest\x12/\n" +
-	"\bsettings\x18\x01 \x03(\v2\x13.monarch.v1.SettingR\bsettings\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"I\n" +
+	"\bsettings\x18\x01 \x03(\v2\x13.monarch.v1.SettingR\bsettings\"v\n" +
+	"\x15UpdateSettingsRequest\x12;\n" +
+	"\bsettings\x18\x01 \x03(\v2\x13.monarch.v1.SettingB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x10(R\bsettings\x12 \n" +
+	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06reason\"I\n" +
 	"\x16UpdateSettingsResponse\x12/\n" +
-	"\bsettings\x18\x01 \x03(\v2\x13.monarch.v1.SettingR\bsettings2\xbf\x01\n" +
+	"\bsettings\x18\x01 \x03(\v2\x13.monarch.v1.SettingR\bsettings\"w\n" +
+	"\x15SetMaintenanceRequest\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\"\n" +
+	"\amessage\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\amessage\x12 \n" +
+	"\x06reason\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06reason\"U\n" +
+	"\x16SetMaintenanceResponse\x12;\n" +
+	"\x06status\x18\x01 \x01(\v2#.monarch.v1.GetSystemStatusResponseR\x06status\"V\n" +
+	"\x10SetBannerRequest\x12 \n" +
+	"\x06banner\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06banner\x12 \n" +
+	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06reason\"P\n" +
+	"\x11SetBannerResponse\x12;\n" +
+	"\x06status\x18\x01 \x01(\v2#.monarch.v1.GetSystemStatusResponseR\x06status2\xe2\x02\n" +
 	"\x14AdminSettingsService\x12N\n" +
 	"\vGetSettings\x12\x1e.monarch.v1.GetSettingsRequest\x1a\x1f.monarch.v1.GetSettingsResponse\x12W\n" +
-	"\x0eUpdateSettings\x12!.monarch.v1.UpdateSettingsRequest\x1a\".monarch.v1.UpdateSettingsResponseB*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
+	"\x0eUpdateSettings\x12!.monarch.v1.UpdateSettingsRequest\x1a\".monarch.v1.UpdateSettingsResponse\x12W\n" +
+	"\x0eSetMaintenance\x12!.monarch.v1.SetMaintenanceRequest\x1a\".monarch.v1.SetMaintenanceResponse\x12H\n" +
+	"\tSetBanner\x12\x1c.monarch.v1.SetBannerRequest\x1a\x1d.monarch.v1.SetBannerResponseB*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
 
 var (
 	file_monarch_v1_admin_settings_proto_rawDescOnce sync.Once
@@ -286,29 +501,40 @@ func file_monarch_v1_admin_settings_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_admin_settings_proto_rawDescData
 }
 
-var file_monarch_v1_admin_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_monarch_v1_admin_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_monarch_v1_admin_settings_proto_goTypes = []any{
-	(*Setting)(nil),                // 0: monarch.v1.Setting
-	(*GetSettingsRequest)(nil),     // 1: monarch.v1.GetSettingsRequest
-	(*GetSettingsResponse)(nil),    // 2: monarch.v1.GetSettingsResponse
-	(*UpdateSettingsRequest)(nil),  // 3: monarch.v1.UpdateSettingsRequest
-	(*UpdateSettingsResponse)(nil), // 4: monarch.v1.UpdateSettingsResponse
-	(*structpb.Value)(nil),         // 5: google.protobuf.Value
+	(*Setting)(nil),                 // 0: monarch.v1.Setting
+	(*GetSettingsRequest)(nil),      // 1: monarch.v1.GetSettingsRequest
+	(*GetSettingsResponse)(nil),     // 2: monarch.v1.GetSettingsResponse
+	(*UpdateSettingsRequest)(nil),   // 3: monarch.v1.UpdateSettingsRequest
+	(*UpdateSettingsResponse)(nil),  // 4: monarch.v1.UpdateSettingsResponse
+	(*SetMaintenanceRequest)(nil),   // 5: monarch.v1.SetMaintenanceRequest
+	(*SetMaintenanceResponse)(nil),  // 6: monarch.v1.SetMaintenanceResponse
+	(*SetBannerRequest)(nil),        // 7: monarch.v1.SetBannerRequest
+	(*SetBannerResponse)(nil),       // 8: monarch.v1.SetBannerResponse
+	(*structpb.Value)(nil),          // 9: google.protobuf.Value
+	(*GetSystemStatusResponse)(nil), // 10: monarch.v1.GetSystemStatusResponse
 }
 var file_monarch_v1_admin_settings_proto_depIdxs = []int32{
-	5, // 0: monarch.v1.Setting.value:type_name -> google.protobuf.Value
-	0, // 1: monarch.v1.GetSettingsResponse.settings:type_name -> monarch.v1.Setting
-	0, // 2: monarch.v1.UpdateSettingsRequest.settings:type_name -> monarch.v1.Setting
-	0, // 3: monarch.v1.UpdateSettingsResponse.settings:type_name -> monarch.v1.Setting
-	1, // 4: monarch.v1.AdminSettingsService.GetSettings:input_type -> monarch.v1.GetSettingsRequest
-	3, // 5: monarch.v1.AdminSettingsService.UpdateSettings:input_type -> monarch.v1.UpdateSettingsRequest
-	2, // 6: monarch.v1.AdminSettingsService.GetSettings:output_type -> monarch.v1.GetSettingsResponse
-	4, // 7: monarch.v1.AdminSettingsService.UpdateSettings:output_type -> monarch.v1.UpdateSettingsResponse
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	9,  // 0: monarch.v1.Setting.value:type_name -> google.protobuf.Value
+	0,  // 1: monarch.v1.GetSettingsResponse.settings:type_name -> monarch.v1.Setting
+	0,  // 2: monarch.v1.UpdateSettingsRequest.settings:type_name -> monarch.v1.Setting
+	0,  // 3: monarch.v1.UpdateSettingsResponse.settings:type_name -> monarch.v1.Setting
+	10, // 4: monarch.v1.SetMaintenanceResponse.status:type_name -> monarch.v1.GetSystemStatusResponse
+	10, // 5: monarch.v1.SetBannerResponse.status:type_name -> monarch.v1.GetSystemStatusResponse
+	1,  // 6: monarch.v1.AdminSettingsService.GetSettings:input_type -> monarch.v1.GetSettingsRequest
+	3,  // 7: monarch.v1.AdminSettingsService.UpdateSettings:input_type -> monarch.v1.UpdateSettingsRequest
+	5,  // 8: monarch.v1.AdminSettingsService.SetMaintenance:input_type -> monarch.v1.SetMaintenanceRequest
+	7,  // 9: monarch.v1.AdminSettingsService.SetBanner:input_type -> monarch.v1.SetBannerRequest
+	2,  // 10: monarch.v1.AdminSettingsService.GetSettings:output_type -> monarch.v1.GetSettingsResponse
+	4,  // 11: monarch.v1.AdminSettingsService.UpdateSettings:output_type -> monarch.v1.UpdateSettingsResponse
+	6,  // 12: monarch.v1.AdminSettingsService.SetMaintenance:output_type -> monarch.v1.SetMaintenanceResponse
+	8,  // 13: monarch.v1.AdminSettingsService.SetBanner:output_type -> monarch.v1.SetBannerResponse
+	10, // [10:14] is the sub-list for method output_type
+	6,  // [6:10] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_admin_settings_proto_init() }
@@ -316,13 +542,14 @@ func file_monarch_v1_admin_settings_proto_init() {
 	if File_monarch_v1_admin_settings_proto != nil {
 		return
 	}
+	file_monarch_v1_system_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_admin_settings_proto_rawDesc), len(file_monarch_v1_admin_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

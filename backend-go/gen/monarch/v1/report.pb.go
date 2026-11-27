@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -140,6 +141,8 @@ type Report struct {
 	Status        ReportStatus           `protobuf:"varint,7,opt,name=status,proto3,enum=monarch.v1.ReportStatus" json:"status,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	HandledAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=handled_at,json=handledAt,proto3" json:"handled_at,omitempty"`
+	HandledBy     *UserSummary           `protobuf:"bytes,10,opt,name=handled_by,json=handledBy,proto3" json:"handled_by,omitempty"`
+	Note          string                 `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -235,6 +238,20 @@ func (x *Report) GetHandledAt() *timestamppb.Timestamp {
 		return x.HandledAt
 	}
 	return nil
+}
+
+func (x *Report) GetHandledBy() *UserSummary {
+	if x != nil {
+		return x.HandledBy
+	}
+	return nil
+}
+
+func (x *Report) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
 }
 
 type ReportPlayerRequest struct {
@@ -354,7 +371,7 @@ var File_monarch_v1_report_proto protoreflect.FileDescriptor
 const file_monarch_v1_report_proto_rawDesc = "" +
 	"\n" +
 	"\x17monarch/v1/report.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x8b\x03\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xd7\x03\n" +
 	"\x06Report\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\breporter\x18\x02 \x01(\v2\x17.monarch.v1.UserSummaryR\breporter\x12/\n" +
@@ -366,12 +383,17 @@ const file_monarch_v1_report_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"handled_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\thandledAt\"\x93\x01\n" +
-	"\x13ReportPlayerRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
-	"\agame_id\x18\x02 \x01(\tR\x06gameId\x120\n" +
-	"\x06reason\x18\x03 \x01(\x0e2\x18.monarch.v1.ReportReasonR\x06reason\x12\x18\n" +
-	"\adetails\x18\x04 \x01(\tR\adetails\"3\n" +
+	"handled_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\thandledAt\x126\n" +
+	"\n" +
+	"handled_by\x18\n" +
+	" \x01(\v2\x17.monarch.v1.UserSummaryR\thandledBy\x12\x12\n" +
+	"\x04note\x18\v \x01(\tR\x04note\"\xc0\x01\n" +
+	"\x13ReportPlayerRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12$\n" +
+	"\agame_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06gameId\x12<\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\x18.monarch.v1.ReportReasonB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x12\"\n" +
+	"\adetails\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\adetails\"3\n" +
 	"\x14ReportPlayerResponse\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId*\x97\x01\n" +
 	"\fReportReason\x12\x1d\n" +
@@ -418,14 +440,15 @@ var file_monarch_v1_report_proto_depIdxs = []int32{
 	1, // 3: monarch.v1.Report.status:type_name -> monarch.v1.ReportStatus
 	6, // 4: monarch.v1.Report.created_at:type_name -> google.protobuf.Timestamp
 	6, // 5: monarch.v1.Report.handled_at:type_name -> google.protobuf.Timestamp
-	0, // 6: monarch.v1.ReportPlayerRequest.reason:type_name -> monarch.v1.ReportReason
-	3, // 7: monarch.v1.ReportService.ReportPlayer:input_type -> monarch.v1.ReportPlayerRequest
-	4, // 8: monarch.v1.ReportService.ReportPlayer:output_type -> monarch.v1.ReportPlayerResponse
-	8, // [8:9] is the sub-list for method output_type
-	7, // [7:8] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	5, // 6: monarch.v1.Report.handled_by:type_name -> monarch.v1.UserSummary
+	0, // 7: monarch.v1.ReportPlayerRequest.reason:type_name -> monarch.v1.ReportReason
+	3, // 8: monarch.v1.ReportService.ReportPlayer:input_type -> monarch.v1.ReportPlayerRequest
+	4, // 9: monarch.v1.ReportService.ReportPlayer:output_type -> monarch.v1.ReportPlayerResponse
+	9, // [9:10] is the sub-list for method output_type
+	8, // [8:9] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_report_proto_init() }

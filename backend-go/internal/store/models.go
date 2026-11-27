@@ -10,11 +10,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminAuditLog struct {
+	ID         pgtype.UUID
+	ActorID    pgtype.UUID
+	Action     string
+	TargetType string
+	TargetID   string
+	Before     []byte
+	After      []byte
+	Reason     string
+	Ip         *netip.Addr
+	CreatedAt  pgtype.Timestamptz
+}
+
 type AssetVersion struct {
 	ItemID   string
 	Version  int32
 	Format   string
 	Manifest []byte
+}
+
+type Ban struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	BannedBy   pgtype.UUID
+	Reason     string
+	Until      pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	LiftedAt   pgtype.Timestamptz
+	LiftedBy   pgtype.UUID
+	LiftReason pgtype.Text
 }
 
 type CatalogItem struct {
@@ -67,6 +92,7 @@ type Game struct {
 	UpdatedAt        pgtype.Timestamptz
 	StartedAt        pgtype.Timestamptz
 	EndedAt          pgtype.Timestamptz
+	Source           string
 }
 
 type GameMove struct {
@@ -138,6 +164,21 @@ type RatingChange struct {
 	RatingAfter  int32
 	Delta        int32
 	CreatedAt    pgtype.Timestamptz
+	AnnulledAt   pgtype.Timestamptz
+}
+
+type Report struct {
+	ID         pgtype.UUID
+	ReporterID pgtype.UUID
+	TargetID   pgtype.UUID
+	GameID     pgtype.UUID
+	Reason     string
+	Details    string
+	Status     string
+	CreatedAt  pgtype.Timestamptz
+	HandledAt  pgtype.Timestamptz
+	HandledBy  pgtype.UUID
+	Note       string
 }
 
 type Season struct {

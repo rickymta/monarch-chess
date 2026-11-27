@@ -17,15 +17,24 @@ var PublicProcedures = map[string]bool{
 	monarchv1connect.AuthServiceRegisterProcedure: true,
 	monarchv1connect.AuthServiceLoginProcedure:    true,
 	// Logout must clear the cookie even when it is stale, revoked or banned.
-	monarchv1connect.AuthServiceLogoutProcedure:               true,
-	monarchv1connect.AuthServiceVerifyEmailProcedure:          true,
-	monarchv1connect.AuthServiceRequestPasswordResetProcedure: true,
-	monarchv1connect.AuthServiceResetPasswordProcedure:        true,
-	monarchv1connect.AuthServiceStartGoogleLoginProcedure:     true,
-	monarchv1connect.AuthServiceCompleteGoogleLoginProcedure:  true,
-	monarchv1connect.AccountServiceGetPublicProfileProcedure:  true,
-	monarchv1connect.ShopServiceListCatalogProcedure:          true,
-	monarchv1connect.SeasonServiceGetCurrentSeasonProcedure:   true,
+	monarchv1connect.AuthServiceLogoutProcedure:                true,
+	monarchv1connect.AuthServiceVerifyEmailProcedure:           true,
+	monarchv1connect.AuthServiceRequestPasswordResetProcedure:  true,
+	monarchv1connect.AuthServiceResetPasswordProcedure:         true,
+	monarchv1connect.AuthServiceStartGoogleLoginProcedure:      true,
+	monarchv1connect.AuthServiceCompleteGoogleLoginProcedure:   true,
+	monarchv1connect.AccountServiceGetPublicProfileProcedure:   true,
+	monarchv1connect.ShopServiceListCatalogProcedure:           true,
+	monarchv1connect.SeasonServiceGetCurrentSeasonProcedure:    true,
+	monarchv1connect.LeaderboardServiceGetLeaderboardProcedure: true,
+	// Guests get a guest ticket; a valid cookie still yields a user ticket.
+	monarchv1connect.RealtimeServiceIssueTicketProcedure:   true,
+	monarchv1connect.SystemServiceGetSystemStatusProcedure: true,
+	// Guests may watch live games.
+	monarchv1connect.GameServiceGetGameProcedure:       true,
+	monarchv1connect.GameServiceListLiveGamesProcedure: true,
+	monarchv1connect.GameServiceWatchGameProcedure:     true,
+	monarchv1connect.GameServiceUnwatchGameProcedure:   true,
 }
 
 // NewInterceptor authenticates requests via the session cookie or a Bearer

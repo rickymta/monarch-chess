@@ -40,6 +40,12 @@ func Summary(u store.User) *monarchv1.UserSummary {
 	}
 }
 
+// QueueReader reads the caller's matchmaking queue entry.
+type QueueReader interface {
+	// QueueState returns nil when the user is not queued.
+	QueueState(ctx context.Context, userID uuid.UUID) (*monarchv1.QueueState, error)
+}
+
 // Service implements monarchv1connect.AccountServiceHandler.
 type Service struct {
 	monarchv1connect.UnimplementedAccountServiceHandler // embedded for forward compatibility
@@ -47,6 +53,7 @@ type Service struct {
 	q                                                   *store.Queries
 	log                                                 *slog.Logger
 	now                                                 func() time.Time
+	queue                                               QueueReader
 }
 
 var _ monarchv1connect.AccountServiceHandler = (*Service)(nil)
@@ -57,6 +64,12 @@ func NewService(pool *pgxpool.Pool, q *store.Queries, log *slog.Logger) *Service
 		log = slog.Default()
 	}
 	return &Service{pool: pool, q: q, log: log, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithQueue lets GetMe report the caller's matchmaking queue entry.
+func (s *Service) WithQueue(r QueueReader) *Service {
+	s.queue = r
+	return s
 }
 
 // WithClock replaces the clock used to pick the current season.
@@ -103,18 +116,7 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 	if err != nil {
 		return nil, err
 	}
-	byCat := make(map[string]store.Rating, len(rows))
-	for _, r := range rows {
-		byCat[r.Category] = r
-	}
-	ratings := make([]*monarchv1.Rating, 0, len(rating.All))
-	for _, c := range rating.All {
-		r := &monarchv1.Rating{Category: categoryProto(c), Rating: rating.Initial}
-		if row, ok := byCat[string(c)]; ok {
-			r.Rating, r.Games = row.Rating, uint32(row.Games)
-		}
-		ratings = append(ratings, r)
-	}
+	ratings := ratingsWithDefaults(rows)
 	m := &monarchv1.Me{
 		User:          Summary(u),
 		Email:         u.Email,
@@ -130,7 +132,34 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 	if u.CurrentGameID.Valid {
 		m.ActiveGameId = uuid.UUID(u.CurrentGameID.Bytes).String()
 	}
+	if s.queue != nil {
+		qs, err := s.queue.QueueState(ctx, u.ID.Bytes)
+		if err != nil {
+			// The queue is advisory: do not fail GetMe over it.
+			s.log.Warn("read queue state", "err", err)
+		} else {
+			m.Queue = qs
+		}
+	}
 	return m, nil
+}
+
+// ratingsWithDefaults returns one entry per rating category (BULLET, BLITZ,
+// RAPID order); categories without a row get the initial rating and 0 games.
+func ratingsWithDefaults(rows []store.Rating) []*monarchv1.Rating {
+	byCat := make(map[string]store.Rating, len(rows))
+	for _, r := range rows {
+		byCat[r.Category] = r
+	}
+	ratings := make([]*monarchv1.Rating, 0, len(rating.All))
+	for _, c := range rating.All {
+		r := &monarchv1.Rating{Category: categoryProto(c), Rating: rating.Initial}
+		if row, ok := byCat[string(c)]; ok {
+			r.Rating, r.Games = row.Rating, uint32(row.Games)
+		}
+		ratings = append(ratings, r)
+	}
+	return ratings
 }
 
 func categoryProto(c rating.Category) monarchv1.RatingCategory {
@@ -285,10 +314,22 @@ func (s *Service) GetPublicProfile(ctx context.Context, req *connect.Request[mon
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	rows, err := s.q.ListUserRatings(ctx, u.ID)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	played, err := s.q.CountUserGames(ctx, store.CountUserGamesParams{
+		UserID: u.ID, Status: pgtype.Text{String: "finished", Valid: true},
+	})
+	if err != nil {
+		return nil, s.internal(err)
+	}
 	return connect.NewResponse(&monarchv1.GetPublicProfileResponse{Profile: &monarchv1.PublicProfile{
 		User:        Summary(u),
 		CreatedAt:   timestamppb.New(u.CreatedAt.Time),
 		Progress:    prog,
 		SeasonRanks: ranks,
+		Ratings:     ratingsWithDefaults(rows),
+		GamesPlayed: uint32(played),
 	}}), nil
 }

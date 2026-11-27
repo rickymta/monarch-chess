@@ -10,6 +10,10 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"monarch/backend/internal/store"
 )
@@ -30,8 +34,14 @@ type Snapshot struct {
 	RankUpsetBonusPerTier, RankUpsetBonusMax              int
 	SeasonMinGames, RankMinPly, RankDailyGamesPerOpponent int
 	// LevelRewards and SeasonRewards reference reward_only catalog items.
-	LevelRewards  []LevelReward
-	SeasonRewards map[string]string // tier key (ma, tuong, xe, hau, vua) -> item id
+	// Matchmaking widening window and Elo farming cap.
+	MMInitialRange, MMRangeStep                     int
+	MMRangeStepEvery, MMAnyAfter, MMRematchCooldown time.Duration
+	EloDailyGamesPerOpponent                        int
+	Maintenance                                     bool
+	MaintenanceMessage, Banner                      string
+	LevelRewards                                    []LevelReward
+	SeasonRewards                                   map[string]string // tier key (ma, tuong, xe, hau, vua) -> item id
 }
 
 // LevelReward grants ItemID when a player reaches Level.
@@ -56,6 +66,12 @@ func Defaults() Snapshot {
 		RankWin: 20, RankDraw: 3, RankLoss: 15,
 		RankUpsetBonusPerTier: 5, RankUpsetBonusMax: 15,
 		SeasonMinGames: 10, RankMinPly: 20, RankDailyGamesPerOpponent: 3,
+
+		MMInitialRange: 100, MMRangeStep: 50,
+		MMRangeStepEvery: 5 * time.Second, MMAnyAfter: 30 * time.Second, MMRematchCooldown: 120 * time.Second,
+		EloDailyGamesPerOpponent: 3,
+		LevelRewards:             []LevelReward{},
+		SeasonRewards:            map[string]string{},
 	}
 }
 
@@ -83,7 +99,14 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 				*e.Initial > 1<<31 || *e.Increment > 1<<31 {
 				return fmt.Errorf("invalid time control")
 			}
-			out = append(out, TimeControl{uint32(*e.Initial), uint32(*e.Increment)})
+			tc := TimeControl{uint32(*e.Initial), uint32(*e.Increment)}
+			if tc.InitialSeconds == 0 && tc.IncrementSeconds == 0 {
+				return fmt.Errorf("time control 0+0")
+			}
+			if slices.Contains(out, tc) {
+				return fmt.Errorf("duplicate time control %d+%d", tc.InitialSeconds, tc.IncrementSeconds)
+			}
+			out = append(out, tc)
 		}
 		s.TimeControls = out
 		return nil
@@ -106,6 +129,37 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 	"season_min_games":              intKey(func(s *Snapshot, n int64) { s.SeasonMinGames = int(n) }, 0),
 	"rank_min_ply":                  intKey(func(s *Snapshot, n int64) { s.RankMinPly = int(n) }, 0),
 	"rank_daily_games_per_opponent": intKey(func(s *Snapshot, n int64) { s.RankDailyGamesPerOpponent = int(n) }, 1),
+	"mm_initial_range":              intKey(func(s *Snapshot, n int64) { s.MMInitialRange = int(n) }, 0),
+	"mm_range_step":                 intKey(func(s *Snapshot, n int64) { s.MMRangeStep = int(n) }, 0),
+	"mm_range_step_seconds":         intKey(func(s *Snapshot, n int64) { s.MMRangeStepEvery = time.Duration(n) * time.Second }, 1),
+	"mm_any_after_seconds":          intKey(func(s *Snapshot, n int64) { s.MMAnyAfter = time.Duration(n) * time.Second }, 1),
+	"mm_rematch_cooldown_seconds":   intKey(func(s *Snapshot, n int64) { s.MMRematchCooldown = time.Duration(n) * time.Second }, 0),
+	"elo_daily_games_per_opponent":  intKey(func(s *Snapshot, n int64) { s.EloDailyGamesPerOpponent = int(n) }, 1),
+	"maintenance": func(s *Snapshot, raw json.RawMessage) error {
+		var in struct {
+			Enabled *bool   `json:"enabled"`
+			Message *string `json:"message"`
+		}
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return err
+		}
+		if in.Enabled == nil || in.Message == nil || utf8.RuneCountInString(*in.Message) > MaxTextLen {
+			return fmt.Errorf("invalid maintenance value")
+		}
+		s.Maintenance, s.MaintenanceMessage = *in.Enabled, *in.Message
+		return nil
+	},
+	"announcement_banner": func(s *Snapshot, raw json.RawMessage) error {
+		var in *string
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return err
+		}
+		if in == nil || utf8.RuneCountInString(*in) > MaxTextLen {
+			return fmt.Errorf("invalid banner")
+		}
+		s.Banner = *in
+		return nil
+	},
 	"level_rewards": func(s *Snapshot, raw json.RawMessage) error {
 		var in []struct {
 			Level  *int64  `json:"level"`
@@ -114,10 +168,16 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return err
 		}
+		if in == nil {
+			return fmt.Errorf("null value")
+		}
 		out := make([]LevelReward, 0, len(in))
 		for _, e := range in {
 			if e.Level == nil || e.ItemID == nil || *e.Level < 2 || *e.Level > 1<<31 || *e.ItemID == "" {
 				return fmt.Errorf("invalid level reward")
+			}
+			if slices.ContainsFunc(out, func(r LevelReward) bool { return r.Level == int(*e.Level) }) {
+				return fmt.Errorf("duplicate level %d", *e.Level)
 			}
 			out = append(out, LevelReward{Level: int(*e.Level), ItemID: *e.ItemID})
 		}
@@ -141,6 +201,9 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 		return nil
 	},
 }
+
+// MaxTextLen caps the maintenance message and the banner (characters).
+const MaxTextLen = 500
 
 // rewardTiers are the tier keys that can carry a season reward (not Pawn).
 var rewardTiers = []string{"ma", "tuong", "xe", "hau", "vua"}
@@ -176,11 +239,109 @@ func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessa
 	}
 }
 
+// Validate parses raw for key into a copy of base and checks that every
+// reward item it references is reward_only. Get, Set and the admin service
+// share it, so a value accepted by Set is always accepted by Get.
+func Validate(base Snapshot, key string, raw json.RawMessage, rewardOnly []string) (Snapshot, error) {
+	parse, ok := keys[key]
+	if !ok {
+		return base, fmt.Errorf("unknown setting %q", key)
+	}
+	next := base
+	if err := parse(&next, raw); err != nil {
+		return base, err
+	}
+	for _, id := range rewardItemIDs(next) {
+		if !slices.Contains(rewardOnly, id) {
+			return base, fmt.Errorf("item %q does not exist or is not reward_only", id)
+		}
+	}
+	return next, nil
+}
+
+// Encode returns every setting key with the JSON value its parser accepts, so
+// Validate(Defaults(), k, Encode(s)[k]) reproduces s for each key.
+func Encode(s Snapshot) map[string]json.RawMessage {
+	type tc struct {
+		Initial   uint32 `json:"initial_seconds"`
+		Increment uint32 `json:"increment_seconds"`
+	}
+	type lr struct {
+		Level  int    `json:"level"`
+		ItemID string `json:"item_id"`
+	}
+	tcs := make([]tc, 0, len(s.TimeControls))
+	for _, c := range s.TimeControls {
+		tcs = append(tcs, tc{c.InitialSeconds, c.IncrementSeconds})
+	}
+	lrs := make([]lr, 0, len(s.LevelRewards))
+	for _, r := range s.LevelRewards {
+		lrs = append(lrs, lr{r.Level, r.ItemID})
+	}
+	season := s.SeasonRewards
+	if season == nil {
+		season = map[string]string{}
+	}
+	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
+	vals := map[string]any{
+		"time_controls":                 tcs,
+		"win_points":                    s.WinPoints,
+		"daily_win_points_cap":          s.DailyWinPointsCap,
+		"disconnect_timeout_seconds":    secs(s.DisconnectTimeout),
+		"first_move_timeout_seconds":    secs(s.FirstMoveTimeout),
+		"room_expiry_minutes":           int64(s.RoomExpiry / time.Minute),
+		"xp_win":                        s.XPWin,
+		"xp_draw":                       s.XPDraw,
+		"xp_loss":                       s.XPLoss,
+		"daily_xp_cap":                  s.DailyXPCap,
+		"rank_win":                      s.RankWin,
+		"rank_draw":                     s.RankDraw,
+		"rank_loss":                     s.RankLoss,
+		"rank_upset_bonus_per_tier":     s.RankUpsetBonusPerTier,
+		"rank_upset_bonus_max":          s.RankUpsetBonusMax,
+		"season_min_games":              s.SeasonMinGames,
+		"rank_min_ply":                  s.RankMinPly,
+		"rank_daily_games_per_opponent": s.RankDailyGamesPerOpponent,
+		"mm_initial_range":              s.MMInitialRange,
+		"mm_range_step":                 s.MMRangeStep,
+		"mm_range_step_seconds":         secs(s.MMRangeStepEvery),
+		"mm_any_after_seconds":          secs(s.MMAnyAfter),
+		"mm_rematch_cooldown_seconds":   secs(s.MMRematchCooldown),
+		"elo_daily_games_per_opponent":  s.EloDailyGamesPerOpponent,
+		"maintenance": struct {
+			Enabled bool   `json:"enabled"`
+			Message string `json:"message"`
+		}{s.Maintenance, s.MaintenanceMessage},
+		"announcement_banner": s.Banner,
+		"level_rewards":       lrs,
+		"season_rewards":      season,
+	}
+	out := make(map[string]json.RawMessage, len(vals))
+	for k, v := range vals {
+		raw, err := json.Marshal(v)
+		if err != nil { // plain data types only; cannot fail
+			panic(fmt.Sprintf("settings: encode %q: %v", k, err))
+		}
+		out[k] = raw
+	}
+	return out
+}
+
+// Effective returns every setting key with its effective JSON value.
+func (s *Store) Effective(ctx context.Context) (map[string]json.RawMessage, error) {
+	snap, err := s.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Encode(snap), nil
+}
+
 // Store reads settings with a short cache.
 type Store struct {
 	q   *store.Queries
 	ttl time.Duration
 	log *slog.Logger
+	now func() time.Time
 
 	mu      sync.Mutex
 	cached  Snapshot
@@ -192,7 +353,37 @@ func NewStore(q *store.Queries, ttl time.Duration, log *slog.Logger) *Store {
 	if ttl <= 0 {
 		ttl = 5 * time.Second
 	}
-	return &Store{q: q, ttl: ttl, log: log}
+	return &Store{q: q, ttl: ttl, log: log, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithClock sets the clock used for updated_at timestamps and returns s.
+func (s *Store) WithClock(now func() time.Time) *Store {
+	s.now = now
+	return s
+}
+
+// Set validates value with the key's parser, upserts it (by is the acting
+// user; uuid.Nil stores NULL) and drops the cache. Unknown keys are rejected.
+func (s *Store) Set(ctx context.Context, key string, value json.RawMessage, by uuid.UUID) error {
+	if _, ok := keys[key]; !ok {
+		return fmt.Errorf("unknown setting %q", key)
+	}
+	rewardOnly, err := s.q.ListRewardOnlyItemIDs(ctx)
+	if err != nil {
+		return fmt.Errorf("list reward items: %w", err)
+	}
+	if _, err := Validate(Defaults(), key, value, rewardOnly); err != nil {
+		return fmt.Errorf("invalid value for %q: %w", key, err)
+	}
+	if err := s.q.UpsertSetting(ctx, store.UpsertSettingParams{
+		Key: key, Value: value,
+		UpdatedBy: pgtype.UUID{Bytes: by, Valid: by != uuid.Nil},
+		Now:       pgtype.Timestamptz{Time: s.now(), Valid: true},
+	}); err != nil {
+		return fmt.Errorf("upsert setting: %w", err)
+	}
+	s.Invalidate()
+	return nil
 }
 
 // Invalidate drops the cache so the next Get reads the database again.
@@ -219,21 +410,10 @@ func (s *Store) Get(ctx context.Context) (Snapshot, error) {
 	}
 	snap := Defaults()
 	for _, r := range rows {
-		parse, ok := keys[r.Key]
-		if !ok {
+		if _, ok := keys[r.Key]; !ok {
 			continue
 		}
-		// Parse into a copy so a failing key leaves no partial result.
-		next := snap
-		err := parse(&next, r.Value)
-		if err == nil {
-			for _, id := range rewardItemIDs(next) {
-				if !slices.Contains(rewardOnly, id) {
-					err = fmt.Errorf("item %q does not exist or is not reward_only", id)
-					break
-				}
-			}
-		}
+		next, err := Validate(snap, r.Key, r.Value, rewardOnly)
 		if err != nil {
 			s.log.Warn("invalid setting, keeping default", "key", r.Key, "err", err)
 			continue

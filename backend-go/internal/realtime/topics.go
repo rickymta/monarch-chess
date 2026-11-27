@@ -6,8 +6,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// MaxWatchedPerConn caps the games one connection can follow as a spectator.
+const MaxWatchedPerConn = 3
+
+// watchTopicPrefix is the only prefix a connection may watch.
+const watchTopicPrefix = "game:"
+
 // SystemTopic carries events for every connected client.
 const SystemTopic = "system"
+
+// AdminTopic carries live console numbers; only moderators and admins join it.
+const AdminTopic = "admin"
 
 const (
 	eventChannelPrefix = "rt:ev:"
@@ -35,6 +44,7 @@ type ctlMessage struct {
 	UserID    string `json:"user_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
 	Topic     string `json:"topic,omitempty"`
+	ConnID    string `json:"conn_id,omitempty"`
 }
 
 const (
@@ -42,6 +52,9 @@ const (
 	ctlDisconnectSession = "disconnect_session"
 	ctlJoinTopic         = "join_topic"
 	ctlLeaveTopic        = "leave_topic"
+	ctlWatchConn         = "watch_conn"
+	ctlUnwatchConn       = "unwatch_conn"
+	ctlUnwatchTopic      = "unwatch_topic"
 )
 
 // TopicLookup returns the extra topics a user is subscribed to when a

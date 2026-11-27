@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/app"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/ratelimit"
@@ -34,6 +35,7 @@ type apiConfig struct {
 	rateLimit    bool
 	preAuthLimit int // 0 = production default
 	workers      bool
+	lbTTL        time.Duration
 }
 
 // APIOption customises StartAPI.
@@ -54,9 +56,29 @@ func WithPreAuthLimit(n int) APIOption { return func(c *apiConfig) { c.preAuthLi
 // worker's Tick directly for deterministic results).
 func WithWorkers() APIOption { return func(c *apiConfig) { c.workers = true } }
 
+// WithLeaderboardTTL shortens the leaderboard cache TTL.
+func WithLeaderboardTTL(d time.Duration) APIOption { return func(c *apiConfig) { c.lbTTL = d } }
+
 // StartAPI serves the handler built by app.New on an httptest server and
 // stops it when the test ends.
 func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
+	t.Helper()
+	return StartAPIs(t, env, 1, opts...)[0]
+}
+
+// StartAPIs starts n independent instances that share env (one Postgres and
+// one Redis), like n replicas of the production binary. Each has its own App,
+// workers and leader locks.
+func StartAPIs(t *testing.T, env *Env, n int, opts ...APIOption) []*API {
+	t.Helper()
+	out := make([]*API, n)
+	for i := range out {
+		out[i] = startOne(t, env, opts)
+	}
+	return out
+}
+
+func startOne(t *testing.T, env *Env, opts []APIOption) *API {
 	t.Helper()
 	cfg := apiConfig{now: func() time.Time { return time.Now().UTC() }}
 	for _, o := range opts {
@@ -71,6 +93,7 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 		Log:            slog.New(slog.NewTextHandler(io.Discard, nil)),
 		RateLimit:      cfg.rateLimit,
 		DisableWorkers: !cfg.workers,
+		LeaderboardTTL: cfg.lbTTL,
 	}
 	if cfg.preAuthLimit > 0 {
 		ao.PreAuthRule = &ratelimit.Rule{Name: "preauth", Limit: cfg.preAuthLimit, Window: time.Minute}
@@ -93,4 +116,54 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 func (a *API) NewClient() *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{Jar: jar}
+}
+
+// Guest is an anonymous visitor: Connect clients without cookies.
+type Guest struct {
+	url         string
+	HTTP        *http.Client
+	Game        monarchv1connect.GameServiceClient
+	Leaderboard monarchv1connect.LeaderboardServiceClient
+	Realtime    monarchv1connect.RealtimeServiceClient
+	System      monarchv1connect.SystemServiceClient
+	// Staff holds the admin console clients (always unauthenticated here).
+	Staff StaffClients
+}
+
+// Guest returns clients that carry no session cookie. Later tasks add the
+// services guests may call.
+func (a *API) Guest() *Guest {
+	hc := &http.Client{Transport: originRT{}}
+	return &Guest{
+		url: a.URL, HTTP: hc, Game: monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
+		Realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		System:      monarchv1connect.NewSystemServiceClient(hc, a.URL),
+		Staff:       newStaffClients(hc, a.URL),
+	}
+}
+
+// StaffClients are the clients of the admin console services.
+type StaffClients struct {
+	User        monarchv1connect.AdminUserServiceClient
+	Game        monarchv1connect.AdminGameServiceClient
+	Report      monarchv1connect.AdminReportServiceClient
+	Catalog     monarchv1connect.AdminCatalogServiceClient
+	Settings    monarchv1connect.AdminSettingsServiceClient
+	Stats       monarchv1connect.AdminStatsServiceClient
+	Audit       monarchv1connect.AdminAuditServiceClient
+	Progression monarchv1connect.AdminProgressionServiceClient
+}
+
+func newStaffClients(hc *http.Client, url string) StaffClients {
+	return StaffClients{
+		User:        monarchv1connect.NewAdminUserServiceClient(hc, url),
+		Game:        monarchv1connect.NewAdminGameServiceClient(hc, url),
+		Report:      monarchv1connect.NewAdminReportServiceClient(hc, url),
+		Catalog:     monarchv1connect.NewAdminCatalogServiceClient(hc, url),
+		Settings:    monarchv1connect.NewAdminSettingsServiceClient(hc, url),
+		Stats:       monarchv1connect.NewAdminStatsServiceClient(hc, url),
+		Audit:       monarchv1connect.NewAdminAuditServiceClient(hc, url),
+		Progression: monarchv1connect.NewAdminProgressionServiceClient(hc, url),
+	}
 }

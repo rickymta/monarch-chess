@@ -52,7 +52,18 @@ var (
 		monarchv1connect.GameServiceCreateRoomProcedure:      {{Rule{"create-room:user", 20, time.Minute}, byUser}},
 		monarchv1connect.GameServiceOfferDrawProcedure:       {{Rule{"offer-draw:user", 10, time.Minute}, byUser}},
 		monarchv1connect.GameServiceJoinRoomProcedure:        {{Rule{"join-room:user", 30, time.Minute}, byUser}},
-		monarchv1connect.RealtimeServiceIssueTicketProcedure: {{Rule{"issue-ticket:user", 30, time.Minute}, byUser}},
+		monarchv1connect.RealtimeServiceIssueTicketProcedure: {{Rule{"issue-ticket", 30, time.Minute}, byUserOrIP}},
+
+		monarchv1connect.GameServiceMakeMoveProcedure:          {{Rule{"make-move", 120, time.Minute}, byUserOrIP}},
+		monarchv1connect.GameServiceGetGameProcedure:           {{Rule{"get-game", 120, time.Minute}, byUserOrIP}},
+		monarchv1connect.GameServiceResignProcedure:            {{Rule{"resign", 10, time.Minute}, byUserOrIP}},
+		monarchv1connect.GameServiceAbortProcedure:             {{Rule{"abort", 10, time.Minute}, byUserOrIP}},
+		monarchv1connect.GameServiceRespondDrawProcedure:       {{Rule{"respond-draw", 20, time.Minute}, byUserOrIP}},
+		monarchv1connect.GameServiceWatchGameProcedure:         {{Rule{"watch-game", 60, time.Minute}, byUserOrIP}},
+		monarchv1connect.GameServiceUnwatchGameProcedure:       {{Rule{"unwatch-game", 60, time.Minute}, byUserOrIP}},
+		monarchv1connect.MatchmakingServiceJoinQueueProcedure:  {{Rule{"join-queue", 30, time.Minute}, byUserOrIP}},
+		monarchv1connect.MatchmakingServiceLeaveQueueProcedure: {{Rule{"leave-queue", 30, time.Minute}, byUserOrIP}},
+		monarchv1connect.ReportServiceReportPlayerProcedure:    {{Rule{"report-player", 10, time.Hour}, byUserOrIP}},
 	}
 )
 

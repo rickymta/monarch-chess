@@ -1,4 +1,6 @@
 import * as T from '../../dist/three.module.js';
+import {royalDesigns} from './royal.mjs';
+import {atelierDesigns} from './atelier.mjs';
 
 // Two design starting points. Hartwig's natural and stained pear wood and
 // geometric construction suggested the interlocking Joinery set. The Met's
@@ -8,6 +10,8 @@ import * as T from '../../dist/three.module.js';
 // https://www.metmuseum.org/art/collection/search/452204
 
 const designs = {
+  ...royalDesigns,
+  ...atelierDesigns,
   joinery:  { sculpt:joinery,  white:0xe9c791, black:0x392a2a, detail:0xa86637 },
   folded:   { sculpt:folded,   white:0xf3e5d3, black:0x333954, detail:0xbd785b },
   armillary:{ sculpt:armillary,white:0xeae0c9, black:0x183546, detail:0xb79452 },

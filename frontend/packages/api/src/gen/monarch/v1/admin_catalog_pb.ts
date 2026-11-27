@@ -4,6 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
 import type { CatalogItem } from "./shop_pb.js";
 import { file_monarch_v1_shop } from "./shop_pb.js";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/admin_catalog.proto.
  */
 export const file_monarch_v1_admin_catalog: GenFile = /*@__PURE__*/
-  fileDesc("Ch5tb25hcmNoL3YxL2FkbWluX2NhdGFsb2cucHJvdG8SCm1vbmFyY2gudjEiEgoQTGlzdEl0ZW1zUmVxdWVzdCI7ChFMaXN0SXRlbXNSZXNwb25zZRImCgVpdGVtcxgBIAMoCzIXLm1vbmFyY2gudjEuQ2F0YWxvZ0l0ZW0iZgoRVXBkYXRlSXRlbVJlcXVlc3QSDwoHaXRlbV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBXByaWNlGAMgASgDEg8KB2VuYWJsZWQYBCABKAgSEgoKc29ydF9vcmRlchgFIAEoBSI7ChJVcGRhdGVJdGVtUmVzcG9uc2USJQoEaXRlbRgBIAEoCzIXLm1vbmFyY2gudjEuQ2F0YWxvZ0l0ZW0iFgoUR2V0U2FsZXNTdGF0c1JlcXVlc3QiRQoJSXRlbVNhbGVzEg8KB2l0ZW1faWQYASABKAkSEQoJcHVyY2hhc2VzGAIgASgNEhQKDHBvaW50c19zcGVudBgDIAEoAyI9ChVHZXRTYWxlc1N0YXRzUmVzcG9uc2USJAoFaXRlbXMYASADKAsyFS5tb25hcmNoLnYxLkl0ZW1TYWxlczKCAgoTQWRtaW5DYXRhbG9nU2VydmljZRJICglMaXN0SXRlbXMSHC5tb25hcmNoLnYxLkxpc3RJdGVtc1JlcXVlc3QaHS5tb25hcmNoLnYxLkxpc3RJdGVtc1Jlc3BvbnNlEksKClVwZGF0ZUl0ZW0SHS5tb25hcmNoLnYxLlVwZGF0ZUl0ZW1SZXF1ZXN0Gh4ubW9uYXJjaC52MS5VcGRhdGVJdGVtUmVzcG9uc2USVAoNR2V0U2FsZXNTdGF0cxIgLm1vbmFyY2gudjEuR2V0U2FsZXNTdGF0c1JlcXVlc3QaIS5tb25hcmNoLnYxLkdldFNhbGVzU3RhdHNSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_monarch_v1_shop]);
+  fileDesc("Ch5tb25hcmNoL3YxL2FkbWluX2NhdGFsb2cucHJvdG8SCm1vbmFyY2gudjEiEgoQTGlzdEl0ZW1zUmVxdWVzdCI7ChFMaXN0SXRlbXNSZXNwb25zZRImCgVpdGVtcxgBIAMoCzIXLm1vbmFyY2gudjEuQ2F0YWxvZ0l0ZW0irwEKEVVwZGF0ZUl0ZW1SZXF1ZXN0EhoKB2l0ZW1faWQYASABKAlCCbpIBnIEEAEYQBIXCgRuYW1lGAIgASgJQgm6SAZyBBABGEASGgoFcHJpY2UYAyABKANCC7pICCIGGMCEPSgAEg8KB2VuYWJsZWQYBCABKAgSHgoKc29ydF9vcmRlchgFIAEoBUIKukgHGgUYkE4oABIYCgZyZWFzb24YBiABKAlCCLpIBXIDGPQDIjsKElVwZGF0ZUl0ZW1SZXNwb25zZRIlCgRpdGVtGAEgASgLMhcubW9uYXJjaC52MS5DYXRhbG9nSXRlbSIWChRHZXRTYWxlc1N0YXRzUmVxdWVzdCJTCglJdGVtU2FsZXMSDwoHaXRlbV9pZBgBIAEoCRIRCglwdXJjaGFzZXMYAiABKA0SFAoMcG9pbnRzX3NwZW50GAMgASgDEgwKBG5hbWUYBCABKAkiPQoVR2V0U2FsZXNTdGF0c1Jlc3BvbnNlEiQKBWl0ZW1zGAEgAygLMhUubW9uYXJjaC52MS5JdGVtU2FsZXMyggIKE0FkbWluQ2F0YWxvZ1NlcnZpY2USSAoJTGlzdEl0ZW1zEhwubW9uYXJjaC52MS5MaXN0SXRlbXNSZXF1ZXN0Gh0ubW9uYXJjaC52MS5MaXN0SXRlbXNSZXNwb25zZRJLCgpVcGRhdGVJdGVtEh0ubW9uYXJjaC52MS5VcGRhdGVJdGVtUmVxdWVzdBoeLm1vbmFyY2gudjEuVXBkYXRlSXRlbVJlc3BvbnNlElQKDUdldFNhbGVzU3RhdHMSIC5tb25hcmNoLnYxLkdldFNhbGVzU3RhdHNSZXF1ZXN0GiEubW9uYXJjaC52MS5HZXRTYWxlc1N0YXRzUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_monarch_v1_shop]);
 
 /**
  * @generated from message monarch.v1.ListItemsRequest
@@ -72,6 +73,11 @@ export type UpdateItemRequest = Message<"monarch.v1.UpdateItemRequest"> & {
    * @generated from field: int32 sort_order = 5;
    */
   sortOrder: number;
+
+  /**
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
 };
 
 /**
@@ -129,6 +135,11 @@ export type ItemSales = Message<"monarch.v1.ItemSales"> & {
    * @generated from field: int64 points_spent = 3;
    */
   pointsSpent: bigint;
+
+  /**
+   * @generated from field: string name = 4;
+   */
+  name: string;
 };
 
 /**

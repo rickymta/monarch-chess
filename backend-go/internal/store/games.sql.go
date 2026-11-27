@@ -11,6 +11,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const annulGame = `-- name: AnnulGame :one
+UPDATE games SET result = NULL, termination = 'annulled', version = version + 1, updated_at = $1
+WHERE id = $2
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
+`
+
+type AnnulGameParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) AnnulGame(ctx context.Context, arg AnnulGameParams) (Game, error) {
+	row := q.db.QueryRow(ctx, annulGame, arg.Now, arg.ID)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.CreatorID,
+		&i.WhiteID,
+		&i.BlackID,
+		&i.InitialSeconds,
+		&i.IncrementSeconds,
+		&i.Category,
+		&i.Rated,
+		&i.Status,
+		&i.Result,
+		&i.Termination,
+		&i.Fen,
+		&i.Ply,
+		&i.WhiteMs,
+		&i.BlackMs,
+		&i.TurnStartedAt,
+		&i.DeadlineAt,
+		&i.DrawOffer,
+		&i.WhitePieces3d,
+		&i.WhitePieces2d,
+		&i.BlackPieces3d,
+		&i.BlackPieces2d,
+		&i.Board,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.Source,
+	)
+	return i, err
+}
+
 const applyGameMove = `-- name: ApplyGameMove :one
 UPDATE games SET
     fen = $1,
@@ -23,7 +72,7 @@ UPDATE games SET
     version = version + 1,
     updated_at = $5
 WHERE id = $8
-RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
 `
 
 type ApplyGameMoveParams struct {
@@ -79,8 +128,20 @@ func (q *Queries) ApplyGameMove(ctx context.Context, arg ApplyGameMoveParams) (G
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
+}
+
+const countLiveGames = `-- name: CountLiveGames :one
+SELECT count(*) FROM games WHERE status = 'active' AND source = 'queue'
+`
+
+func (q *Queries) CountLiveGames(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveGames)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countUserGames = `-- name: CountUserGames :one
@@ -114,7 +175,7 @@ UPDATE games SET
     version = version + 1,
     updated_at = $6
 WHERE id = $7
-RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
 `
 
 type FinishGameParams struct {
@@ -168,12 +229,13 @@ func (q *Queries) FinishGame(ctx context.Context, arg FinishGameParams) (Game, e
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
 
 const getGameByID = `-- name: GetGameByID :one
-SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at FROM games WHERE id = $1
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games WHERE id = $1
 `
 
 func (q *Queries) GetGameByID(ctx context.Context, id pgtype.UUID) (Game, error) {
@@ -209,6 +271,7 @@ func (q *Queries) GetGameByID(ctx context.Context, id pgtype.UUID) (Game, error)
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
@@ -250,6 +313,97 @@ func (q *Queries) InsertGameMove(ctx context.Context, arg InsertGameMoveParams) 
 	return err
 }
 
+const insertMatchedGame = `-- name: InsertMatchedGame :one
+INSERT INTO games (
+    id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated,
+    status, source, fen, ply, white_ms, black_ms, turn_started_at, deadline_at,
+    white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board,
+    version, created_at, updated_at, started_at
+) VALUES (
+    $1, NULL, $2, $2, $3, $4, $5, $6, $7,
+    'active', 'queue', $8, 0, $9, $10, $11, $12,
+    $13, $14, $15, $16, $17,
+    1, $11, $11, $11
+)
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
+`
+
+type InsertMatchedGameParams struct {
+	ID               pgtype.UUID
+	WhiteID          pgtype.UUID
+	BlackID          pgtype.UUID
+	InitialSeconds   int32
+	IncrementSeconds int32
+	Category         pgtype.Text
+	Rated            bool
+	Fen              string
+	WhiteMs          int64
+	BlackMs          int64
+	Now              pgtype.Timestamptz
+	DeadlineAt       pgtype.Timestamptz
+	WhitePieces3d    pgtype.Text
+	WhitePieces2d    pgtype.Text
+	BlackPieces3d    pgtype.Text
+	BlackPieces2d    pgtype.Text
+	Board            pgtype.Text
+}
+
+func (q *Queries) InsertMatchedGame(ctx context.Context, arg InsertMatchedGameParams) (Game, error) {
+	row := q.db.QueryRow(ctx, insertMatchedGame,
+		arg.ID,
+		arg.WhiteID,
+		arg.BlackID,
+		arg.InitialSeconds,
+		arg.IncrementSeconds,
+		arg.Category,
+		arg.Rated,
+		arg.Fen,
+		arg.WhiteMs,
+		arg.BlackMs,
+		arg.Now,
+		arg.DeadlineAt,
+		arg.WhitePieces3d,
+		arg.WhitePieces2d,
+		arg.BlackPieces3d,
+		arg.BlackPieces2d,
+		arg.Board,
+	)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.CreatorID,
+		&i.WhiteID,
+		&i.BlackID,
+		&i.InitialSeconds,
+		&i.IncrementSeconds,
+		&i.Category,
+		&i.Rated,
+		&i.Status,
+		&i.Result,
+		&i.Termination,
+		&i.Fen,
+		&i.Ply,
+		&i.WhiteMs,
+		&i.BlackMs,
+		&i.TurnStartedAt,
+		&i.DeadlineAt,
+		&i.DrawOffer,
+		&i.WhitePieces3d,
+		&i.WhitePieces2d,
+		&i.BlackPieces3d,
+		&i.BlackPieces2d,
+		&i.Board,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.Source,
+	)
+	return i, err
+}
+
 const insertProgressionOutbox = `-- name: InsertProgressionOutbox :exec
 INSERT INTO progression_outbox (game_id, kind, created_at, next_attempt_at)
 VALUES ($1, $2, $3, $3)
@@ -280,7 +434,7 @@ INSERT INTO games (
     1, $19, $19
 )
 ON CONFLICT ON CONSTRAINT games_code_key DO NOTHING
-RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
 `
 
 type InsertRoomParams struct {
@@ -358,6 +512,7 @@ func (q *Queries) InsertRoom(ctx context.Context, arg InsertRoomParams) (Game, e
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
@@ -403,17 +558,19 @@ func (q *Queries) ListActiveGamesForPresence(ctx context.Context) ([]ListActiveG
 const listExpiredGameIDs = `-- name: ListExpiredGameIDs :many
 SELECT id FROM games
 WHERE status IN ('waiting', 'active') AND deadline_at <= $1
+  AND NOT (id = ANY(COALESCE($2::uuid[], '{}')))
 ORDER BY deadline_at, id
-LIMIT $2
+LIMIT $3
 `
 
 type ListExpiredGameIDsParams struct {
 	Now       pgtype.Timestamptz
+	Exclude   []pgtype.UUID
 	PageLimit int32
 }
 
 func (q *Queries) ListExpiredGameIDs(ctx context.Context, arg ListExpiredGameIDsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listExpiredGameIDs, arg.Now, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listExpiredGameIDs, arg.Now, arg.Exclude, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -463,8 +620,71 @@ func (q *Queries) ListGameMoves(ctx context.Context, gameID pgtype.UUID) ([]Game
 	return items, nil
 }
 
+const listLiveGames = `-- name: ListLiveGames :many
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games
+WHERE status = 'active' AND source = 'queue'
+ORDER BY started_at DESC, id
+LIMIT $2 OFFSET $1
+`
+
+type ListLiveGamesParams struct {
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) ListLiveGames(ctx context.Context, arg ListLiveGamesParams) ([]Game, error) {
+	rows, err := q.db.Query(ctx, listLiveGames, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Game
+	for rows.Next() {
+		var i Game
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.CreatorID,
+			&i.WhiteID,
+			&i.BlackID,
+			&i.InitialSeconds,
+			&i.IncrementSeconds,
+			&i.Category,
+			&i.Rated,
+			&i.Status,
+			&i.Result,
+			&i.Termination,
+			&i.Fen,
+			&i.Ply,
+			&i.WhiteMs,
+			&i.BlackMs,
+			&i.TurnStartedAt,
+			&i.DeadlineAt,
+			&i.DrawOffer,
+			&i.WhitePieces3d,
+			&i.WhitePieces2d,
+			&i.BlackPieces3d,
+			&i.BlackPieces2d,
+			&i.Board,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserGames = `-- name: ListUserGames :many
-SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at FROM games
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games
 WHERE (white_id = $1 OR black_id = $1)
   AND ($2::text IS NULL OR status = $2::text)
 ORDER BY created_at DESC, id DESC
@@ -522,6 +742,7 @@ func (q *Queries) ListUserGames(ctx context.Context, arg ListUserGamesParams) ([
 			&i.UpdatedAt,
 			&i.StartedAt,
 			&i.EndedAt,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}
@@ -534,9 +755,9 @@ func (q *Queries) ListUserGames(ctx context.Context, arg ListUserGamesParams) ([
 }
 
 const lockExpiredGame = `-- name: LockExpiredGame :one
-SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at FROM games
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games
 WHERE id = $1 AND status IN ('waiting', 'active') AND deadline_at <= $2
-FOR UPDATE SKIP LOCKED
+FOR NO KEY UPDATE SKIP LOCKED
 `
 
 type LockExpiredGameParams struct {
@@ -577,12 +798,13 @@ func (q *Queries) LockExpiredGame(ctx context.Context, arg LockExpiredGameParams
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
 
 const lockGameByCode = `-- name: LockGameByCode :one
-SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at FROM games WHERE code = $1 FOR UPDATE
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games WHERE code = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockGameByCode(ctx context.Context, code pgtype.Text) (Game, error) {
@@ -618,12 +840,13 @@ func (q *Queries) LockGameByCode(ctx context.Context, code pgtype.Text) (Game, e
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
 
 const lockGameByID = `-- name: LockGameByID :one
-SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at FROM games WHERE id = $1 FOR UPDATE
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockGameByID(ctx context.Context, id pgtype.UUID) (Game, error) {
@@ -659,12 +882,13 @@ func (q *Queries) LockGameByID(ctx context.Context, id pgtype.UUID) (Game, error
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
 
 const lockUserRow = `-- name: LockUserRow :one
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp FROM users WHERE id = $1 FOR UPDATE
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockUserRow(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -692,13 +916,30 @@ func (q *Queries) LockUserRow(ctx context.Context, id pgtype.UUID) (User, error)
 	return i, err
 }
 
+const recentColorBalance = `-- name: RecentColorBalance :one
+SELECT COALESCE(sum(CASE WHEN white_id = $1 THEN 1 ELSE -1 END), 0)::int AS balance
+FROM (
+    SELECT white_id FROM games
+    WHERE (white_id = $1 OR black_id = $1) AND started_at IS NOT NULL
+    ORDER BY started_at DESC, id DESC
+    LIMIT 10
+) recent
+`
+
+func (q *Queries) RecentColorBalance(ctx context.Context, userID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, recentColorBalance, userID)
+	var balance int32
+	err := row.Scan(&balance)
+	return balance, err
+}
+
 const setGameDrawOffer = `-- name: SetGameDrawOffer :one
 UPDATE games SET
     draw_offer = $1,
     version = version + 1,
     updated_at = $2
 WHERE id = $3
-RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
 `
 
 type SetGameDrawOfferParams struct {
@@ -740,6 +981,7 @@ func (q *Queries) SetGameDrawOffer(ctx context.Context, arg SetGameDrawOfferPara
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }
@@ -773,7 +1015,7 @@ UPDATE games SET
     version = version + 1,
     updated_at = $7
 WHERE id = $9
-RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at
+RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
 `
 
 type StartRoomGameParams struct {
@@ -831,6 +1073,7 @@ func (q *Queries) StartRoomGame(ctx context.Context, arg StartRoomGameParams) (G
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.Source,
 	)
 	return i, err
 }

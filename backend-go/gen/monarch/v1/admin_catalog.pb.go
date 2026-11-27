@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -108,6 +109,7 @@ type UpdateItemRequest struct {
 	Price         int64                  `protobuf:"varint,3,opt,name=price,proto3" json:"price,omitempty"`
 	Enabled       bool                   `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	SortOrder     int32                  `protobuf:"varint,5,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
+	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -175,6 +177,13 @@ func (x *UpdateItemRequest) GetSortOrder() int32 {
 		return x.SortOrder
 	}
 	return 0
+}
+
+func (x *UpdateItemRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
 }
 
 type UpdateItemResponse struct {
@@ -262,6 +271,7 @@ type ItemSales struct {
 	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	Purchases     uint32                 `protobuf:"varint,2,opt,name=purchases,proto3" json:"purchases,omitempty"`
 	PointsSpent   int64                  `protobuf:"varint,3,opt,name=points_spent,json=pointsSpent,proto3" json:"points_spent,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -317,6 +327,13 @@ func (x *ItemSales) GetPointsSpent() int64 {
 	return 0
 }
 
+func (x *ItemSales) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 type GetSalesStatsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*ItemSales           `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -366,24 +383,27 @@ var File_monarch_v1_admin_catalog_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_catalog_proto_rawDesc = "" +
 	"\n" +
 	"\x1emonarch/v1/admin_catalog.proto\x12\n" +
-	"monarch.v1\x1a\x15monarch/v1/shop.proto\"\x12\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x15monarch/v1/shop.proto\"\x12\n" +
 	"\x10ListItemsRequest\"B\n" +
 	"\x11ListItemsResponse\x12-\n" +
-	"\x05items\x18\x01 \x03(\v2\x17.monarch.v1.CatalogItemR\x05items\"\x8f\x01\n" +
-	"\x11UpdateItemRequest\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
-	"\x05price\x18\x03 \x01(\x03R\x05price\x12\x18\n" +
-	"\aenabled\x18\x04 \x01(\bR\aenabled\x12\x1d\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.monarch.v1.CatalogItemR\x05items\"\xe0\x01\n" +
+	"\x11UpdateItemRequest\x12\"\n" +
+	"\aitem_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x06itemId\x12\x1d\n" +
+	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x04name\x12!\n" +
+	"\x05price\x18\x03 \x01(\x03B\v\xbaH\b\"\x06\x18\xc0\x84=(\x00R\x05price\x12\x18\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\x12)\n" +
 	"\n" +
-	"sort_order\x18\x05 \x01(\x05R\tsortOrder\"A\n" +
+	"sort_order\x18\x05 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\x90N(\x00R\tsortOrder\x12 \n" +
+	"\x06reason\x18\x06 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06reason\"A\n" +
 	"\x12UpdateItemResponse\x12+\n" +
 	"\x04item\x18\x01 \x01(\v2\x17.monarch.v1.CatalogItemR\x04item\"\x16\n" +
-	"\x14GetSalesStatsRequest\"e\n" +
+	"\x14GetSalesStatsRequest\"y\n" +
 	"\tItemSales\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1c\n" +
 	"\tpurchases\x18\x02 \x01(\rR\tpurchases\x12!\n" +
-	"\fpoints_spent\x18\x03 \x01(\x03R\vpointsSpent\"D\n" +
+	"\fpoints_spent\x18\x03 \x01(\x03R\vpointsSpent\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\"D\n" +
 	"\x15GetSalesStatsResponse\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.monarch.v1.ItemSalesR\x05items2\x82\x02\n" +
 	"\x13AdminCatalogService\x12H\n" +

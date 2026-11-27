@@ -41,7 +41,10 @@ func run() error {
 	if args[0] == "admin" {
 		return adminCmd(args[1:], os.Stdin, os.Stdout)
 	}
-	return fmt.Errorf("unknown command %q (use: serve | admin create | admin promote)", args[0])
+	if args[0] == "system" {
+		return systemCmd(args[1:], os.Stdout)
+	}
+	return fmt.Errorf("unknown command %q (use: serve | admin create | admin promote | system maintenance | system banner)", args[0])
 }
 
 func serve() error {

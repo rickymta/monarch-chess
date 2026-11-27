@@ -163,6 +163,25 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 	return items, nil
 }
 
+const revokeAllUserSessions = `-- name: RevokeAllUserSessions :execrows
+UPDATE sessions SET revoked_at = $1
+WHERE user_id = $2 AND revoked_at IS NULL AND expires_at > $3
+`
+
+type RevokeAllUserSessionsParams struct {
+	At     pgtype.Timestamptz
+	UserID pgtype.UUID
+	Now    pgtype.Timestamptz
+}
+
+func (q *Queries) RevokeAllUserSessions(ctx context.Context, arg RevokeAllUserSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAllUserSessions, arg.At, arg.UserID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeSession = `-- name: RevokeSession :execrows
 UPDATE sessions SET revoked_at = $1
 WHERE id = $2 AND user_id = $3 AND revoked_at IS NULL

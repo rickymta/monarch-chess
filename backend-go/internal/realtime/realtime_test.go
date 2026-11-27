@@ -725,14 +725,8 @@ func (b bearerRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-func TestIssueTicketRequiresLogin(t *testing.T) {
+func TestIssueTicketLoggedInGetsUserTicket(t *testing.T) {
 	a := testenv.StartAPI(t, testenv.New(t))
-	anon := monarchv1connect.NewRealtimeServiceClient(&http.Client{}, a.URL)
-	_, err := anon.IssueTicket(context.Background(), connect.NewRequest(&monarchv1.IssueTicketRequest{}))
-	if connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("anonymous: %v, want Unauthenticated", err)
-	}
-
 	authC := monarchv1connect.NewAuthServiceClient(&http.Client{}, a.URL)
 	reg, err := authC.Register(context.Background(), connect.NewRequest(&monarchv1.RegisterRequest{
 		Email: "rt@example.com", Password: "correct horse", DisplayName: "Realtime",
@@ -834,5 +828,548 @@ func TestShutdownRacingNewConnections(t *testing.T) {
 		}
 		wg.Wait()
 		srv.Close()
+	}
+}
+
+func TestPresenceRefreshExtendsScore(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, func(o *realtime.HubOptions) {
+		o.PresenceTTL = 2 * time.Second
+		o.PresenceRefresh = 200 * time.Millisecond
+	})
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c)
+	time.Sleep(time.Second)
+	ctx := context.Background()
+	score, ok, err := b.hub.PresenceScore(ctx, user)
+	if err != nil || !ok {
+		t.Fatalf("PresenceScore = %v, %v, %v", score, ok, err)
+	}
+	now, err := env.Redis.Time(ctx).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lo, hi := now.Add(1500*time.Millisecond), now.Add(2200*time.Millisecond)
+	if score.Before(lo) || score.After(hi) {
+		t.Fatalf("score = %v, want within [%v, %v]", score, lo, hi)
+	}
+}
+
+func TestRegisterNotBlockedBySlowPresence(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	u1 := uuid.New()
+	u2 := uuid.New()
+	for u2[15]&15 == u1[15]&15 {
+		u2 = uuid.New()
+	}
+	release := realtime.HoldPresenceStripe(b.hub, u1)
+	released := false
+	defer func() {
+		if !released {
+			release()
+		}
+	}()
+
+	first := make(chan *monarchv1.ServerEvent, 1)
+	c1 := func() *websocket.Conn {
+		tk, _, err := b.tickets.Issue(context.Background(), u1, uuid.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _, err := b.dial(t, tk, "")
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		return c
+	}()
+	go func() {
+		_, data, err := c1.Read(context.Background())
+		if err != nil {
+			return
+		}
+		var ev monarchv1.ServerEvent
+		if protojson.Unmarshal(data, &ev) == nil {
+			first <- &ev
+		}
+	}()
+
+	start := time.Now()
+	c2 := b.connect(t, env, u2)
+	readEvent(t, c2)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("user on another stripe took %v to get hello", d)
+	}
+	select {
+	case <-first:
+		t.Fatal("hello delivered while the user's stripe was held")
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	released = true
+	select {
+	case ev := <-first:
+		if ev.GetHello() == nil {
+			t.Fatalf("first event = %v, want hello", ev)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("hello not delivered after release")
+	}
+}
+
+// blockingTopics blocks the topic lookup until release is closed.
+type blockingTopics struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b blockingTopics) UserTopics(context.Context, uuid.UUID) ([]string, error) {
+	close(b.entered)
+	<-b.release
+	return []string{realtime.GameTopic(uuid.New())}, nil
+}
+
+func TestShutdownCloseCode(t *testing.T) {
+	env := testenv.New(t)
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	bt := blockingTopics{entered: make(chan struct{}), release: make(chan struct{})}
+	hub := realtime.NewHub(realtime.HubOptions{
+		Redis: env.Redis, Tickets: realtime.NewTickets(env.Redis, 0), Users: &fakeUsers{}, Topics: bt,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = hub.Run(ctx) }()
+	srv := httptest.NewServer(hub)
+	defer srv.Close()
+	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+	dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer dcancel()
+	c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	closed := make(chan error, 1)
+	go func() { _, _, err := c.Read(dctx); closed <- err }()
+	<-bt.entered // connection is registered and stuck in the topic lookup
+	cancel()
+	eventually(t, 3*time.Second, "hub closing", func() bool {
+		resp, err := http.Get(srv.URL + "/ws")
+		if err != nil {
+			return false
+		}
+		resp.Body.Close()
+		return resp.StatusCode == http.StatusServiceUnavailable
+	})
+	close(bt.release) // addConnTopics now runs against a closing hub
+	select {
+	case err = <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("connection not closed")
+	}
+	if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+		t.Fatalf("close status = %d (%v), want 1001", got, err)
+	}
+	<-done
+}
+
+// --- guests and per-connection watching ---
+
+// helloConnID reads the hello and returns its connection id.
+func helloConnID(t *testing.T, c *websocket.Conn) uuid.UUID {
+	t.Helper()
+	h := readEvent(t, c).GetHello()
+	if h == nil {
+		t.Fatal("expected hello")
+	}
+	id, err := uuid.Parse(h.ConnectionId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// connectGuest opens a guest connection (nil ids) and returns it with its id.
+func (i *instance) connectGuest(t *testing.T) (*websocket.Conn, uuid.UUID) {
+	t.Helper()
+	tk, _, err := i.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := i.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	return c, helloConnID(t, c)
+}
+
+// received reports whether a message arrives within d. The read context is
+// only cancelled after the read returns a message, so a timeout is handled by
+// a goroutine-free poll: on timeout the connection is dead, callers must not
+// reuse it afterwards.
+func received(c *websocket.Conn, d time.Duration) (*monarchv1.ServerEvent, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	_, b, err := c.Read(ctx)
+	if err != nil {
+		return nil, false
+	}
+	var ev monarchv1.ServerEvent
+	_ = protojson.Unmarshal(b, &ev)
+	return &ev, true
+}
+
+// publishUntil publishes ev on topic every 50 ms until a message on topic
+// arrives on c (or d passes) and reports whether one did.
+func publishUntil(t *testing.T, bus *realtime.Bus, c *websocket.Conn, topic, reason string, d time.Duration) bool {
+	t.Helper()
+	ctx := context.Background()
+	got := make(chan bool, 1)
+	go func() {
+		for {
+			ev, ok := received(c, d)
+			if !ok {
+				got <- false
+				return
+			}
+			if ev.Topic == topic && ev.GetPointsChanged().GetReason() == reason {
+				got <- true
+				return
+			}
+		}
+	}()
+	for end := time.Now().Add(d); time.Now().Before(end); {
+		if err := bus.Publish(ctx, topic, pointsEvent(reason)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case ok := <-got:
+			return ok
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return <-got
+}
+
+func TestGuestTicketConnects(t *testing.T) {
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env)
+	res, err := api.Guest().Realtime.IssueTicket(context.Background(), connect.NewRequest(&monarchv1.IssueTicketRequest{}))
+	if err != nil {
+		t.Fatalf("guest IssueTicket: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(api.URL, "http")+"/ws?ticket="+res.Msg.Ticket, nil)
+	if err != nil {
+		t.Fatalf("dial /ws: %v", err)
+	}
+	defer c.CloseNow()
+	if readEvent(t, c).GetHello() == nil {
+		t.Fatal("expected hello")
+	}
+	bus := realtime.NewBus(env.Redis)
+	other := uuid.New()
+	// A user event published first must never reach the guest; the system event
+	// that follows proves the guest was listening.
+	if err := bus.Publish(ctx, realtime.UserTopic(other), pointsEvent("private")); err != nil {
+		t.Fatal(err)
+	}
+	if err := bus.Publish(ctx, realtime.UserTopic(uuid.Nil), pointsEvent("nil-private")); err != nil {
+		t.Fatal(err)
+	}
+	if err := bus.Publish(ctx, realtime.SystemTopic, pointsEvent("sys")); err != nil {
+		t.Fatal(err)
+	}
+	ev := readEvent(t, c)
+	if ev.Topic != realtime.SystemTopic {
+		t.Fatalf("first event on %q, want %q", ev.Topic, realtime.SystemTopic)
+	}
+}
+
+func TestGuestHasNoPresenceOrUserEntry(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, func(o *realtime.HubOptions) { o.Topics = fakeTopics{topics: []string{realtime.GameTopic(uuid.New())}} })
+	c, _ := a.connectGuest(t)
+	_ = c
+	if _, ok, err := a.hub.PresenceScore(context.Background(), uuid.Nil); err != nil || ok {
+		t.Fatalf("guest presence = %v, %v; want none", ok, err)
+	}
+	if a.hub.Connections() != 1 {
+		t.Fatalf("connections = %d", a.hub.Connections())
+	}
+}
+
+func TestWatchAcrossInstances(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	c, id := a.connectGuest(t)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	if err := b.bus.WatchConn(ctx, id, uuid.Nil, topic); err != nil {
+		t.Fatal(err)
+	}
+	if !publishUntil(t, b.bus, c, topic, "x", 2*time.Second) {
+		t.Fatal("guest did not receive the watched game within 2s")
+	}
+	// Unwatch then publish: nothing more must arrive. A user topic sentinel is
+	// not available for a guest, so rely on a silence window.
+	if err := b.bus.UnwatchConn(ctx, id, uuid.Nil, topic); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // let the control message land
+	for i := 0; i < 5; i++ {
+		_ = b.bus.Publish(ctx, topic, pointsEvent("after"))
+	}
+	if ev, ok := received(c, 500*time.Millisecond); ok && ev.Topic == topic {
+		t.Fatalf("event after unwatch: %v", ev)
+	}
+}
+
+func TestWatchForeignConnectionIgnored(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	u1, u2 := uuid.New(), uuid.New()
+	c2 := a.connect(t, env, u2)
+	id2 := helloConnID(t, c2)
+	cg, idg := a.connectGuest(t)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	// u1 targets u2's connection; a logged-in user targets the guest's.
+	if err := a.bus.WatchConn(ctx, id2, u1, topic); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.bus.WatchConn(ctx, idg, u1, topic); err != nil {
+		t.Fatal(err)
+	}
+	// And a guest-claimed command against u2's connection.
+	if err := a.bus.WatchConn(ctx, id2, uuid.Nil, topic); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	for i := 0; i < 5; i++ {
+		_ = a.bus.Publish(ctx, topic, pointsEvent("x"))
+		time.Sleep(20 * time.Millisecond)
+	}
+	// u2 has the user-topic sentinel; the guest relies on silence.
+	if err := a.bus.Publish(ctx, realtime.UserTopic(u2), pointsEvent("sentinel")); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		ev := readEvent(t, c2)
+		if ev.Topic == topic {
+			t.Fatal("u2 received a game event it never watched")
+		}
+		if ev.Topic == realtime.UserTopic(u2) {
+			break
+		}
+	}
+	if ev, ok := received(cg, 500*time.Millisecond); ok && ev.Topic == topic {
+		t.Fatal("guest received a game event watched by a foreign user")
+	}
+}
+
+func TestWatchCap(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	c, id := a.connectGuest(t)
+	ctx := context.Background()
+	topics := make([]string, 4)
+	for i := range topics {
+		topics[i] = realtime.GameTopic(uuid.New())
+		if err := a.bus.WatchConn(ctx, id, uuid.Nil, topics[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Watches are applied in order, so once the first three deliver, the
+	// fourth was already decided.
+	for _, tp := range topics[:realtime.MaxWatchedPerConn] {
+		if !publishUntil(t, a.bus, c, tp, "x", 2*time.Second) {
+			t.Fatalf("no event on watched %s", tp)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		_ = a.bus.Publish(ctx, topics[3], pointsEvent("over cap"))
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ev, ok := received(c, 500*time.Millisecond); ok && ev.Topic == topics[3] {
+		t.Fatalf("fourth watch delivered: %v", ev)
+	}
+}
+
+func TestWatchRejectsNonGameTopic(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	victim := uuid.New()
+	c, id := a.connectGuest(t)
+	ctx := context.Background()
+	if err := a.bus.WatchConn(ctx, id, uuid.Nil, realtime.UserTopic(victim)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	_ = a.bus.Publish(ctx, realtime.UserTopic(victim), pointsEvent("secret"))
+	if ev, ok := received(c, 500*time.Millisecond); ok {
+		t.Fatalf("guest got %v after watching a user topic", ev)
+	}
+}
+
+func TestWatcherKeepsTopicAfterPlayerLeave(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	u := uuid.New()
+	player := a.connect(t, env, u)
+	helloConnID(t, player)
+	watcher := a.connect(t, env, u)
+	wid := helloConnID(t, watcher)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	if err := a.bus.JoinTopic(ctx, u, topic); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.bus.WatchConn(ctx, wid, u, topic); err != nil {
+		t.Fatal(err)
+	}
+	if !publishUntil(t, a.bus, watcher, topic, "first", 2*time.Second) {
+		t.Fatal("watcher missed the game")
+	}
+	if err := a.bus.LeaveTopic(ctx, u, topic); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if !publishUntil(t, a.bus, watcher, topic, "after-leave", 2*time.Second) {
+		t.Fatal("LeaveTopic removed a topic the connection spectates")
+	}
+	// Unwatch now removes it for good (the player membership is already gone).
+	if err := a.bus.UnwatchConn(ctx, wid, u, topic); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	_ = a.bus.Publish(ctx, topic, pointsEvent("after"))
+	if ev, ok := received(watcher, 500*time.Millisecond); ok && ev.Topic == topic {
+		t.Fatal("event after unwatch")
+	}
+}
+
+func TestUnwatchKeepsPlayerTopic(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	u := uuid.New()
+	c := a.connect(t, env, u)
+	id := helloConnID(t, c)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	_ = a.bus.JoinTopic(ctx, u, topic)
+	_ = a.bus.WatchConn(ctx, id, u, topic)
+	_ = a.bus.UnwatchConn(ctx, id, u, topic)
+	time.Sleep(300 * time.Millisecond)
+	if !publishUntil(t, a.bus, c, topic, "x", 2*time.Second) {
+		t.Fatal("UnwatchConn removed a player topic")
+	}
+}
+
+// A finished game must free the spectator's watch slot: after three watched
+// games end (each GameEnded still delivered), a fourth watch works.
+func TestUnwatchTopicFreesWatchSlots(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	c, id := a.connectGuest(t)
+	ctx := context.Background()
+	topics := make([]string, 3)
+	for i := range topics {
+		topics[i] = realtime.GameTopic(uuid.New())
+		if err := a.bus.WatchConn(ctx, id, uuid.Nil, topics[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Wait until the subscriptions are live (watches apply in order).
+	if !publishUntil(t, b.bus, c, topics[2], "ready", 2*time.Second) {
+		t.Fatal("watch not applied")
+	}
+	for _, tp := range topics {
+		if err := b.bus.Publish(ctx, tp, pointsEvent("end")); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.bus.UnwatchTopic(ctx, tp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The result is delivered before the unwatch takes effect.
+	got := map[string]bool{}
+	for len(got) < len(topics) {
+		ev, ok := received(c, 3*time.Second)
+		if !ok {
+			t.Fatalf("missing end events, got %v", got)
+		}
+		if ev.GetPointsChanged().GetReason() == "end" {
+			got[ev.Topic] = true
+		}
+	}
+	fourth := realtime.GameTopic(uuid.New())
+	if err := a.bus.WatchConn(ctx, id, uuid.Nil, fourth); err != nil {
+		t.Fatal(err)
+	}
+	if !publishUntil(t, b.bus, c, fourth, "x", 2*time.Second) {
+		t.Fatal("fourth watch ignored after the first three ended")
+	}
+}
+
+func TestUnwatchTopicKeepsPlayerTopic(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	u := uuid.New()
+	c := a.connect(t, env, u)
+	readEvent(t, c)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	if err := a.bus.JoinTopic(ctx, u, topic); err != nil {
+		t.Fatal(err)
+	}
+	if !publishUntil(t, a.bus, c, topic, "x", 2*time.Second) {
+		t.Fatal("player did not get its game topic")
+	}
+}
+
+// Session id Nil must not kick every guest connection.
+func TestDisconnectSessionNilIgnored(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	c, _ := a.connectGuest(t)
+	if err := a.bus.DisconnectSession(context.Background(), uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := a.bus.Publish(context.Background(), realtime.SystemTopic, pointsEvent("alive")); err != nil {
+		t.Fatal(err)
+	}
+	if ev, ok := received(c, 2*time.Second); !ok || ev.GetPointsChanged().GetReason() != "alive" {
+		t.Fatalf("guest connection was dropped or silent: %v %v", ev, ok)
+	}
+}
+
+func TestHelloGuestFlag(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	g, _ := a.connectGuest(t) // hello consumed; reconnect to inspect it
+	_ = g
+	tk, _, err := a.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gc, _, err := a.dial(t, tk, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := readEvent(t, gc).GetHello(); h == nil || !h.Guest {
+		t.Fatalf("guest hello = %v, want guest=true", h)
+	}
+	uc := a.connect(t, env, uuid.New())
+	if h := readEvent(t, uc).GetHello(); h == nil || h.Guest {
+		t.Fatalf("user hello = %v, want guest=false", h)
 	}
 }

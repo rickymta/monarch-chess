@@ -13,6 +13,7 @@ import (
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/chessrules"
+	"monarch/backend/internal/platform/leader"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/settings"
 	"monarch/backend/internal/store"
@@ -29,15 +30,16 @@ const (
 type AbandonWatcher struct {
 	s        *Service
 	rdb      *redis.Client
+	lock     *leader.Lock
 	interval time.Duration
 }
 
 // NewAbandonWatcher returns an AbandonWatcher; interval <= 0 means 1 second.
-func NewAbandonWatcher(s *Service, rdb *redis.Client, interval time.Duration) *AbandonWatcher {
+func NewAbandonWatcher(s *Service, rdb *redis.Client, lock *leader.Lock, interval time.Duration) *AbandonWatcher {
 	if interval <= 0 {
 		interval = defaultAbandonInterval
 	}
-	return &AbandonWatcher{s: s, rdb: rdb, interval: interval}
+	return &AbandonWatcher{s: s, rdb: rdb, lock: lock, interval: interval}
 }
 
 // Name identifies the worker in logs and errors.
@@ -50,6 +52,11 @@ func (w *AbandonWatcher) Run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			rel, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			if err := w.lock.Release(rel); err != nil {
+				w.s.d.Log.Error("game abandon watcher release leader", "err", err)
+			}
 			return nil
 		case <-t.C:
 			if err := w.Tick(ctx); err != nil && ctx.Err() == nil {
@@ -60,11 +67,28 @@ func (w *AbandonWatcher) Run(ctx context.Context) error {
 }
 
 func offlineKey(gameID uuid.UUID, c chessrules.Color) string {
-	side := "white"
+	return "game:offline:" + gameID.String() + ":" + sideName(c)
+}
+
+// presenceKey records that the side's offline transition was published, so
+// the matching online event is published exactly once. It applies at every ply.
+func presenceKey(gameID uuid.UUID, c chessrules.Color) string {
+	return "game:presence:" + gameID.String() + ":" + sideName(c)
+}
+
+func sideName(c chessrules.Color) string {
 	if c == chessrules.Black {
-		side = "black"
+		return "black"
 	}
-	return "game:offline:" + gameID.String() + ":" + side
+	return "white"
+}
+
+// presenceKeys are every Redis key an active game may leave behind.
+func presenceKeys(gameID uuid.UUID) []string {
+	return []string{
+		offlineKey(gameID, chessrules.White), offlineKey(gameID, chessrules.Black),
+		presenceKey(gameID, chessrules.White), presenceKey(gameID, chessrules.Black),
+	}
 }
 
 func protoColor(c chessrules.Color) monarchv1.Color {
@@ -74,9 +98,30 @@ func protoColor(c chessrules.Color) monarchv1.Color {
 	return monarchv1.Color_COLOR_WHITE
 }
 
-// Tick runs one presence pass over every active game.
+// sideRead is one player's Redis state read in the tick's first pipeline.
+type sideRead struct {
+	gid         uuid.UUID
+	color       chessrules.Color
+	uid         uuid.UUID
+	ply         int32
+	presenceCmd *redis.IntCmd
+	offlineCmd  *redis.StringCmd
+}
+
+// pending is a presence event to publish once the writes have landed.
+type pending struct {
+	gid    uuid.UUID
+	color  chessrules.Color
+	online bool
+}
+
+// Tick runs one presence pass over every active game. Only the leader runs;
+// a watcher that does not hold the lock returns nil at once.
 func (w *AbandonWatcher) Tick(ctx context.Context) error {
 	s := w.s
+	if ok, err := w.lock.Acquire(ctx); err != nil || !ok {
+		return err
+	}
 	games, err := s.d.Queries.ListActiveGamesForPresence(ctx)
 	if err != nil {
 		return fmt.Errorf("list active games: %w", err)
@@ -93,89 +138,123 @@ func (w *AbandonWatcher) Tick(ctx context.Context) error {
 		return err
 	}
 	now := s.d.Now()
-	var snap settings.Snapshot
-	var haveSnap bool
-	var errs []error
+
+	// One pipeline reads both key kinds for every side.
+	reads := make([]sideRead, 0, len(ids))
+	rd := w.rdb.Pipeline()
 	for _, g := range games {
 		gid := uuidOf(g.ID)
-		var overdue [2]bool
-		for i, c := range []chessrules.Color{chessrules.White, chessrules.Black} {
+		for _, c := range []chessrules.Color{chessrules.White, chessrules.Black} {
 			uid := uuidOf(g.WhiteID)
 			if c == chessrules.Black {
 				uid = uuidOf(g.BlackID)
 			}
-			if online[uid] {
-				w.markOnline(ctx, gid, c)
-				continue
-			}
-			// The abandon window only counts from ply >= 2 (the first-move
-			// timeout covers earlier plies), so no marker and no presence
-			// event is recorded before then.
-			if g.Ply < 2 {
-				continue
-			}
-			since, first, err := w.markOffline(ctx, gid, c, now)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("presence game %s: %w", gid, err))
-				continue
-			}
-			if first {
-				continue
-			}
-			if !haveSnap {
-				if snap, err = s.d.Settings.Get(ctx); err != nil { // before any transaction (ruling R8)
-					return fmt.Errorf("settings: %w", err)
-				}
-				haveSnap = true
-			}
-			overdue[i] = now.Sub(since) >= snap.DisconnectTimeout
+			reads = append(reads, sideRead{
+				gid: gid, color: c, uid: uid, ply: g.Ply,
+				presenceCmd: rd.Exists(ctx, presenceKey(gid, c)),
+				offlineCmd:  rd.Get(ctx, offlineKey(gid, c)),
+			})
 		}
-		if overdue[0] || overdue[1] {
-			if err := w.forfeit(ctx, g.ID.Bytes, overdue, snap, now); err != nil {
+	}
+	if _, err := rd.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+		return fmt.Errorf("read presence keys: %w", err)
+	}
+
+	var errs []error
+	var events []pending
+	type candidate struct {
+		gid     uuid.UUID
+		overdue [2]bool
+		elapsed [2]time.Duration
+	}
+	var order []uuid.UUID
+	cands := map[uuid.UUID]*candidate{}
+	wr := w.rdb.Pipeline()
+	writes := 0
+	for _, r := range reads {
+		if err := r.presenceCmd.Err(); err != nil {
+			errs = append(errs, fmt.Errorf("presence game %s: %w", r.gid, err))
+			continue
+		}
+		hasPresence := r.presenceCmd.Val() > 0
+		offlineVal, err := r.offlineCmd.Result()
+		hasOffline := err == nil
+		if err != nil && !errors.Is(err, redis.Nil) {
+			errs = append(errs, fmt.Errorf("presence game %s: %w", r.gid, err))
+			continue
+		}
+		if online[r.uid] {
+			if hasOffline {
+				wr.Del(ctx, offlineKey(r.gid, r.color))
+				writes++
+			}
+			if hasPresence {
+				wr.Del(ctx, presenceKey(r.gid, r.color))
+				writes++
+				events = append(events, pending{r.gid, r.color, true})
+			}
+			continue
+		}
+		if !hasPresence {
+			wr.Set(ctx, presenceKey(r.gid, r.color), "1", offlineKeyTTL)
+			writes++
+			events = append(events, pending{r.gid, r.color, false})
+		}
+		// The abandon window only counts from ply >= 2 (the first-move
+		// timeout covers earlier plies); presence events do not wait.
+		if r.ply < 2 {
+			continue
+		}
+		if !hasOffline {
+			wr.Set(ctx, offlineKey(r.gid, r.color), strconv.FormatInt(now.UnixMilli(), 10), offlineKeyTTL)
+			writes++
+			continue
+		}
+		ms, err := strconv.ParseInt(offlineVal, 10, 64)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("offline key game %s: %w", r.gid, err))
+			continue
+		}
+		c := cands[r.gid]
+		if c == nil {
+			c = &candidate{gid: r.gid}
+			cands[r.gid] = c
+			order = append(order, r.gid)
+		}
+		idx := 0
+		if r.color == chessrules.Black {
+			idx = 1
+		}
+		c.elapsed[idx] = now.Sub(time.UnixMilli(ms))
+		c.overdue[idx] = true // narrowed against the timeout below
+	}
+	if writes > 0 {
+		if _, err := wr.Exec(ctx); err != nil {
+			return errors.Join(append(errs, fmt.Errorf("write presence keys: %w", err))...)
+		}
+	}
+	for _, e := range events {
+		w.publishPresence(ctx, e.gid, e.color, e.online)
+	}
+	if len(order) == 0 {
+		return errors.Join(errs...)
+	}
+	snap, err := s.d.Settings.Get(ctx) // before any transaction (ruling R8)
+	if err != nil {
+		return errors.Join(append(errs, fmt.Errorf("settings: %w", err))...)
+	}
+	for _, gid := range order {
+		c := cands[gid]
+		for i := range c.overdue {
+			c.overdue[i] = c.overdue[i] && c.elapsed[i] >= snap.DisconnectTimeout
+		}
+		if c.overdue[0] || c.overdue[1] {
+			if err := w.forfeit(ctx, gid, c.overdue, snap, now); err != nil {
 				errs = append(errs, fmt.Errorf("forfeit game %s: %w", gid, err))
 			}
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// markOffline records the first offline moment (SET NX) and publishes the
-// transition when this call won. It returns the recorded since time.
-func (w *AbandonWatcher) markOffline(ctx context.Context, gid uuid.UUID, c chessrules.Color, now time.Time) (since time.Time, first bool, err error) {
-	key := offlineKey(gid, c)
-	first, err = w.rdb.SetNX(ctx, key, strconv.FormatInt(now.UnixMilli(), 10), offlineKeyTTL).Result()
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	if first {
-		w.publishPresence(ctx, gid, c, false)
-		return now, true, nil
-	}
-	v, err := w.rdb.Get(ctx, key).Result()
-	if errors.Is(err, redis.Nil) { // cleared concurrently; the next tick decides
-		return now, true, nil
-	}
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	ms, err := strconv.ParseInt(v, 10, 64)
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("offline key %s: %w", key, err)
-	}
-	return time.UnixMilli(ms), false, nil
-}
-
-// markOnline clears the offline marker and publishes the transition when this
-// call removed it.
-func (w *AbandonWatcher) markOnline(ctx context.Context, gid uuid.UUID, c chessrules.Color) {
-	n, err := w.rdb.Del(ctx, offlineKey(gid, c)).Result()
-	if err != nil {
-		w.s.d.Log.Error("clear offline key", "err", err, "game", gid)
-		return
-	}
-	if n == 1 {
-		w.publishPresence(ctx, gid, c, true)
-	}
 }
 
 func (w *AbandonWatcher) publishPresence(ctx context.Context, gid uuid.UUID, c chessrules.Color, online bool) {
@@ -191,6 +270,36 @@ func (w *AbandonWatcher) publishPresence(ctx context.Context, gid uuid.UUID, c c
 // are overdue). A game whose deadline has also passed ends by timeout first.
 func (w *AbandonWatcher) forfeit(ctx context.Context, id [16]byte, overdue [2]bool, snap settings.Snapshot, now time.Time) error {
 	s := w.s
+	gid := uuid.UUID(id)
+	// Re-check presence right before locking: a player who reconnected since
+	// the tick read it must not be forfeited.
+	seats, err := s.d.Queries.GetGameByID(ctx, pg(gid))
+	if err != nil {
+		return err
+	}
+	for i, c := range []chessrules.Color{chessrules.White, chessrules.Black} {
+		if !overdue[i] {
+			continue
+		}
+		g := seats
+		uid := uuidOf(g.WhiteID)
+		if c == chessrules.Black {
+			uid = uuidOf(g.BlackID)
+		}
+		on, err := realtime.Online(ctx, w.rdb, uid)
+		if err != nil {
+			return err
+		}
+		if on {
+			overdue[i] = false
+			if err := w.rdb.Del(ctx, offlineKey(gid, c)).Err(); err != nil {
+				return err
+			}
+		}
+	}
+	if !overdue[0] && !overdue[1] {
+		return nil
+	}
 	tx, err := s.d.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -224,25 +333,11 @@ func (w *AbandonWatcher) forfeit(ctx context.Context, id [16]byte, overdue [2]bo
 		return err
 	}
 	s.announceEnd(ctx, *e)
-	gid := uuid.UUID(id)
-	for _, c := range []chessrules.Color{chessrules.White, chessrules.Black} {
-		if err := w.rdb.Del(context.WithoutCancel(ctx), offlineKey(gid, c)).Err(); err != nil {
-			s.d.Log.Error("clear offline key", "err", err, "game", gid)
-		}
-	}
 	return nil
 }
 
 func (w *AbandonWatcher) abandonEnd(ctx context.Context, tx pgx.Tx, g store.Game, loser chessrules.Color, snap settings.Snapshot, now time.Time) (*ended, error) {
-	moves, err := store.New(tx).ListGameMoves(ctx, g.ID)
-	if err != nil {
-		return nil, err
-	}
-	ucis := make([]string, len(moves))
-	for i, m := range moves {
-		ucis[i] = m.Uci
-	}
-	board, err := chessrules.Replay(ucis)
+	board, _, err := w.s.replayMoves(ctx, store.New(tx), g.ID)
 	if err != nil {
 		return nil, err
 	}

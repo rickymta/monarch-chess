@@ -46,7 +46,14 @@ func NewRolloverWorker(d Deps, interval time.Duration) *RolloverWorker {
 func (w *RolloverWorker) Name() string { return "season rollover" }
 
 // Run ticks until ctx is cancelled. Tick errors are logged, never fatal.
+// It ticks once immediately so a restart never waits a full interval.
 func (w *RolloverWorker) Run(ctx context.Context) error {
+	tick := func() {
+		if _, err := w.Tick(ctx); err != nil && ctx.Err() == nil {
+			w.d.Log.Error("season rollover tick", "err", err)
+		}
+	}
+	tick()
 	t := time.NewTicker(w.interval)
 	defer t.Stop()
 	for {
@@ -54,9 +61,7 @@ func (w *RolloverWorker) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			if _, err := w.Tick(ctx); err != nil && ctx.Err() == nil {
-				w.d.Log.Error("season rollover tick", "err", err)
-			}
+			tick()
 		}
 	}
 }
@@ -122,11 +127,11 @@ func banned(until pgtype.Timestamptz, now time.Time) bool {
 // rollOnce runs one rollover transaction. again means the set of ranked users
 // grew after it was locked and the attempt was abandoned.
 //
-// Lock order (must match the progression worker, which holds users FOR UPDATE
+// Lock order (must match the progression worker, which holds users FOR NO KEY UPDATE
 // and then waits for seasons FOR SHARE): users ascending id, then the seasons
 // row, never the reverse. Inserting item_grants takes a KEY SHARE lock on the
-// users row through the foreign key, which conflicts with FOR UPDATE; taking
-// seasons FOR UPDATE first and granting afterwards could therefore deadlock
+// users row through the foreign key, which conflicts with FOR UPDATE (not with FOR NO KEY UPDATE); taking
+// seasons FOR NO KEY UPDATE first and granting afterwards could therefore deadlock
 // with that worker. So: (1) lock the users of the closing season's ranks;
 // (2) lock the seasons row and re-check it is still active; (3) read the now
 // stable season_ranks and grant; (4) close it and open the next season.
