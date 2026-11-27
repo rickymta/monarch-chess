@@ -27,7 +27,7 @@ type MatchRequest struct {
 }
 
 // ErrUnavailable lists the players who can no longer be matched: they already
-// have a game, are banned, or are unverified for a rated game. Users is in
+// have a game or are banned. Users is in
 // ascending id order.
 type ErrUnavailable struct{ Users []uuid.UUID }
 
@@ -103,7 +103,7 @@ func (s *Service) StartMatch(ctx context.Context, r MatchRequest, snap settings.
 			return nil, s.internal(err)
 		}
 		users[uid] = u
-		if u.CurrentGameID.Valid || banned(u, now) || (r.Rated && !u.EmailVerifiedAt.Valid) {
+		if u.CurrentGameID.Valid || banned(u, now) {
 			unavailable = append(unavailable, uid)
 		}
 	}

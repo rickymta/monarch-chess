@@ -112,19 +112,16 @@ func TestStartMatchUnavailable(t *testing.T) {
 	if len(got) != 1 || got[0] != busy.ID {
 		t.Fatalf("busy: %v", got)
 	}
-	got = unavailable(t, errOf(startMatch(api, ok, unverified, blitz, true)))
-	if len(got) != 1 || got[0] != unverified.ID {
-		t.Fatalf("unverified: %v", got)
-	}
-	if _, err := startMatch(api, ok, unverified, blitz, false); err != nil {
-		t.Fatalf("casual with unverified: %v", err)
+	// Email verification is not required for rated games.
+	if _, err := startMatch(api, ok, unverified, blitz, true); err != nil {
+		t.Fatalf("rated with unverified: %v", err)
 	}
 	// Both unavailable: listed in ascending id order.
 	got = unavailable(t, errOf(startMatch(api, busy, banned, blitz, false)))
 	if len(got) != 2 || got[0].String() > got[1].String() {
 		t.Fatalf("both: %v", got)
 	}
-	// Nothing was created for the failed attempts: only busy's room and the casual game.
+	// Nothing was created for the failed attempts: only busy's room and the rated game.
 	var n int
 	if err := api.Env.Pool.QueryRow(ctx, `SELECT count(*) FROM games`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("games = %d, %v", n, err)

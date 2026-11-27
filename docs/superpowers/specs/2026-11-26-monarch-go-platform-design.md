@@ -160,7 +160,7 @@ Trong suốt thời gian phát triển, không merge branch này vào `main` và
 | `Admin*Service` | xem mục 9 |
 
 ### 8.3 Xác thực và phiên
-- **Email + mật khẩu:** băm bằng argon2id, bắt xác minh email trước khi được chơi ván rated, có quên mật khẩu. Email gửi qua SMTP; dev dùng Mailpit.
+- **Email + mật khẩu:** băm bằng argon2id, có xác minh email (không bắt buộc để chơi ván rated), có quên mật khẩu. Email gửi qua SMTP; dev dùng Mailpit.
 - **Google:** OIDC. Nếu email Google trùng tài khoản đã xác minh thì liên kết vào tài khoản đó.
 - **Phiên:** token ngẫu nhiên (lưu bản băm trong bảng `sessions`), đặt trong cookie `HttpOnly; Secure; SameSite=Lax`. Client gRPC native gửi cùng token qua `Authorization: Bearer`.
 - **Chống CSRF:** kiểm tra `Origin` cho mọi request có cookie, cộng với việc Connect bắt buộc content-type riêng.
@@ -213,7 +213,7 @@ Trong suốt thời gian phát triển, không merge branch này vào `main` và
   - cứ mỗi 5 giây chờ thì nới thêm ±50;
   - sau 30 giây thì ghép với bất kỳ ai trong pool.
 - Không ghép lại ngay với đúng đối thủ vừa gặp trong 2 phút. Chọn màu ngẫu nhiên, có cân bằng theo lịch sử gần nhất.
-- Mỗi người chỉ được ở 1 hàng đợi và có tối đa 1 ván online đang diễn ra. Phải xác minh email mới được vào hàng đợi rated.
+- Mỗi người chỉ được ở 1 hàng đợi và có tối đa 1 ván online đang diễn ra. Không cần xác minh email để vào hàng đợi rated.
 - Ghép xong: tạo ván trong Postgres, xoá hai người khỏi pool, rồi gửi `MatchFound` tới `user:{id}` của cả hai.
 
 ### 8.7 Elo

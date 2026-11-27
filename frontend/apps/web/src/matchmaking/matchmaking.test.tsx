@@ -218,13 +218,18 @@ it("maintenance clears queue with a notice", async () => {
   expect(await screen.findByText("Hàng đợi đã bị huỷ vì hệ thống bảo trì.")).toBeInTheDocument();
 });
 
-it("rated toggle locked when email unverified", async () => {
-  setup({ verified: false });
-  const sw = within(await screen.findByRole("region", { name: "Ghép trận" })).getByRole("switch", {
-    name: "Tính Elo",
-  });
-  expect(sw).toBeDisabled();
-  expect(sw).toHaveAttribute("aria-checked", "false");
+it("unverified user can use the rated toggle and join a rated queue", async () => {
+  const { joinQueue } = setup({ verified: false });
+  const card = within(await screen.findByRole("region", { name: "Ghép trận" }));
+  const sw = card.getByRole("switch", { name: "Tính Elo" });
+  expect(sw).toBeEnabled();
+  expect(sw).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(card.getByRole("button", { name: "Tìm trận" }));
+  await waitFor(() => expect(joinQueue).toHaveBeenCalled());
+  expect(joinQueue).toHaveBeenCalledWith(
+    expect.objectContaining({ rated: true }),
+    expect.anything(),
+  );
 });
 
 const hello = (connectionId: string) => ({

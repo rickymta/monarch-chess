@@ -71,11 +71,22 @@ it("creates a rated 3+2 room as white and opens the game page", async () => {
   );
 });
 
-it("RF5 locks the rated switch for unverified users and for unlimited games", async () => {
-  renderApp("/", transportWith(makeMe(false)));
-  const sw = (await createCard()).getByRole("switch", { name: "Tính Elo" });
-  expect(sw).toBeDisabled();
-  expect((await createCard()).getByText("Xác minh email để chơi ván tính Elo")).toBeInTheDocument();
+it("lets an unverified user create a rated room", async () => {
+  const createRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g1", code: "ABC" }) }));
+  renderApp("/", transportWith(makeMe(false), { createRoom }));
+  const card = await createCard();
+  const sw = card.getByRole("switch", { name: "Tính Elo" });
+  expect(sw).toBeEnabled();
+  fireEvent.click(card.getByRole("button", { name: "3+2" }));
+  fireEvent.click(sw);
+  expect(sw).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(card.getByRole("button", { name: "Tạo phòng" }));
+  await waitFor(() =>
+    expect(createRoom).toHaveBeenCalledWith(
+      expect.objectContaining({ rated: true }),
+      expect.anything(),
+    ),
+  );
 });
 
 it("turns rating off and locks it when choosing unlimited", async () => {
@@ -92,15 +103,15 @@ it("turns rating off and locks it when choosing unlimited", async () => {
   expect(sw).toBeDisabled();
 });
 
-it("RF5 shows the server message when joining a room is denied", async () => {
+it("shows the server message when joining a room is refused", async () => {
   const joinRoom = vi.fn(() => {
-    throw new ConnectError("Bạn cần xác minh email để chơi ván tính Elo.", Code.PermissionDenied);
+    throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
   });
   renderApp("/", transportWith(makeMe(false), { joinRoom }));
   fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
   fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
   expect(
-    await screen.findByText("Bạn cần xác minh email để chơi ván tính Elo."),
+    await screen.findByText("Không tìm thấy phòng hoặc phòng đã bắt đầu."),
   ).toBeInTheDocument();
 });
 
@@ -191,7 +202,7 @@ it("refreshes me after joining a room from the lobby", async () => {
   await waitFor(() => expect(getMe.mock.calls.length).toBeGreaterThan(before));
 });
 
-it("RF5 shows the Vietnamese fallback when a rated room is refused without a message", async () => {
+it("shows the Vietnamese fallback when creating a room is refused without a message", async () => {
   const createRoom = vi.fn(() => {
     throw new ConnectError("", Code.PermissionDenied);
   });

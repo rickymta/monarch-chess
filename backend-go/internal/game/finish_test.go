@@ -65,3 +65,18 @@ func TestEloPairCapPerCategory(t *testing.T) {
 		t.Fatalf("bullet: deltas %d/%d changes %d", ev.WhiteRatingDelta, ev.BlackRatingDelta, ratingChanges(t, api, gid))
 	}
 }
+
+// Email verification is not required for rated games: unverified players can
+// create and join rated rooms and their Elo changes when the game ends.
+func TestEloUnverifiedPlayers(t *testing.T) {
+	api, _ := start(t)
+	w := api.NewPlayer(t, "unvw")
+	b := api.NewPlayer(t, "unvb")
+	gid, ev := pairMate(t, w, b, tc(180, 0))
+	if ev.WhiteRatingDelta == 0 || ev.BlackRatingDelta == 0 || ratingChanges(t, api, gid) != 2 {
+		t.Fatalf("deltas %d/%d changes %d", ev.WhiteRatingDelta, ev.BlackRatingDelta, ratingChanges(t, api, gid))
+	}
+	if n := count(t, api, `SELECT games FROM ratings WHERE category = 'blitz' AND user_id = $1`, b.ID); n != 1 {
+		t.Fatalf("ratings.games = %d, want 1", n)
+	}
+}

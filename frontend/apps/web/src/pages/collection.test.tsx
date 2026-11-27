@@ -130,3 +130,19 @@ it("shows only the error, not the empty text, when the catalog fails", async () 
   expect(await screen.findByText("Lỗi máy chủ")).toBeInTheDocument();
   expect(screen.queryByText("Chưa có vật phẩm nào.")).toBeNull();
 });
+
+it("keeps the stored 2D/3D preference when choosing items", async () => {
+  window.localStorage.removeItem("monarch.boardMode");
+  renderApp(
+    "/bo-suu-tap",
+    createRouterTransport(({ service }) => {
+      service(AccountService, { getMe: () => ({ me }), setLoadout: () => ({ me }) } as never);
+      service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+      service(ShopService, { listCatalog: () => ({ items }) } as never);
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /Bộ Gỗ/ }));
+  expect(window.localStorage.getItem("monarch.boardMode")).toBeNull();
+  expect(screen.getByRole("button", { name: /Quân Gốc/ })).toBeInTheDocument();
+  expect(screen.getByText("Bộ Gỗ")).toHaveAttribute("title", "Bộ Gỗ");
+});

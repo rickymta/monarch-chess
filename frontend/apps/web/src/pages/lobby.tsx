@@ -34,8 +34,7 @@ function CreateRoomCard() {
   const [rated, setRated] = useState(false);
   const [color, setColor] = useState<Color>(Color.UNSPECIFIED);
   const unlimited = !hasTimeLimit(choice);
-  const verified = !!me?.emailVerified;
-  const canRate = verified && !unlimited;
+  const canRate = !unlimited;
   const create = useMutation(GameService.method.createRoom, {
     onSuccess: (res) => {
       void refetchMe();
@@ -90,9 +89,6 @@ function CreateRoomCard() {
           </button>
           <span className="text-sm">Tính Elo</span>
         </div>
-        {!verified ? (
-          <p className="text-xs text-muted-foreground">Xác minh email để chơi ván tính Elo</p>
-        ) : null}
         <div role="radiogroup" aria-label="Màu quân" className="flex flex-wrap gap-2">
           {COLORS.map((c) => (
             <button

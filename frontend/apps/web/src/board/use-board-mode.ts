@@ -50,13 +50,33 @@ function isWide(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches;
 }
 
+function defaultMode(): BoardMode {
+  return readStored() ?? (isWide() ? "3d" : "2d");
+}
+
+/**
+ * Like `useBoardMode` but the choice lives in component state only: it starts from `initial`
+ * (else the stored/device default) and never writes the stored preference. For previews.
+ */
+export function useLocalBoardMode(initial?: BoardMode): {
+  mode: BoardMode;
+  setMode(m: BoardMode): void;
+  webgl: boolean;
+} {
+  const webgl = hasWebGL();
+  const [choice, setMode] = useState<BoardMode>(() => initial ?? defaultMode());
+  return { mode: webgl ? choice : "2d", setMode, webgl };
+}
+
 /** 2D/3D choice per device. Without WebGL the mode is always "2d" and the switch is hidden. */
 export function useBoardMode(): { mode: BoardMode; setMode(m: BoardMode): void; webgl: boolean } {
-  const webgl = hasWebGL();
-  const [choice, setChoice] = useState<BoardMode>(() => readStored() ?? (isWide() ? "3d" : "2d"));
-  const setMode = useCallback((m: BoardMode) => {
-    setChoice(m);
-    writeStored(m);
-  }, []);
-  return { mode: webgl ? choice : "2d", setMode, webgl };
+  const { mode, setMode: setLocal, webgl } = useLocalBoardMode();
+  const setMode = useCallback(
+    (m: BoardMode) => {
+      setLocal(m);
+      writeStored(m);
+    },
+    [setLocal],
+  );
+  return { mode, setMode, webgl };
 }

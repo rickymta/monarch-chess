@@ -105,9 +105,6 @@ func (s *Service) JoinQueue(ctx context.Context, req *connect.Request[monarchv1.
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	if req.Msg.Rated && !u.EmailVerifiedAt.Valid {
-		return nil, apperr.New(connect.CodePermissionDenied, apperr.MsgVerifyForRated)
-	}
 	if u.CurrentGameID.Valid {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
 	}

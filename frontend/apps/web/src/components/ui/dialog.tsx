@@ -1,9 +1,25 @@
+import { cn } from "@/lib/utils";
 import { useEffect, useRef, type ReactNode } from "react";
 
-type Props = { open: boolean; title: string; onClose: () => void; children: ReactNode };
+type Props = {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Extra classes for the box, e.g. a wider `max-w-*` (default is `max-w-md`). */
+  className?: string;
+};
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]",
+]
+  .map((sel) => `${sel}:not([tabindex="-1"])`)
+  .join(", ");
 
 /**
  * Open dialogs, oldest first: only the topmost one handles Tab, Escape and focus.
@@ -16,7 +32,7 @@ const stack: symbol[] = [];
  * (to `[data-autofocus]` when present, else the first control), Tab / Shift+Tab cycle inside it,
  * and focus returns to the opener on close. With stacked dialogs only the top one reacts.
  */
-export function Dialog({ open, title, onClose, children }: Props) {
+export function Dialog({ open, title, onClose, children, className }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // Callers pass inline handlers; keep the effect keyed on `open` so focus is set only once.
   const onCloseRef = useRef(onClose);
@@ -82,7 +98,10 @@ export function Dialog({ open, title, onClose, children }: Props) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="w-full max-w-md rounded-lg border bg-card p-5 text-foreground outline-none"
+        className={cn(
+          "max-h-full w-full max-w-md overflow-y-auto rounded-lg border bg-card p-5 text-foreground outline-none",
+          className,
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-3 font-heading text-lg text-primary">{title}</h2>
