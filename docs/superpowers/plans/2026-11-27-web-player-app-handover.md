@@ -25,6 +25,8 @@
 13. Kiểm tra sau Task 2: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
 14. **Task 11 (build production kèm asset catalog) — xong.** `deploy/docker/proxy.Dockerfile` copy `assets/` và `backend-go/db/assetseed/catalog.json` trước bước build; đã build image thử: `/srv/web/catalog-assets/manifest.json` có mặt, tổng 451 tệp (450 + manifest). `pnpm -r build/test`, `pnpm lint`, `make test` đều qua.
 
+15. **Review cuối nhánh — đợt sửa xong.** Đăng xuất/hết phiên: `src/lib/session.ts` (`signOut`, query client toàn cục chuyển về `/dang-nhap?next=…` khi RPC trả `Unauthenticated`, không retry lỗi vĩnh viễn), `useMe` không trả `me` khi phiên hết hạn, realtime theo user id và không thử lại vé `Unauthenticated`. Bàn cờ luôn hiện (theme dự phòng theo bàn `royal`). Kích thước bàn ở `src/board/board-size.ts` trừ chiều cao chồng banner (`--mk-banner-h`, layout đo bằng `ResizeObserver`). Key query chung ở `src/lib/query-keys.ts`, luật ván ở `src/game/rules.ts`. Test Review Focus mang nhãn "RF n". Caddy: `/catalog-assets/*` có cache riêng và trả 404 khi thiếu tệp.
+
 ## Chưa làm (theo thứ tự)
 1. Làm tiếp từ **Task 7** (sảnh, link mời, trang ván — mốc chơi được ván 2D giữa hai trình duyệt) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
 2. Kiểm tra: `pnpm -r build`, `pnpm -r test` (trong `frontend/`), `make test`; chơi tay một ván trọn vẹn giữa hai trình duyệt trên `make dev` (lấy email xác minh ở Mailpit :8025).
@@ -39,13 +41,10 @@
 - Menu avatar chưa đóng khi bấm ra ngoài/Escape; `Dialog` chưa bẫy focus.
 - `setTimeout` của toast chưa huỷ khi unmount.
 - Thanh điều hướng chính ẩn dưới 768 px, chỉ còn "Thanh tab" trong cây truy cập.
-- Guard chỉ chạy khi vào route; phiên hết hạn giữa chừng chưa tự chuyển về đăng nhập cho tới khi `useMe` tải lại.
-- `validateSearch` gõ kiểu `Record<string,string|undefined>` làm lỏng kiểu search (`router.tsx`); prop `transport` thừa trong `App`.
-- Quên mật khẩu: lỗi mạng/`Unavailable` vẫn hiện câu "nếu email tồn tại…".
-- `safeNext` nên từ chối dấu `\` (vd. `/\evil.com`), reviewer đánh giá không khai thác được.
-- Plugin asset import `buildManifest` từ `assets.ts` nên kéo react-query vào cấu hình Vite → tách sang `src/catalog/manifest.ts`; import không đuôi gây cảnh báo `configLoader` của Vite 8 mỗi lần chạy; build chưa kiểm tra đường dẫn là thư mục; kind lạ trong seed bị coi là bàn; thiếu catalog.json khi dev trả 500 trần; middleware chưa có test HTTP tự động.
-- Realtime: vé bị `Unauthenticated` thì thử lại mãi mỗi 15 giây (nên invalidate `getMe`); test reconnect chưa kiểm vé thứ hai/backoff; biến `mover` khai báo hai lần với hai nghĩa trong `apply-event.ts`; test khoảng hụt `seq` nới thành ≥ 2 lần gọi; presence không dọn khi ván xong.
-- Bàn 2D: FEN hỏng thì im lặng (bàn trống); test chưa đi qua nhánh có ảnh quân (manifest giả rỗng); bàn không tương tác chưa có `aria-disabled`; hàng khoá theo index nên lật bàn làm nút remount; chiều cao `100dvh - 10rem` là ước lượng, chỉnh ở Task 7; chưa có dấu hiệu nhìn thấy khi chưa tới lượt.
+- `validateSearch` gõ kiểu `Record<string,string|undefined>` làm lỏng kiểu search (`router.tsx`).
+- Plugin asset: build chưa kiểm tra đường dẫn là thư mục; kind lạ trong seed bị coi là bàn; thiếu catalog.json khi dev trả 500 trần; middleware chưa có test HTTP tự động.
+- Realtime: test reconnect chưa kiểm vé thứ hai/backoff; test khoảng hụt `seq` nới thành ≥ 2 lần gọi.
+- Bàn 2D: FEN hỏng thì im lặng (bàn trống); test chưa đi qua nhánh có ảnh quân (manifest giả rỗng); bàn không tương tác chưa có `aria-disabled`; hàng khoá theo index nên lật bàn làm nút remount; chưa có dấu hiệu nhìn thấy khi chưa tới lượt.
 - Đồng hồ: ván đang chạy ≥ 2 nước mà thiếu `deadlineAt` sẽ hiện 0:00 thay vì giá trị lưu; thiếu `clock` thành 0; `formatClock(NaN)`; thiếu vài test biên (9950, 59999, 3600000).
 - Test: shim `userEvent` thực chất là `fireEvent`; thiếu test cho mật khẩu nhập lại không khớp, thiếu token, lỗi xác minh, toast gửi lại.
 

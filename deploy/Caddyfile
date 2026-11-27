@@ -57,6 +57,23 @@
 		file_server
 	}
 
+	# Catalog files (3D models, piece images, board themes) emitted by the web build. Paths are
+	# versioned (v1) but the manifest that points at them is not hashed: a week of caching, not
+	# immutable, and the manifest itself is always revalidated. No try_files, so a missing file
+	# is a 404 instead of the SPA's index.html.
+	handle /catalog-assets/* {
+		root * /srv/web
+		@manifest path /catalog-assets/manifest.json
+		header @manifest Cache-Control "no-cache"
+		# Only existing files: a cached 404 would outlive the deploy that adds the file.
+		@catalog {
+			not path /catalog-assets/manifest.json
+			file
+		}
+		header @catalog Cache-Control "public, max-age=604800"
+		file_server
+	}
+
 	handle {
 		root * /srv/web
 		@assets path /assets/*
