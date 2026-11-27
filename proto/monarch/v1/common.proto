@@ -63,6 +63,13 @@ message TimeControl {
   uint32 increment_seconds = 2 [(buf.validate.field).uint32.lte = 180];
 }
 
+// QueueState is the caller's matchmaking queue entry.
+message QueueState {
+  TimeControl time_control = 1;
+  bool rated = 2;
+  google.protobuf.Timestamp joined_at = 3;
+}
+
 message PageRequest {
   uint32 page = 1;
   uint32 page_size = 2 [(buf.validate.field).uint32.lte = 50];

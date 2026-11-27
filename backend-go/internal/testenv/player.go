@@ -36,6 +36,8 @@ type Player struct {
 	Account monarchv1connect.AccountServiceClient
 	Shop    monarchv1connect.ShopServiceClient
 	Game    monarchv1connect.GameServiceClient
+	// Matchmaking talks to the queue service.
+	Matchmaking monarchv1connect.MatchmakingServiceClient
 
 	api      *API
 	realtime monarchv1connect.RealtimeServiceClient
@@ -79,10 +81,11 @@ func (a *API) NewPlayer(t *testing.T, name string, opts ...PlayerOption) *Player
 	}
 	return &Player{
 		ID: id, HTTP: hc, api: a,
-		Account:  monarchv1connect.NewAccountServiceClient(hc, a.URL),
-		Shop:     monarchv1connect.NewShopServiceClient(hc, a.URL),
-		Game:     monarchv1connect.NewGameServiceClient(hc, a.URL),
-		realtime: monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		Account:     monarchv1connect.NewAccountServiceClient(hc, a.URL),
+		Shop:        monarchv1connect.NewShopServiceClient(hc, a.URL),
+		Game:        monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Matchmaking: monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
+		realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 	}
 }
 

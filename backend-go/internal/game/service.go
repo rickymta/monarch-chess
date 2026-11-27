@@ -25,6 +25,12 @@ import (
 	"monarch/backend/internal/store"
 )
 
+// QueueLeaver removes a user from the matchmaking queue. game cannot import
+// matchmaking (matchmaking imports game), so it depends on this interface.
+type QueueLeaver interface {
+	Leave(ctx context.Context, userID uuid.UUID) (bool, error)
+}
+
 // Deps are the Service dependencies.
 type Deps struct {
 	Pool     *pgxpool.Pool
@@ -32,8 +38,10 @@ type Deps struct {
 	Bus      *realtime.Bus
 	Redis    *redis.Client
 	Settings *settings.Store
-	Now      func() time.Time
-	Log      *slog.Logger
+	// Queue is optional (nil skips leaving the queue).
+	Queue QueueLeaver
+	Now   func() time.Time
+	Log   *slog.Logger
 }
 
 // Service implements monarchv1connect.GameServiceHandler. RPCs that are not
@@ -68,6 +76,17 @@ func commit(ctx context.Context, tx pgx.Tx) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return tx.Commit(ctx)
+}
+
+// leaveQueue drops the user from matchmaking after they entered a game. A
+// failure is logged only: the game change already committed.
+func (s *Service) leaveQueue(ctx context.Context, id uuid.UUID) {
+	if s.d.Queue == nil {
+		return
+	}
+	if _, err := s.d.Queue.Leave(context.WithoutCancel(ctx), id); err != nil {
+		s.d.Log.Error("leave queue", "err", err, "user", id)
+	}
 }
 
 func caller(ctx context.Context) (uuid.UUID, error) {

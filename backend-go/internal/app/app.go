@@ -20,6 +20,7 @@ import (
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/matchmaking"
 	"monarch/backend/internal/platform/leader"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/progression"
@@ -71,6 +72,8 @@ type App struct {
 	Settings *settings.Store
 	// System changes maintenance mode and the banner.
 	System *system.Controller
+	// Queue is the Redis matchmaking queue.
+	Queue *matchmaking.Queue
 	// Game is the game service; Sweeper ends expired games and is also
 	// registered as a worker (tests call Sweeper.Tick directly).
 	Game    *game.Service
@@ -133,8 +136,9 @@ func New(o Options) (*App, error) {
 		interceptors = append(interceptors, ratelimit.NewInterceptor(limiter, o.TrustedProxies))
 	}
 
+	queue := matchmaking.NewQueue(o.Redis)
 	gameSvc := game.NewService(game.Deps{
-		Pool: o.Pool, Queries: queries, Bus: bus, Redis: o.Redis, Settings: settingsStore, Now: o.Now, Log: o.Log,
+		Pool: o.Pool, Queries: queries, Bus: bus, Redis: o.Redis, Settings: settingsStore, Queue: queue, Now: o.Now, Log: o.Log,
 	})
 	sweeper := game.NewSweeper(gameSvc, 0)
 	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, leader.New(o.Redis, "leader:abandon", 3*time.Second), 0)
@@ -148,7 +152,8 @@ func New(o Options) (*App, error) {
 		Redis:        server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
 		Interceptors: interceptors,
 		Auth:         authSvc,
-		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now),
+		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
+		Matchmaking:  matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
 		Season:       progression.NewSeasonService(progDeps),
 		System:       system.NewService(settingsStore, o.Log),
 		Game:         gameSvc,
@@ -158,7 +163,7 @@ func New(o Options) (*App, error) {
 		Origins:      o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, System: system.NewController(settingsStore, bus, o.Now), Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
+		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: system.NewController(settingsStore, bus, o.Now), Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
 		workers: []Worker{sweeper, abandon, prog, seasons}, disableWorkers: o.DisableWorkers,
 	}, nil
 }

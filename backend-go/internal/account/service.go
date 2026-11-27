@@ -17,6 +17,7 @@ import (
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/items"
+	"monarch/backend/internal/matchmaking"
 	"monarch/backend/internal/principal"
 	"monarch/backend/internal/progression"
 	"monarch/backend/internal/rating"
@@ -40,6 +41,11 @@ func Summary(u store.User) *monarchv1.UserSummary {
 	}
 }
 
+// QueueReader reads the caller's matchmaking queue entry.
+type QueueReader interface {
+	Get(ctx context.Context, userID uuid.UUID) (matchmaking.Pool, matchmaking.Entry, bool, error)
+}
+
 // Service implements monarchv1connect.AccountServiceHandler.
 type Service struct {
 	monarchv1connect.UnimplementedAccountServiceHandler // embedded for forward compatibility
@@ -47,6 +53,7 @@ type Service struct {
 	q                                                   *store.Queries
 	log                                                 *slog.Logger
 	now                                                 func() time.Time
+	queue                                               QueueReader
 }
 
 var _ monarchv1connect.AccountServiceHandler = (*Service)(nil)
@@ -57,6 +64,12 @@ func NewService(pool *pgxpool.Pool, q *store.Queries, log *slog.Logger) *Service
 		log = slog.Default()
 	}
 	return &Service{pool: pool, q: q, log: log, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithQueue lets GetMe report the caller's matchmaking queue entry.
+func (s *Service) WithQueue(r QueueReader) *Service {
+	s.queue = r
+	return s
 }
 
 // WithClock replaces the clock used to pick the current season.
@@ -129,6 +142,18 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 	}
 	if u.CurrentGameID.Valid {
 		m.ActiveGameId = uuid.UUID(u.CurrentGameID.Bytes).String()
+	}
+	if s.queue != nil {
+		pool, e, ok, err := s.queue.Get(ctx, u.ID.Bytes)
+		if err != nil {
+			// The queue is advisory: do not fail GetMe over it.
+			s.log.Warn("read queue state", "err", err)
+		} else if ok {
+			m.Queue = &monarchv1.QueueState{
+				TimeControl: &monarchv1.TimeControl{InitialSeconds: pool.TC.InitialSeconds, IncrementSeconds: pool.TC.IncrementSeconds},
+				Rated:       pool.Rated, JoinedAt: timestamppb.New(e.JoinedAt),
+			}
+		}
 	}
 	return m, nil
 }
