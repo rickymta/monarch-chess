@@ -1,5 +1,5 @@
 -- name: ListEloLeaderboard :many
-SELECT u.id, u.display_name, u.avatar, u.role, r.rating, r.games
+SELECT u.id, u.display_name, u.avatar, u.role, u.avatar_appearance, r.rating, r.games
 FROM ratings r JOIN users u ON u.id = r.user_id
 WHERE r.category = @category
   AND r.games >= @min_games
@@ -10,7 +10,7 @@ ORDER BY r.rating DESC, r.games DESC, r.user_id
 LIMIT @row_limit;
 
 -- name: ListSeasonLeaderboard :many
-SELECT u.id, u.display_name, u.avatar, u.role, s.points, s.games
+SELECT u.id, u.display_name, u.avatar, u.role, u.avatar_appearance, s.points, s.games
 FROM season_ranks s JOIN users u ON u.id = s.user_id
 WHERE s.season_id = @season_id
   AND s.category = @category

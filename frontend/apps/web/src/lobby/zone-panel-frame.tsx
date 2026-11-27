@@ -1,4 +1,4 @@
-import { Component, type ReactNode, type Ref } from "react";
+import { Component, type CSSProperties, type ReactNode, type Ref } from "react";
 import "./zone-panel-frame.css";
 import { ZONE_PANELS } from "./zone-panels";
 import type { LobbyZone, ZoneId } from "./zones";
@@ -36,6 +36,7 @@ export function ZonePanelFrame({
   className,
   headingRef,
   panelRef,
+  panelStyle,
   ignoreHallKeys,
 }: {
   zone: LobbyZone;
@@ -43,6 +44,8 @@ export function ZonePanelFrame({
   className?: string;
   headingRef?: Ref<HTMLHeadingElement>;
   panelRef?: Ref<HTMLElement>;
+  /** Inline style for the panel (the interior scene fits it over the 3D board). */
+  panelStyle?: CSSProperties;
   /** Marks the panel so the hall's WASD handling leaves keys typed inside it alone. */
   ignoreHallKeys?: boolean;
 }) {
@@ -53,6 +56,7 @@ export function ZonePanelFrame({
       aria-label={`Bảng khu ${zone.title}`}
       ref={panelRef}
       className={className}
+      style={panelStyle}
       data-hall-ignore-keys={ignoreHallKeys ? "" : undefined}
     >
       <header className="zone-panel__head">

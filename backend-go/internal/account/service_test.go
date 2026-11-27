@@ -276,3 +276,93 @@ func TestPublicProfileAfterRatedGame(t *testing.T) {
 		}
 	}
 }
+
+func look() *monarchv1.AvatarAppearance {
+	return &monarchv1.AvatarAppearance{
+		Body: "nu", Outfit: "le-phuc",
+		TopColor: "#3d7a6c", BottomColor: "#2b3440", HairColor: "#1c1714", SkinColor: "#e3b48d",
+	}
+}
+
+func TestSetAppearance(t *testing.T) {
+	_, au, ac := start(t)
+	ctx := context.Background()
+	id := register(t, au, "look@example.com", "Looker")
+	res, err := ac.GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Msg.Me.Appearance != nil {
+		t.Fatalf("appearance before set = %v", res.Msg.Me.Appearance)
+	}
+	set, err := ac.SetAppearance(ctx, connect.NewRequest(&monarchv1.SetAppearanceRequest{Appearance: look()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := set.Msg.Me.Appearance; got == nil || got.Outfit != "le-phuc" || got.Body != "nu" {
+		t.Fatalf("set response appearance = %v", got)
+	}
+	res, err = ac.GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Msg.Me.Appearance; got == nil || got.SkinColor != "#e3b48d" || got.TopColor != "#3d7a6c" {
+		t.Fatalf("GetMe appearance = %v", got)
+	}
+	// A guest sees it on the public profile.
+	pub, err := ac.GetPublicProfile(ctx, connect.NewRequest(&monarchv1.GetPublicProfileRequest{UserId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pub.Msg.Profile.Appearance; got == nil || got.HairColor != "#1c1714" {
+		t.Fatalf("public appearance = %v", got)
+	}
+}
+
+func TestSetAppearanceRejectsInvalid(t *testing.T) {
+	_, au, ac := start(t)
+	register(t, au, "badlook@example.com", "BadLook")
+	for name, mutate := range map[string]func(a *monarchv1.AvatarAppearance){
+		"outfit":    func(a *monarchv1.AvatarAppearance) { a.Outfit = "ao-giap" },
+		"body":      func(a *monarchv1.AvatarAppearance) { a.Body = "" },
+		"uppercase": func(a *monarchv1.AvatarAppearance) { a.TopColor = "#ABCDEF" },
+	} {
+		a := look()
+		mutate(a)
+		_, err := ac.SetAppearance(context.Background(), connect.NewRequest(&monarchv1.SetAppearanceRequest{Appearance: a}))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("%s: code = %v (%v)", name, connect.CodeOf(err), err)
+		}
+	}
+	_, err := ac.SetAppearance(context.Background(), connect.NewRequest(&monarchv1.SetAppearanceRequest{}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("missing appearance: code = %v (%v)", connect.CodeOf(err), err)
+	}
+	res, err := ac.GetMe(context.Background(), connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil || res.Msg.Me.Appearance != nil {
+		t.Fatalf("rejected look was stored: %v %v", err, res)
+	}
+}
+
+func TestSetAppearanceNeedsLogin(t *testing.T) {
+	a, _, _ := start(t)
+	_, guest := clients(a, a.NewClient())
+	_, err := guest.SetAppearance(context.Background(), connect.NewRequest(&monarchv1.SetAppearanceRequest{Appearance: look()}))
+	wantCode(t, err, connect.CodeUnauthenticated, "")
+}
+
+func TestSetAppearanceSoftDeleted(t *testing.T) {
+	a, au, ac := start(t)
+	id := register(t, au, "gone@example.com", "Goner")
+	if _, err := a.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ac.SetAppearance(context.Background(), connect.NewRequest(&monarchv1.SetAppearanceRequest{Appearance: look()}))
+	if err == nil {
+		t.Fatal("soft-deleted account set an appearance")
+	}
+	var n int
+	if err := a.Env.Pool.QueryRow(context.Background(), `SELECT count(*) FROM users WHERE id = $1 AND avatar_appearance IS NOT NULL`, id).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("stored for deleted user: n=%d err=%v", n, err)
+	}
+}

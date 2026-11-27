@@ -8,7 +8,6 @@ import {
   type LeaderboardEntry,
 } from "@monarch/api";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { RankBadge } from "@/components/rank-badge";
 import { Card } from "@/components/ui/card";
@@ -16,9 +15,10 @@ import { Tabs } from "@/components/ui/tabs";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { usePodiumBoard, type PodiumControl, type PodiumKind } from "../hall/podium-board";
 
-type Control = "bullet" | "blitz" | "rapid";
-type Kind = "elo" | "mua";
+type Control = PodiumControl;
+type Kind = PodiumKind;
 
 const CONTROLS = [
   { value: "bullet", label: "Bullet" },
@@ -62,8 +62,10 @@ function Row({ entry, kind, own }: { entry: LeaderboardEntry; kind: Kind; own: b
 /** Top 10 by Elo or season rank for one time control. */
 export function LeaderboardPanel() {
   const { me } = useMe();
-  const [control, setControl] = useState<Control>("blitz");
-  const [kind, setKind] = useState<Kind>("elo");
+  // Shared with the 3D hall's podium, which shows the board selected here.
+  const [{ control, kind }, setBoard] = usePodiumBoard();
+  const setControl = (c: Control) => setBoard({ control: c });
+  const setKind = (k: Kind) => setBoard({ kind: k });
   const q = useQuery(LeaderboardService.method.getLeaderboard, {
     category: CATEGORY[control],
     kind: kind === "elo" ? LeaderboardKind.ELO : LeaderboardKind.SEASON_RANK,

@@ -38,3 +38,7 @@ UPDATE users SET deleted_at = @now, updated_at = @now WHERE id = @id;
 
 -- name: RestoreDeletedUser :exec
 UPDATE users SET deleted_at = NULL, updated_at = @now WHERE id = @id;
+
+-- name: SetUserAppearance :execrows
+UPDATE users SET avatar_appearance = @avatar_appearance, updated_at = now()
+WHERE id = @id AND deleted_at IS NULL;

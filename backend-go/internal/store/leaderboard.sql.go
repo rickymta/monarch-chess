@@ -12,7 +12,7 @@ import (
 )
 
 const listEloLeaderboard = `-- name: ListEloLeaderboard :many
-SELECT u.id, u.display_name, u.avatar, u.role, r.rating, r.games
+SELECT u.id, u.display_name, u.avatar, u.role, u.avatar_appearance, r.rating, r.games
 FROM ratings r JOIN users u ON u.id = r.user_id
 WHERE r.category = $1
   AND r.games >= $2
@@ -32,12 +32,13 @@ type ListEloLeaderboardParams struct {
 }
 
 type ListEloLeaderboardRow struct {
-	ID          pgtype.UUID
-	DisplayName string
-	Avatar      string
-	Role        string
-	Rating      int32
-	Games       int32
+	ID               pgtype.UUID
+	DisplayName      string
+	Avatar           string
+	Role             string
+	AvatarAppearance []byte
+	Rating           int32
+	Games            int32
 }
 
 func (q *Queries) ListEloLeaderboard(ctx context.Context, arg ListEloLeaderboardParams) ([]ListEloLeaderboardRow, error) {
@@ -60,6 +61,7 @@ func (q *Queries) ListEloLeaderboard(ctx context.Context, arg ListEloLeaderboard
 			&i.DisplayName,
 			&i.Avatar,
 			&i.Role,
+			&i.AvatarAppearance,
 			&i.Rating,
 			&i.Games,
 		); err != nil {
@@ -74,7 +76,7 @@ func (q *Queries) ListEloLeaderboard(ctx context.Context, arg ListEloLeaderboard
 }
 
 const listSeasonLeaderboard = `-- name: ListSeasonLeaderboard :many
-SELECT u.id, u.display_name, u.avatar, u.role, s.points, s.games
+SELECT u.id, u.display_name, u.avatar, u.role, u.avatar_appearance, s.points, s.games
 FROM season_ranks s JOIN users u ON u.id = s.user_id
 WHERE s.season_id = $1
   AND s.category = $2
@@ -93,12 +95,13 @@ type ListSeasonLeaderboardParams struct {
 }
 
 type ListSeasonLeaderboardRow struct {
-	ID          pgtype.UUID
-	DisplayName string
-	Avatar      string
-	Role        string
-	Points      int32
-	Games       int32
+	ID               pgtype.UUID
+	DisplayName      string
+	Avatar           string
+	Role             string
+	AvatarAppearance []byte
+	Points           int32
+	Games            int32
 }
 
 func (q *Queries) ListSeasonLeaderboard(ctx context.Context, arg ListSeasonLeaderboardParams) ([]ListSeasonLeaderboardRow, error) {
@@ -120,6 +123,7 @@ func (q *Queries) ListSeasonLeaderboard(ctx context.Context, arg ListSeasonLeade
 			&i.DisplayName,
 			&i.Avatar,
 			&i.Role,
+			&i.AvatarAppearance,
 			&i.Points,
 			&i.Games,
 		); err != nil {

@@ -79,9 +79,11 @@ type LeaderboardEntry struct {
 	Rating int32  `protobuf:"varint,3,opt,name=rating,proto3" json:"rating,omitempty"`
 	Games  uint32 `protobuf:"varint,4,opt,name=games,proto3" json:"games,omitempty"`
 	// Season leaderboard only.
-	Tier          RankTier `protobuf:"varint,5,opt,name=tier,proto3,enum=monarch.v1.RankTier" json:"tier,omitempty"`
-	Division      uint32   `protobuf:"varint,6,opt,name=division,proto3" json:"division,omitempty"`
-	RankPoints    int32    `protobuf:"varint,7,opt,name=rank_points,json=rankPoints,proto3" json:"rank_points,omitempty"`
+	Tier       RankTier `protobuf:"varint,5,opt,name=tier,proto3,enum=monarch.v1.RankTier" json:"tier,omitempty"`
+	Division   uint32   `protobuf:"varint,6,opt,name=division,proto3" json:"division,omitempty"`
+	RankPoints int32    `protobuf:"varint,7,opt,name=rank_points,json=rankPoints,proto3" json:"rank_points,omitempty"`
+	// appearance is unset when the player never chose one.
+	Appearance    *AvatarAppearance `protobuf:"bytes,8,opt,name=appearance,proto3" json:"appearance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -163,6 +165,13 @@ func (x *LeaderboardEntry) GetRankPoints() int32 {
 		return x.RankPoints
 	}
 	return 0
+}
+
+func (x *LeaderboardEntry) GetAppearance() *AvatarAppearance {
+	if x != nil {
+		return x.Appearance
+	}
+	return nil
 }
 
 type GetLeaderboardRequest struct {
@@ -292,7 +301,7 @@ var File_monarch_v1_leaderboard_proto protoreflect.FileDescriptor
 const file_monarch_v1_leaderboard_proto_rawDesc = "" +
 	"\n" +
 	"\x1cmonarch/v1/leaderboard.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\"\xe8\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\"\xa6\x02\n" +
 	"\x10LeaderboardEntry\x12\x12\n" +
 	"\x04rank\x18\x01 \x01(\rR\x04rank\x12+\n" +
 	"\x04user\x18\x02 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x16\n" +
@@ -301,7 +310,10 @@ const file_monarch_v1_leaderboard_proto_rawDesc = "" +
 	"\x04tier\x18\x05 \x01(\x0e2\x14.monarch.v1.RankTierR\x04tier\x12\x1a\n" +
 	"\bdivision\x18\x06 \x01(\rR\bdivision\x12\x1f\n" +
 	"\vrank_points\x18\a \x01(\x05R\n" +
-	"rankPoints\"\xb9\x01\n" +
+	"rankPoints\x12<\n" +
+	"\n" +
+	"appearance\x18\b \x01(\v2\x1c.monarch.v1.AvatarAppearanceR\n" +
+	"appearance\"\xb9\x01\n" +
 	"\x15GetLeaderboardRequest\x12B\n" +
 	"\bcategory\x18\x01 \x01(\x0e2\x1a.monarch.v1.RatingCategoryB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\bcategory\x12+\n" +
@@ -339,25 +351,27 @@ var file_monarch_v1_leaderboard_proto_goTypes = []any{
 	(*GetLeaderboardResponse)(nil), // 3: monarch.v1.GetLeaderboardResponse
 	(*UserSummary)(nil),            // 4: monarch.v1.UserSummary
 	(RankTier)(0),                  // 5: monarch.v1.RankTier
-	(RatingCategory)(0),            // 6: monarch.v1.RatingCategory
-	(*PageRequest)(nil),            // 7: monarch.v1.PageRequest
-	(*PageInfo)(nil),               // 8: monarch.v1.PageInfo
+	(*AvatarAppearance)(nil),       // 6: monarch.v1.AvatarAppearance
+	(RatingCategory)(0),            // 7: monarch.v1.RatingCategory
+	(*PageRequest)(nil),            // 8: monarch.v1.PageRequest
+	(*PageInfo)(nil),               // 9: monarch.v1.PageInfo
 }
 var file_monarch_v1_leaderboard_proto_depIdxs = []int32{
 	4, // 0: monarch.v1.LeaderboardEntry.user:type_name -> monarch.v1.UserSummary
 	5, // 1: monarch.v1.LeaderboardEntry.tier:type_name -> monarch.v1.RankTier
-	6, // 2: monarch.v1.GetLeaderboardRequest.category:type_name -> monarch.v1.RatingCategory
-	7, // 3: monarch.v1.GetLeaderboardRequest.page:type_name -> monarch.v1.PageRequest
-	0, // 4: monarch.v1.GetLeaderboardRequest.kind:type_name -> monarch.v1.LeaderboardKind
-	1, // 5: monarch.v1.GetLeaderboardResponse.entries:type_name -> monarch.v1.LeaderboardEntry
-	8, // 6: monarch.v1.GetLeaderboardResponse.page:type_name -> monarch.v1.PageInfo
-	2, // 7: monarch.v1.LeaderboardService.GetLeaderboard:input_type -> monarch.v1.GetLeaderboardRequest
-	3, // 8: monarch.v1.LeaderboardService.GetLeaderboard:output_type -> monarch.v1.GetLeaderboardResponse
-	8, // [8:9] is the sub-list for method output_type
-	7, // [7:8] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	6, // 2: monarch.v1.LeaderboardEntry.appearance:type_name -> monarch.v1.AvatarAppearance
+	7, // 3: monarch.v1.GetLeaderboardRequest.category:type_name -> monarch.v1.RatingCategory
+	8, // 4: monarch.v1.GetLeaderboardRequest.page:type_name -> monarch.v1.PageRequest
+	0, // 5: monarch.v1.GetLeaderboardRequest.kind:type_name -> monarch.v1.LeaderboardKind
+	1, // 6: monarch.v1.GetLeaderboardResponse.entries:type_name -> monarch.v1.LeaderboardEntry
+	9, // 7: monarch.v1.GetLeaderboardResponse.page:type_name -> monarch.v1.PageInfo
+	2, // 8: monarch.v1.LeaderboardService.GetLeaderboard:input_type -> monarch.v1.GetLeaderboardRequest
+	3, // 9: monarch.v1.LeaderboardService.GetLeaderboard:output_type -> monarch.v1.GetLeaderboardResponse
+	9, // [9:10] is the sub-list for method output_type
+	8, // [8:9] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_leaderboard_proto_init() }

@@ -145,6 +145,7 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 		Loadout:       loadout,
 		Ratings:       ratings,
 		CreatedAt:     timestamppb.New(u.CreatedAt.Time),
+		Appearance:    DecodeAppearance(u.AvatarAppearance),
 	}
 	if m.Progress, m.SeasonRanks, m.SeasonId, err = progression.Snapshot(ctx, q, u.ID.Bytes, s.now()); err != nil {
 		return nil, err
@@ -316,6 +317,35 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[monarc
 	return connect.NewResponse(&monarchv1.UpdateProfileResponse{Me: m}), nil
 }
 
+// SetAppearance stores the caller's avatar look. A soft-deleted account (zero
+// rows updated) cannot write.
+func (s *Service) SetAppearance(ctx context.Context, req *connect.Request[monarchv1.SetAppearanceRequest]) (*connect.Response[monarchv1.SetAppearanceResponse], error) {
+	id, err := s.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b, err := EncodeAppearance(req.Msg.GetAppearance())
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.q.SetUserAppearance(ctx, store.SetUserAppearanceParams{AvatarAppearance: b, ID: pgID(id)})
+	if err != nil {
+		return nil, apperr.FromDB(err)
+	}
+	if n == 0 {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgPlayerNotFound)
+	}
+	u, err := s.q.GetUserByID(ctx, pgID(id))
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	m, err := s.me(ctx, s.q, u)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	return connect.NewResponse(&monarchv1.SetAppearanceResponse{Me: m}), nil
+}
+
 // GetPublicProfile returns another player's public data (never the email).
 func (s *Service) GetPublicProfile(ctx context.Context, req *connect.Request[monarchv1.GetPublicProfileRequest]) (*connect.Response[monarchv1.GetPublicProfileResponse], error) {
 	notFound := apperr.New(connect.CodeNotFound, apperr.MsgPlayerNotFound)
@@ -354,5 +384,6 @@ func (s *Service) GetPublicProfile(ctx context.Context, req *connect.Request[mon
 		SeasonRanks: ranks,
 		Ratings:     ratingsWithDefaults(rows),
 		GamesPlayed: uint32(played),
+		Appearance:  DecodeAppearance(u.AvatarAppearance),
 	}}), nil
 }
