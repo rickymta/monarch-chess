@@ -1,7 +1,7 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@connectrpc/connect-query";
 import { AdminStatsService, StatsMetric, type TimePoint } from "@monarch/api";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 import {
   Bar,
   BarChart,
@@ -17,6 +17,7 @@ import {
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { errorMessage } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import { useAdminStats } from "@/realtime/use-admin-stats";
 
@@ -26,25 +27,59 @@ const GOLD = "#e1be7a";
 const MUTED = "#c2b3a5";
 const TEAL = "#6fb7a8";
 
-/** Request window covering the last `days` Vietnam days, today included (the server floors to VN days). */
+const VN_OFFSET_MS = 7 * 3600 * 1000;
+
+/** Start (UTC instant) of the Vietnam calendar day containing `t`; Vietnam has no DST. */
+export function vnDayStart(t: number): number {
+  return Math.floor((t + VN_OFFSET_MS) / DAY_MS) * DAY_MS - VN_OFFSET_MS;
+}
+
+/**
+ * Request window covering the last `days` Vietnam days, today included. Built from VN day
+ * starts so it only changes at VN midnight (stable query keys; today's bucket appears then).
+ */
 function useRange(days: number) {
-  return useMemo(() => {
-    const now = new Date();
-    return {
-      from: timestampFromDate(new Date(now.getTime() - (days - 1) * DAY_MS)),
-      to: timestampFromDate(now),
-    };
-  }, [days]);
+  const today = vnDayStart(Date.now());
+  return useMemo(
+    () => ({
+      from: timestampFromDate(new Date(today - (days - 1) * DAY_MS)),
+      to: timestampFromDate(new Date(today)),
+    }),
+    [days, today],
+  );
 }
 
 function useSeries(metric: StatsMetric, range: ReturnType<typeof useRange>) {
   return useQuery(AdminStatsService.method.getTimeSeries, { metric, ...range });
 }
 
-const toRows = (points: TimePoint[] | undefined) =>
+export const toRows = (points: TimePoint[] | undefined) =>
   (points ?? []).map((p) => ({ day: formatDate(p.day), value: Number(p.value) }));
 
-function StatCard({ id, label, value, live }: { id: string; label: string; value?: number; live?: boolean }) {
+/** Joins two daily series by day (not by index); a day missing from one side counts as 0. */
+export function mergeSeries(issued: TimePoint[] | undefined, spent: TimePoint[] | undefined) {
+  const key = (p: TimePoint) => String(p.day?.seconds ?? 0n);
+  const spentByDay = new Map((spent ?? []).map((p) => [key(p), Number(p.value)]));
+  return (issued ?? []).map((p) => ({
+    day: formatDate(p.day),
+    issued: Number(p.value),
+    spent: spentByDay.get(key(p)) ?? 0,
+  }));
+}
+
+function StatCard({
+  id,
+  label,
+  value,
+  live,
+  error,
+}: {
+  id: string;
+  label: string;
+  value?: number;
+  live?: boolean;
+  error?: string;
+}) {
   return (
     <Card data-testid={id}>
       <div className="flex items-center justify-between text-sm text-muted-foreground">
@@ -56,7 +91,11 @@ function StatCard({ id, label, value, live }: { id: string; label: string; value
           </span>
         )}
       </div>
-      <div className="mt-2 font-heading text-3xl text-primary">{formatNumber(value)}</div>
+      {error ? (
+        <p className="mt-2 text-sm text-destructive">{error}</p>
+      ) : (
+        <div className="mt-2 font-heading text-3xl text-primary">{formatNumber(value)}</div>
+      )}
     </Card>
   );
 }
@@ -64,24 +103,27 @@ function StatCard({ id, label, value, live }: { id: string; label: string; value
 function ChartCard({
   title,
   loading,
-  failed,
+  error,
   children,
 }: {
   title: string;
   loading: boolean;
-  failed: boolean;
-  children: ReactNode;
+  error: Error | null;
+  children: ReactElement;
 }) {
   return (
     <Card>
       <CardTitle>{title}</CardTitle>
-      {failed ? (
-        <p className="py-16 text-center text-sm text-destructive">Không tải được biểu đồ</p>
+      {error ? (
+        <div className="py-16 text-center text-sm text-destructive">
+          <p>Không tải được biểu đồ</p>
+          <p>{errorMessage(error)}</p>
+        </div>
       ) : loading ? (
         <p className="py-16 text-center text-sm text-muted-foreground">Đang tải…</p>
       ) : (
         <div style={{ width: "100%", height: 220 }}>
-          <ResponsiveContainer>{children as React.ReactElement}</ResponsiveContainer>
+          <ResponsiveContainer>{children}</ResponsiveContainer>
         </div>
       )}
     </Card>
@@ -89,16 +131,18 @@ function ChartCard({
 }
 
 const axis = { stroke: MUTED, fontSize: 12 };
+const tick = (v: number) => formatNumber(v);
+const tip = (v: unknown) => formatNumber(Number(v));
 
 function BarCard({ title, label, query }: { title: string; label: string; query: ReturnType<typeof useSeries> }) {
   const data = toRows(query.data?.points);
   return (
-    <ChartCard title={title} loading={query.isPending} failed={query.isError}>
+    <ChartCard title={title} loading={query.isPending} error={query.error}>
       <BarChart data={data}>
         <CartesianGrid stroke="#ffffff14" vertical={false} />
         <XAxis dataKey="day" {...axis} />
-        <YAxis allowDecimals={false} {...axis} />
-        <Tooltip />
+        <YAxis allowDecimals={false} tickFormatter={tick} {...axis} />
+        <Tooltip formatter={tip} />
         <Bar dataKey="value" name={label} fill={GOLD} />
       </BarChart>
     </ChartCard>
@@ -106,19 +150,16 @@ function BarCard({ title, label, query }: { title: string; label: string; query:
 }
 
 export function DashboardPage() {
-  const { stats, live } = useAdminStats();
+  const { stats, live, error: statsError } = useAdminStats();
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
+  const statsMsg = statsError ? errorMessage(statsError) : undefined;
   const range = useRange(days);
   const signups = useSeries(StatsMetric.SIGNUPS, range);
   const games = useSeries(StatsMetric.GAMES, range);
   const issued = useSeries(StatsMetric.POINTS_ISSUED, range);
   const spent = useSeries(StatsMetric.POINTS_SPENT, range);
 
-  const points = (issued.data?.points ?? []).map((p, i) => ({
-    day: formatDate(p.day),
-    issued: Number(p.value),
-    spent: Number(spent.data?.points[i]?.value ?? 0),
-  }));
+  const points = mergeSeries(issued.data?.points, spent.data?.points);
 
   return (
     <div className="flex flex-col gap-4">
@@ -141,9 +182,9 @@ export function DashboardPage() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard id="stat-online" label="Đang online" value={stats?.onlineUsers} live={live} />
-        <StatCard id="stat-games" label="Ván đang chơi" value={stats?.activeGames} live={live} />
-        <StatCard id="stat-queue" label="Đang chờ ghép" value={stats?.queueLength} live={live} />
+        <StatCard id="stat-online" label="Đang online" value={stats?.onlineUsers} live={live} error={statsMsg} />
+        <StatCard id="stat-games" label="Ván đang chơi" value={stats?.activeGames} live={live} error={statsMsg} />
+        <StatCard id="stat-queue" label="Đang chờ ghép" value={stats?.queueLength} live={live} error={statsMsg} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <BarCard title="Đăng ký mới mỗi ngày" label="Đăng ký" query={signups} />
@@ -152,13 +193,13 @@ export function DashboardPage() {
           <ChartCard
             title="Điểm phát ra và tiêu đi"
             loading={issued.isPending || spent.isPending}
-            failed={issued.isError || spent.isError}
+            error={issued.error ?? spent.error}
           >
             <LineChart data={points}>
               <CartesianGrid stroke="#ffffff14" vertical={false} />
               <XAxis dataKey="day" {...axis} />
-              <YAxis allowDecimals={false} {...axis} />
-              <Tooltip />
+              <YAxis allowDecimals={false} tickFormatter={tick} {...axis} />
+              <Tooltip formatter={tip} />
               <Legend />
               <Line type="monotone" dataKey="issued" name="Điểm phát ra" stroke={GOLD} dot={false} />
               <Line type="monotone" dataKey="spent" name="Điểm tiêu đi" stroke={TEAL} dot={false} />

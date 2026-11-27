@@ -6,7 +6,12 @@ const dateTime = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
   timeStyle: "medium",
 });
-const date = new Intl.DateTimeFormat("vi-VN", { timeZone: TZ, dateStyle: "short" });
+const date = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: TZ,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 const number = new Intl.NumberFormat("vi-VN");
 
 type Input = Timestamp | Date | undefined;
