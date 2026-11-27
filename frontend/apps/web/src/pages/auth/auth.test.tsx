@@ -84,8 +84,23 @@ it("shows the unverified banner and resends the email", async () => {
     service(AuthService, { resendVerificationEmail: resend });
     service(AccountService, { getMe: () => ({ me: makeMe(false) }) });
   });
-  renderApp("/", transport);
+  renderApp("/ho-so", transport);
   expect(await screen.findByText(/Email chưa xác minh/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Gửi lại" }));
+  await waitFor(() => expect(resend).toHaveBeenCalledTimes(1));
+});
+
+it("on the lobby the unverified notice is a dock button with a popover that resends", async () => {
+  const resend = vi.fn(() => ({}));
+  const transport = createRouterTransport(({ service }) => {
+    service(AuthService, { resendVerificationEmail: resend });
+    service(AccountService, { getMe: () => ({ me: makeMe(false) }) });
+  });
+  renderApp("/", transport);
+  const warn = await screen.findByRole("button", { name: "Email chưa xác minh" });
+  expect(screen.queryByText(/kiểm tra hộp thư/)).not.toBeInTheDocument();
+  await userEvent.click(warn);
+  expect(screen.getByText(/kiểm tra hộp thư/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Gửi lại" }));
   await waitFor(() => expect(resend).toHaveBeenCalledTimes(1));
 });
@@ -97,6 +112,7 @@ it("hides the banner for a verified player", async () => {
   renderApp("/", transport);
   await screen.findByText("5");
   expect(screen.queryByText(/Email chưa xác minh/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Email chưa xác minh" })).not.toBeInTheDocument();
 });
 
 it("always shows the neutral message after a password reset request", async () => {

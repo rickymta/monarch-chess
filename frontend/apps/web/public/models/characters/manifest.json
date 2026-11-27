@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "files": {
+    "anims.glb": {
+      "bytes": 192416,
+      "sha256": "8c603cd7d5e9a408d21fd4220fcf929891b07c345e7bd46e9c943cf964977350",
+      "tris": 0,
+      "textures": []
+    },
+    "char-nam.glb": {
+      "bytes": 1386376,
+      "sha256": "0735b5db88e51e64a27fa29f63bdbc671ab4fdc0caebfafd6a4fd3bfd2d5ccb0",
+      "tris": 58815,
+      "textures": [
+        "T_Hair_1_Normal.png",
+        "T_Hair_nam",
+        "T_Eye_Normal.png",
+        "T_Eye_Brown",
+        "T_Superhero_Male_Normal",
+        "T_Skin_nam",
+        "T_Superhero_Male_Roughness",
+        "T_Fabric_Albedo",
+        "T_Fabric_Normal",
+        "T_Fabric_MR"
+      ]
+    },
+    "char-nam.lod1.glb": {
+      "bytes": 853112,
+      "sha256": "8f2da0ead99a49376568c3c2cf8bb7062619f83fb0f47061b45301067e134446",
+      "tris": 29803,
+      "textures": [
+        "T_Hair_1_Normal.png",
+        "T_Hair_nam",
+        "T_Eye_Normal.png",
+        "T_Eye_Brown",
+        "T_Superhero_Male_Normal",
+        "T_Skin_nam",
+        "T_Superhero_Male_Roughness",
+        "T_Fabric_Albedo",
+        "T_Fabric_Normal",
+        "T_Fabric_MR"
+      ]
+    },
+    "char-nu.glb": {
+      "bytes": 1496984,
+      "sha256": "5e5f9ed2e90635c39c34fb00f0a71ba6982b5b129379aad62f1a77fedca31e70",
+      "tris": 63078,
+      "textures": [
+        "T_Hair_2_Normal",
+        "T_Hair_nu",
+        "T_Eye_Normal.png",
+        "T_Eye_Brown",
+        "T_Superhero_Female_Normal",
+        "T_Skin_nu",
+        "T_Superhero_Female_Roughness",
+        "T_Fabric_Albedo",
+        "T_Fabric_Normal",
+        "T_Fabric_MR"
+      ]
+    },
+    "char-nu.lod1.glb": {
+      "bytes": 902232,
+      "sha256": "77a8114f13411fe7e7e173b5f6a147dcb8226496807a96350be4b294094b8340",
+      "tris": 32006,
+      "textures": [
+        "T_Hair_2_Normal",
+        "T_Hair_nu",
+        "T_Eye_Normal.png",
+        "T_Eye_Brown",
+        "T_Superhero_Female_Normal",
+        "T_Skin_nu",
+        "T_Superhero_Female_Roughness",
+        "T_Fabric_Albedo",
+        "T_Fabric_Normal",
+        "T_Fabric_MR"
+      ]
+    }
+  },
+  "clips": [
+    "idle",
+    "walk",
+    "run",
+    "talk",
+    "wave",
+    "cheer",
+    "dance",
+    "interact",
+    "sit_talk",
+    "hold"
+  ]
+}

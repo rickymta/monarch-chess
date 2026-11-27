@@ -63,7 +63,7 @@ it("without WebGL: explains, and still opens every zone panel from the menu", as
   expect(await screen.findByText("Trình duyệt không hỗ trợ 3D")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Giao diện đơn giản" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Sảnh 3D" })).not.toBeInTheDocument();
-  const nav = screen.getByRole("navigation", { name: "Điều hướng chính" });
+  const nav = screen.getByRole("navigation", { name: "Bảng điều khiển sảnh" });
   for (const zone of LOBBY_ZONES) {
     fireEvent.click(within(nav).getByRole("link", { name: zone.title }));
     expect(

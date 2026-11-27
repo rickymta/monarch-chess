@@ -105,26 +105,35 @@ export function LobbyPage() {
     if (fallback && khu) headingRef.current?.focus({ preventScroll: true });
   }, [fallback, khu]);
 
+  const notices =
+    me?.activeGameId || maintenance ? (
+      <div className="lobby-notices">
+        {me?.activeGameId ? (
+          <Card className="flex items-center justify-between gap-3 border-primary">
+            <span className="font-semibold">Bạn đang có ván dở</span>
+            <Link
+              to="/van/$id"
+              params={{ id: me.activeGameId }}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+            >
+              Quay lại
+            </Link>
+          </Card>
+        ) : null}
+        {maintenance ? (
+          <p className="text-sm text-muted-foreground">
+            Đang bảo trì, tạm thời chưa thể bắt đầu ván mới.
+          </p>
+        ) : null}
+      </div>
+    ) : null;
+
+  // The hall fills the viewport (the dock floats over it), so its notices float over it too;
+  // the no-3D fallback is an ordinary page with room left for the dock and the chat.
   return (
-    <div className={fallback ? "space-y-4 pb-80" : "space-y-4"}>
-      {me?.activeGameId ? (
-        <Card className="flex items-center justify-between gap-3 border-primary">
-          <span className="font-semibold">Bạn đang có ván dở</span>
-          <Link
-            to="/van/$id"
-            params={{ id: me.activeGameId }}
-            className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
-          >
-            Quay lại
-          </Link>
-        </Card>
-      ) : null}
-      {maintenance ? (
-        <p className="text-sm text-muted-foreground">
-          Đang bảo trì, tạm thời chưa thể bắt đầu ván mới.
-        </p>
-      ) : null}
-      <h1 className="font-heading text-xl text-primary">Sảnh chờ</h1>
+    <div className={fallback ? "space-y-4 p-4 pb-80" : "lobby-page"}>
+      <h1 className="sr-only">Sảnh chờ</h1>
+      {notices}
       {fallback ? (
         <>
           <HallUnavailable
@@ -163,7 +172,7 @@ export function LobbyPage() {
           </Suspense>
         </HallBoundary>
       )}
-      <LobbyChat />
+      <LobbyChat inZone={!!khu} />
     </div>
   );
 }

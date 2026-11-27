@@ -25,10 +25,23 @@ import type { Obstacle } from "./controls";
 /** Height of a zone pad's top surface; props stand on it. */
 export const PAD_HEIGHT = 0.1;
 
-/** Turn of a pad's local frame: its "back" (local −z) faces the nearer end wall. */
+/**
+ * Turn of a pad's local frame: its "back" (local -z) faces away from the hall centre, the same
+ * rule as the door (`scenes/door.ts`): a pad whose nearer edge is on x opens east/west, else it
+ * opens north/south (back towards the nearer end wall). Props stand on the back half.
+ */
 export function padYaw(zone: LobbyZone): number {
-  // Props stand on the back half, so they never sit between the hall centre and the pad centre.
-  return zone.center[1] > 0 ? Math.PI : 0;
+  const [cx, cz] = zone.center;
+  const dx = Math.abs(cx) - zone.size[0] / 2;
+  const dz = Math.abs(cz) - zone.size[1] / 2;
+  if (dx > 0 && (dz <= 0 || dx < dz)) return cx > 0 ? -Math.PI / 2 : Math.PI / 2;
+  return (Math.sign(cz) || 1) > 0 ? Math.PI : 0;
+}
+
+/** Pad size in its local frame (x across the front, z front to back): swapped for east/west pads. */
+export function padLocalSize(zone: LobbyZone): readonly [number, number] {
+  const turned = Math.abs(Math.sin(padYaw(zone))) > 0.5;
+  return turned ? [zone.size[1], zone.size[0]] : zone.size;
 }
 
 /** Maps a point in a pad's local frame (as `Kit` places props) to world x, z. */
@@ -56,6 +69,30 @@ export interface Prop {
   /** World-space circles the player cannot walk into. */
   obstacles: Obstacle[];
   dispose(): void;
+}
+
+/** 8x8 light/dark checker, nearest-filtered, for chessboard tops and screens. Caller disposes. */
+export function checkerTexture(light: number, dark: number): DataTexture {
+  const data = new Uint8Array(8 * 8 * 4);
+  const l = new Color(light);
+  const d = new Color(dark);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const c = (x + y) % 2 === 0 ? l : d;
+      const i = (y * 8 + x) * 4;
+      const rgb = c.clone().convertLinearToSRGB();
+      data[i] = Math.round(rgb.r * 255);
+      data[i + 1] = Math.round(rgb.g * 255);
+      data[i + 2] = Math.round(rgb.b * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const t = new DataTexture(data, 8, 8, RGBAFormat);
+  t.colorSpace = SRGBColorSpace;
+  t.magFilter = NearestFilter;
+  t.minFilter = NearestFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Tracks everything a prop creates so it can be freed together. */
@@ -121,25 +158,7 @@ class Kit {
 
   /** 8x8 light/dark checker, nearest-filtered, for chessboard tops and screens. */
   checker(light: number, dark: number): DataTexture {
-    const data = new Uint8Array(8 * 8 * 4);
-    const l = new Color(light);
-    const d = new Color(dark);
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) {
-        const c = (x + y) % 2 === 0 ? l : d;
-        const i = (y * 8 + x) * 4;
-        const rgb = c.clone().convertLinearToSRGB();
-        data[i] = Math.round(rgb.r * 255);
-        data[i + 1] = Math.round(rgb.g * 255);
-        data[i + 2] = Math.round(rgb.b * 255);
-        data[i + 3] = 255;
-      }
-    }
-    const t = new DataTexture(data, 8, 8, RGBAFormat);
-    t.colorSpace = SRGBColorSpace;
-    t.magFilter = NearestFilter;
-    t.minFilter = NearestFilter;
-    t.needsUpdate = true;
+    const t = checkerTexture(light, dark);
     this.texs.push(t);
     return t;
   }

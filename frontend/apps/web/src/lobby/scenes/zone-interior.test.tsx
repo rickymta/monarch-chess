@@ -43,10 +43,22 @@ it("fits the zone panel over the board rectangle", () => {
 
 it("leaves through the back button and Escape", () => {
   const onExit = setup();
-  fireEvent.click(screen.getByRole("button", { name: "Quay lại sảnh" }));
-  expect(onExit).toHaveBeenCalledTimes(1);
-  fireEvent.keyDown(window, { key: "Escape" });
+  // The big "Quay lại" button over the scene and the dialog's own "Quay lại sảnh".
+  const [overScene, inDialog] = screen.getAllByRole("button", { name: "Quay lại sảnh" });
+  expect(overScene).toHaveClass("zone-back");
+  expect(overScene).toHaveTextContent("Quay lại");
+  expect(inDialog).toHaveTextContent("Quay lại sảnh");
+  fireEvent.click(overScene!);
+  fireEvent.click(inDialog!);
   expect(onExit).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(onExit).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the board panel above the dock", () => {
+  setup();
+  const panel = screen.getByRole("region", { name: /Bảng khu/ });
+  expect(panel.style.maxHeight).toBe(`calc(100% - ${40 + 340 * 0.025}px)`);
 });
 
 it("Mở bảng moves focus into the panel", () => {

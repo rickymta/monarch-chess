@@ -2,3 +2,5 @@ node_modules
 dist
 pnpm-lock.yaml
 **/src/gen
+tools/models/.cache
+apps/web/public/models/**/manifest.json

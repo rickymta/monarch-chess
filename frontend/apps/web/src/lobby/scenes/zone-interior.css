@@ -1,7 +1,8 @@
 /* DOM over a zone's interior scene. Positions come from the 3D layout (CSS pixels in the hall). */
 .lobby-interior {
   position: absolute;
-  inset: 0;
+  /* Ends above the lobby dock, which floats over the bottom of the hall. */
+  inset: 0 0 var(--dock-inset, 0px);
   z-index: 3;
   pointer-events: none;
 }
@@ -132,4 +133,10 @@
   .lobby-interior__sheet {
     animation: none;
   }
+}
+
+/* The phone sheet lives in the overlay, which already ends above the dock. */
+.lobby-interior .lobby-hall__panel {
+  bottom: 0;
+  max-height: 62%;
 }

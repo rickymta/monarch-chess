@@ -13,10 +13,13 @@ const fake = vi.hoisted(() => ({
   layouts: 0,
 }));
 vi.mock("./interior", () => ({
+  preloadInterior: vi.fn(() => vi.fn()),
   buildInterior: vi.fn(() => {
     const room = {
       scene: {},
       camera: {},
+      toneMapping: 4,
+      toneMappingExposure: 1,
       dispose: vi.fn(),
       greet: vi.fn(),
       setAspect: vi.fn(),
@@ -127,6 +130,31 @@ describe("createSceneSwitch", () => {
     sw.step(5);
     sw.draw(0.1);
     expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the room with its own tone mapping and restores the hall's afterwards", () => {
+    const seen: number[] = [];
+    const renderer = {
+      toneMapping: 0,
+      toneMappingExposure: 1.3,
+      render: vi.fn(function (this: { toneMapping: number }) {
+        seen.push(this.toneMapping);
+      }),
+    };
+    const sw = createSceneSwitch({
+      renderer: renderer as unknown as WebGLRenderer,
+      host: document.createElement("div"),
+      quality: "high",
+      getLook: () => DEFAULT_LOOK,
+      getSize: () => ({ w: 800, h: 600 }),
+      onLeave: () => undefined,
+    });
+    sw.enter(zone);
+    sw.step(5);
+    sw.draw(0.1);
+    expect(seen).toEqual([4]);
+    expect(renderer.toneMapping).toBe(0);
+    expect(renderer.toneMappingExposure).toBe(1.3);
   });
 
   it("covers the screen while fading and clears it afterwards", () => {

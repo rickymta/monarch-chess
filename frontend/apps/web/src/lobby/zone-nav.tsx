@@ -29,16 +29,18 @@ export function useActiveZone(): ZoneId | undefined {
   return useActiveZoneInfo().id;
 }
 
-/** One link per `LOBBY_ZONES` entry: a pill bar in the header, or tabs in the phone bottom bar. */
-export function ZoneNav({ variant, className }: { variant: "bar" | "tabs"; className?: string }) {
+type ZoneLinksVariant = "bar" | "tabs" | "dock";
+
+/**
+ * One link per `LOBBY_ZONES` entry, shared by the header's pill bar, the phone tab bar and the
+ * lobby dock (`dock/lobby-dock.tsx`), so a zone added to `zones.ts` appears in all of them.
+ */
+export function ZoneLinks({ variant }: { variant: ZoneLinksVariant }) {
   const { isGuest } = useMe();
   const { id: active, onPage } = useActiveZoneInfo();
   const onLobby = useRouterState({ select: (s) => s.location.pathname === "/" });
   return (
-    <nav
-      aria-label={variant === "bar" ? "Điều hướng chính" : "Thanh tab"}
-      className={`zone-nav zone-nav--${variant} ${className ?? ""}`.trim()}
-    >
+    <>
       {LOBBY_ZONES.map((zone) => {
         const Icon = ZONE_ICONS[zone.icon];
         const isActive = zone.id === active;
@@ -75,6 +77,18 @@ export function ZoneNav({ variant, className }: { variant: "bar" | "tabs"; class
           </Link>
         );
       })}
+    </>
+  );
+}
+
+/** The header's pill bar, or the tabs of the phone bottom bar. */
+export function ZoneNav({ variant, className }: { variant: "bar" | "tabs"; className?: string }) {
+  return (
+    <nav
+      aria-label={variant === "bar" ? "Điều hướng chính" : "Thanh tab"}
+      className={`zone-nav zone-nav--${variant} ${className ?? ""}`.trim()}
+    >
+      <ZoneLinks variant={variant} />
     </nav>
   );
 }
