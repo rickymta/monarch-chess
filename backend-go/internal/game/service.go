@@ -121,18 +121,26 @@ func (s *Service) GetGame(ctx context.Context, req *connect.Request[monarchv1.Ge
 	if err != nil {
 		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
 	}
-	g, err := s.d.Queries.GetGameByID(ctx, pg(id))
+	// One REPEATABLE READ snapshot so the game row, its moves and the players
+	// stay consistent while moves are written concurrently.
+	tx, err := s.d.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := store.New(tx)
+	g, err := q.GetGameByID(ctx, pg(id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
 	}
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	moves, err := s.d.Queries.ListGameMoves(ctx, g.ID)
+	moves, err := q.ListGameMoves(ctx, g.ID)
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	white, black, err := s.loadPlayers(ctx, s.d.Queries, g, map[uuid.UUID]*store.User{})
+	white, black, err := s.loadPlayers(ctx, q, g, map[uuid.UUID]*store.User{})
 	if err != nil {
 		return nil, s.internal(err)
 	}

@@ -11,6 +11,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ensureRating = `-- name: EnsureRating :exec
+INSERT INTO ratings (user_id, category, rating, games, updated_at)
+VALUES ($1, $2, 1200, 0, $3)
+ON CONFLICT (user_id, category) DO NOTHING
+`
+
+type EnsureRatingParams struct {
+	UserID   pgtype.UUID
+	Category string
+	Now      pgtype.Timestamptz
+}
+
+func (q *Queries) EnsureRating(ctx context.Context, arg EnsureRatingParams) error {
+	_, err := q.db.Exec(ctx, ensureRating, arg.UserID, arg.Category, arg.Now)
+	return err
+}
+
+const insertRatingChange = `-- name: InsertRatingChange :exec
+INSERT INTO rating_changes (game_id, user_id, category, rating_before, rating_after, delta, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertRatingChangeParams struct {
+	GameID       pgtype.UUID
+	UserID       pgtype.UUID
+	Category     string
+	RatingBefore int32
+	RatingAfter  int32
+	Delta        int32
+	Now          pgtype.Timestamptz
+}
+
+func (q *Queries) InsertRatingChange(ctx context.Context, arg InsertRatingChangeParams) error {
+	_, err := q.db.Exec(ctx, insertRatingChange,
+		arg.GameID,
+		arg.UserID,
+		arg.Category,
+		arg.RatingBefore,
+		arg.RatingAfter,
+		arg.Delta,
+		arg.Now,
+	)
+	return err
+}
+
 const listUserRatings = `-- name: ListUserRatings :many
 SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1
 `
@@ -39,4 +84,48 @@ func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Ra
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockRating = `-- name: LockRating :one
+SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1 AND category = $2 FOR UPDATE
+`
+
+type LockRatingParams struct {
+	UserID   pgtype.UUID
+	Category string
+}
+
+func (q *Queries) LockRating(ctx context.Context, arg LockRatingParams) (Rating, error) {
+	row := q.db.QueryRow(ctx, lockRating, arg.UserID, arg.Category)
+	var i Rating
+	err := row.Scan(
+		&i.UserID,
+		&i.Category,
+		&i.Rating,
+		&i.Games,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateRating = `-- name: UpdateRating :exec
+UPDATE ratings SET rating = $1, games = games + 1, updated_at = $2
+WHERE user_id = $3 AND category = $4
+`
+
+type UpdateRatingParams struct {
+	Rating   int32
+	Now      pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Category string
+}
+
+func (q *Queries) UpdateRating(ctx context.Context, arg UpdateRatingParams) error {
+	_, err := q.db.Exec(ctx, updateRating,
+		arg.Rating,
+		arg.Now,
+		arg.UserID,
+		arg.Category,
+	)
+	return err
 }

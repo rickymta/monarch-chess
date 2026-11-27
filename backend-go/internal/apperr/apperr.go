@@ -40,6 +40,12 @@ const (
 	MsgRoomNotFound    = "Không tìm thấy phòng hoặc phòng đã bắt đầu."
 	MsgOwnRoom         = "Bạn không thể vào phòng của chính mình."
 	MsgGameNotFound    = "Không tìm thấy ván đấu."
+	MsgGameNotActive   = "Ván đấu không còn diễn ra."
+	MsgNotAPlayer      = "Bạn không phải người chơi trong ván này."
+	MsgNotYourTurn     = "Chưa đến lượt bạn."
+	MsgStalePosition   = "Thế cờ đã thay đổi, vui lòng tải lại ván."
+	MsgFlagged         = "Bạn đã hết giờ."
+	MsgIllegalMove     = "Nước đi không hợp lệ."
 )
 
 // Permanent is the time.Time representation of a permanent ban

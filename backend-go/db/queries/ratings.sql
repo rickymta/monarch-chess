@@ -1,2 +1,18 @@
 -- name: ListUserRatings :many
 SELECT * FROM ratings WHERE user_id = @user_id;
+
+-- name: EnsureRating :exec
+INSERT INTO ratings (user_id, category, rating, games, updated_at)
+VALUES (@user_id, @category, 1200, 0, @now)
+ON CONFLICT (user_id, category) DO NOTHING;
+
+-- name: LockRating :one
+SELECT * FROM ratings WHERE user_id = @user_id AND category = @category FOR UPDATE;
+
+-- name: UpdateRating :exec
+UPDATE ratings SET rating = @rating, games = games + 1, updated_at = @now
+WHERE user_id = @user_id AND category = @category;
+
+-- name: InsertRatingChange :exec
+INSERT INTO rating_changes (game_id, user_id, category, rating_before, rating_after, delta, created_at)
+VALUES (@game_id, @user_id, @category, @rating_before, @rating_after, @delta, @now);

@@ -158,7 +158,7 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err := tx.Commit(ctx); err != nil {
 		return nil, s.internal(err)
 	}
-	if err := s.d.Bus.JoinTopic(ctx, me, realtime.GameTopic(id)); err != nil {
+	if err := s.d.Bus.JoinTopic(context.WithoutCancel(ctx), me, realtime.GameTopic(id)); err != nil {
 		s.d.Log.Error("join game topic", "err", err, "game", id)
 	}
 	var w, b *store.User
@@ -252,7 +252,7 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	// asynchronously on remote instances. GameStarted also goes to both user
 	// topics so a client never misses the start; gaps are recovered by GetGame.
 	gid := uuid.UUID(g.ID.Bytes)
-	if err := s.d.Bus.JoinTopic(ctx, me, realtime.GameTopic(gid)); err != nil {
+	if err := s.d.Bus.JoinTopic(context.WithoutCancel(ctx), me, realtime.GameTopic(gid)); err != nil {
 		s.d.Log.Error("join game topic", "err", err, "game", gid)
 	}
 	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_GameStarted{
@@ -261,7 +261,7 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	for _, topic := range []string{
 		realtime.UserTopic(uuid.UUID(g.WhiteID.Bytes)), realtime.UserTopic(uuid.UUID(g.BlackID.Bytes)), realtime.GameTopic(gid),
 	} {
-		if err := s.d.Bus.Publish(ctx, topic, ev); err != nil {
+		if err := s.d.Bus.Publish(context.WithoutCancel(ctx), topic, ev); err != nil {
 			s.d.Log.Error("publish GameStarted", "err", err, "topic", topic)
 		}
 	}
