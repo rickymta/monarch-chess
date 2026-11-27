@@ -98,7 +98,7 @@ function setup(opts: Opts = {}) {
     });
   });
   return {
-    ...renderApp("/", transport),
+    ...renderApp("/?khu=ghep-tran", transport),
     joinQueue,
     leaveQueue,
     // The server drops the queue entry when a match is made.

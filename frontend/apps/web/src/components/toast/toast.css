@@ -1,0 +1,83 @@
+/* Bottom-left; above the mobile tab bar (~56px, hidden from md up). */
+.mk-toaster {
+  position: fixed;
+  left: 1rem;
+  bottom: 5rem;
+  z-index: 50;
+}
+@media (min-width: 48rem) {
+  .mk-toaster {
+    bottom: 1rem;
+  }
+}
+/* Full-screen room overlay (z-index 30): the tab bar is hidden, so drop to the corner. */
+body:has(.room-expanded) .mk-toaster {
+  bottom: 1rem;
+}
+/* Wide two-column focus layout (mirrors index.css: it is narrow when aspect <= 1 or width <= 40rem).
+   The board column is on the left, so the stack moves to the bottom-right. */
+@media (min-aspect-ratio: 10001/10000) and (min-width: 40.0625rem) {
+  body:has(.room-expanded) .mk-toaster {
+    left: auto;
+    right: 1rem;
+  }
+}
+.mk-toast {
+  --toast-accent: var(--mk-gold);
+  background: rgb(28 20 21 / 0.94);
+  backdrop-filter: blur(4px);
+  border: 1px solid var(--mk-border);
+  border-left: 3px solid var(--toast-accent);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+  animation: mk-toast-in 180ms ease-out;
+}
+.mk-toast[data-kind="success"] {
+  --toast-accent: var(--mk-gold);
+}
+.mk-toast[data-kind="error"] {
+  --toast-accent: var(--mk-danger);
+}
+.mk-toast[data-kind="info"] {
+  --toast-accent: #8fb3d9;
+}
+.mk-toast[data-kind="warning"] {
+  --toast-accent: #e8a33d;
+}
+.mk-toast-icon {
+  color: var(--toast-accent);
+}
+.mk-toast-progress {
+  background: var(--toast-accent);
+  transform-origin: left;
+  animation-name: mk-toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.mk-toast[data-paused="true"] .mk-toast-progress {
+  animation-play-state: paused;
+}
+@keyframes mk-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes mk-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+/* Only the entrance motion is disabled. The progress bar stays: it is informational (time left),
+   linear and non-decorative, and it is how users see that hover/focus paused the toast. */
+@media (prefers-reduced-motion: reduce) {
+  .mk-toast {
+    animation: none;
+  }
+}

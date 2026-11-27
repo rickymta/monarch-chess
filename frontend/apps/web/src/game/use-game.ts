@@ -103,7 +103,7 @@ export function useGame(id: string) {
     onError: (err, vars) => {
       clearPending(vars.expectedPly ?? -1);
       invalidate();
-      toast.show(errorMessage(err), "error");
+      toast.error(errorMessage(err));
     },
   });
   const makeMove = useCallback(

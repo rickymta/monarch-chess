@@ -985,23 +985,6 @@ func (q *Queries) LockWaitingRoomsByCreator(ctx context.Context, creatorID pgtyp
 	return items, nil
 }
 
-const recentColorBalance = `-- name: RecentColorBalance :one
-SELECT COALESCE(sum(CASE WHEN white_id = $1 THEN 1 ELSE -1 END), 0)::int AS balance
-FROM (
-    SELECT white_id FROM games
-    WHERE (white_id = $1 OR black_id = $1) AND started_at IS NOT NULL
-    ORDER BY started_at DESC, id DESC
-    LIMIT 10
-) recent
-`
-
-func (q *Queries) RecentColorBalance(ctx context.Context, userID pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, recentColorBalance, userID)
-	var balance int32
-	err := row.Scan(&balance)
-	return balance, err
-}
-
 const setGameDrawOffer = `-- name: SetGameDrawOffer :one
 UPDATE games SET
     draw_offer = $1,
@@ -1077,13 +1060,14 @@ UPDATE games SET
     white_pieces2d = $4,
     black_pieces3d = $5,
     black_pieces2d = $6,
+    board = $7,
     status = 'active',
-    started_at = $7,
-    turn_started_at = $7,
-    deadline_at = $8,
+    started_at = $8,
+    turn_started_at = $8,
+    deadline_at = $9,
     version = version + 1,
-    updated_at = $7
-WHERE id = $9
+    updated_at = $8
+WHERE id = $10
 RETURNING id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source
 `
 
@@ -1094,6 +1078,7 @@ type StartRoomGameParams struct {
 	WhitePieces2d pgtype.Text
 	BlackPieces3d pgtype.Text
 	BlackPieces2d pgtype.Text
+	Board         pgtype.Text
 	Now           pgtype.Timestamptz
 	DeadlineAt    pgtype.Timestamptz
 	ID            pgtype.UUID
@@ -1107,6 +1092,7 @@ func (q *Queries) StartRoomGame(ctx context.Context, arg StartRoomGameParams) (G
 		arg.WhitePieces2d,
 		arg.BlackPieces3d,
 		arg.BlackPieces2d,
+		arg.Board,
 		arg.Now,
 		arg.DeadlineAt,
 		arg.ID,

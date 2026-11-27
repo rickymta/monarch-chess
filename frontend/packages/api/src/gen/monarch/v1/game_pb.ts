@@ -32,6 +32,8 @@ export type CreateRoomRequest = Message<"monarch.v1.CreateRoomRequest"> & {
   rated: boolean;
 
   /**
+   * Bị bỏ qua: người tạo phòng luôn cầm quân trắng, người vào sau cầm quân đen.
+   *
    * @generated from field: monarch.v1.Color preferred_color = 3;
    */
   preferredColor: Color;

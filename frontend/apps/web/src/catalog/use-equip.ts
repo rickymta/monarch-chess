@@ -40,9 +40,9 @@ export function useEquip(loadout: Loadout | undefined) {
           create(GetMeResponseSchema, { me: res.me }),
         );
       }
-      toast.show("Đã đổi bộ đang dùng", "success");
+      toast.success("Đã đổi bộ đang dùng");
     },
-    onError: (e) => toast.show(errorMessage(e), "error"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const equip = (item: CatalogItem) => {
     const field = FIELD[item.kind];

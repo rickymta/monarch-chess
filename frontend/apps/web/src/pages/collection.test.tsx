@@ -83,6 +83,7 @@ it("lists owned items, marks the current one and changes only the clicked field"
     }),
   );
   await screen.findByText("Bộ Gỗ");
+  expect(screen.getByText(/mẫu mặc định của bạn/)).toBeInTheDocument();
   expect(screen.queryByText("Bộ Chưa Có")).toBeNull();
   expect(screen.getByRole("button", { name: /Bộ Mặc định/ })).toHaveAttribute(
     "aria-pressed",
