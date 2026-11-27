@@ -258,6 +258,16 @@ it("collapses and expands", async () => {
   );
 });
 
+it("toggles when the header title is tapped (one toggle per tap)", async () => {
+  const t = makeTransport({ history: [msg("1", "một")] });
+  renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
+  await screen.findByText("một");
+  fireEvent.click(screen.getByRole("heading", { name: "Chat sảnh" }));
+  expect(screen.queryByText("một")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Mở Chat sảnh" }));
+  expect(await screen.findByText("một")).toBeInTheDocument();
+});
+
 it("shows an N-new-messages pill when scrolled up, and scrolls down on click", async () => {
   const t = makeTransport({ history: [msg("1", "một")] });
   renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);

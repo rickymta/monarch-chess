@@ -147,7 +147,13 @@ export function ChatPanel({
 
   return (
     <section className={cn("chat-panel", className)} aria-label={title}>
-      <div className="chat-panel__header">
+      {/* The whole header is a big tap target; the toggle button stays the keyboard/AT control. */}
+      <div
+        className="chat-panel__header"
+        onClick={(e) => {
+          if (!(e.target as Element).closest("button")) toggle();
+        }}
+      >
         <MessageCircle size={16} aria-hidden="true" />
         <h2 className="chat-panel__title">{title}</h2>
         <button
