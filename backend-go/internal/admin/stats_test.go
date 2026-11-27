@@ -117,8 +117,7 @@ func TestDashboardLive(t *testing.T) {
 		TimeControl: &monarchv1.TimeControl{InitialSeconds: 180}})); err != nil {
 		t.Fatal(err)
 	}
-	ws := queued.Dial(t)
-	_ = ws
+	queued.Dial(t)
 
 	res, err := mod.Staff.Stats.GetDashboard(ctx, connect.NewRequest(&monarchv1.GetDashboardRequest{}))
 	if err != nil {
@@ -221,11 +220,17 @@ func TestTimeSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("signups", pts, 0, 1, 1, 1)
-	pts, _ = series(monarchv1.StatsMetric_STATS_METRIC_GAMES, from, to)
+	if pts, err = series(monarchv1.StatsMetric_STATS_METRIC_GAMES, from, to); err != nil {
+		t.Fatal(err)
+	}
 	check("games", pts, 0, 0, 2, 1)
-	pts, _ = series(monarchv1.StatsMetric_STATS_METRIC_POINTS_ISSUED, from, to)
+	if pts, err = series(monarchv1.StatsMetric_STATS_METRIC_POINTS_ISSUED, from, to); err != nil {
+		t.Fatal(err)
+	}
 	check("issued", pts, 0, 100, 50, 0)
-	pts, _ = series(monarchv1.StatsMetric_STATS_METRIC_POINTS_SPENT, from, to)
+	if pts, err = series(monarchv1.StatsMetric_STATS_METRIC_POINTS_SPENT, from, to); err != nil {
+		t.Fatal(err)
+	}
 	check("spent", pts, 0, 0, 30, 20)
 
 	// default range: last 30 days ending today (VN)

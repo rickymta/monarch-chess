@@ -73,14 +73,23 @@ func OnlineMany(ctx context.Context, rdb *redis.Client, ids []uuid.UUID) (map[uu
 // a key whose members all expired does not count.
 func CountOnline(ctx context.Context, rdb *redis.Client) (int, error) {
 	total := 0
+	seen := map[string]struct{}{}
 	var cursor uint64
 	for {
 		keys, next, err := rdb.Scan(ctx, cursor, presenceKeyPrefix+"*", 1000).Result()
 		if err != nil {
 			return 0, fmt.Errorf("realtime: scan presence: %w", err)
 		}
-		if len(keys) > 0 {
-			res, err := onlineScript.Run(ctx, rdb, keys).Slice()
+		// SCAN may return a key more than once.
+		fresh := keys[:0]
+		for _, k := range keys {
+			if _, dup := seen[k]; !dup {
+				seen[k] = struct{}{}
+				fresh = append(fresh, k)
+			}
+		}
+		if len(fresh) > 0 {
+			res, err := onlineScript.Run(ctx, rdb, fresh).Slice()
 			if err != nil {
 				return 0, fmt.Errorf("realtime: presence: %w", err)
 			}

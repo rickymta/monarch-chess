@@ -2,8 +2,10 @@ package admin
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"monarch/backend/internal/realtime"
@@ -29,6 +31,9 @@ func (s StaffTopics) UserTopics(ctx context.Context, userID uuid.UUID) ([]string
 		topics = t
 	}
 	u, err := s.Queries.GetUserByID(ctx, pgtype.UUID{Bytes: userID, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return topics, nil
+	}
 	if err != nil {
 		return nil, err
 	}
