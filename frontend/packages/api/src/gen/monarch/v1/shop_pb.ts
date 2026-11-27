@@ -4,6 +4,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { PageInfo, PageRequest } from "./common_pb.js";
@@ -14,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/shop.proto.
  */
 export const file_monarch_v1_shop: GenFile = /*@__PURE__*/
-  fileDesc("ChVtb25hcmNoL3YxL3Nob3AucHJvdG8SCm1vbmFyY2gudjEikQEKC0NhdGFsb2dJdGVtEgoKAmlkGAEgASgJEiUKBGtpbmQYAiABKA4yFy5tb25hcmNoLnYxLkNhdGFsb2dLaW5kEgwKBG5hbWUYAyABKAkSDQoFcHJpY2UYBCABKAMSDwoHZW5hYmxlZBgFIAEoCBISCgpzb3J0X29yZGVyGAYgASgFEg0KBW93bmVkGAcgASgIInoKEFBvaW50VHJhbnNhY3Rpb24SCgoCaWQYASABKAkSDQoFZGVsdGEYAiABKAMSDgoGcmVhc29uGAMgASgJEgsKA3JlZhgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIUChJMaXN0Q2F0YWxvZ1JlcXVlc3QiPQoTTGlzdENhdGFsb2dSZXNwb25zZRImCgVpdGVtcxgBIAMoCzIXLm1vbmFyY2gudjEuQ2F0YWxvZ0l0ZW0iHQoKQnV5UmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJIkUKC0J1eVJlc3BvbnNlEiUKBGl0ZW0YASABKAsyFy5tb25hcmNoLnYxLkNhdGFsb2dJdGVtEg8KB2JhbGFuY2UYAiABKAMiPwoWR2V0UG9pbnRIaXN0b3J5UmVxdWVzdBIlCgRwYWdlGAEgASgLMhcubW9uYXJjaC52MS5QYWdlUmVxdWVzdCKCAQoXR2V0UG9pbnRIaXN0b3J5UmVzcG9uc2USMgoMdHJhbnNhY3Rpb25zGAEgAygLMhwubW9uYXJjaC52MS5Qb2ludFRyYW5zYWN0aW9uEiIKBHBhZ2UYAiABKAsyFC5tb25hcmNoLnYxLlBhZ2VJbmZvEg8KB2JhbGFuY2UYAyABKAMqZQoLQ2F0YWxvZ0tpbmQSHAoYQ0FUQUxPR19LSU5EX1VOU1BFQ0lGSUVEEAASGgoWQ0FUQUxPR19LSU5EX1BJRUNFX1NFVBABEhwKGENBVEFMT0dfS0lORF9CT0FSRF9USEVNRRACMvEBCgtTaG9wU2VydmljZRJOCgtMaXN0Q2F0YWxvZxIeLm1vbmFyY2gudjEuTGlzdENhdGFsb2dSZXF1ZXN0Gh8ubW9uYXJjaC52MS5MaXN0Q2F0YWxvZ1Jlc3BvbnNlEjYKA0J1eRIWLm1vbmFyY2gudjEuQnV5UmVxdWVzdBoXLm1vbmFyY2gudjEuQnV5UmVzcG9uc2USWgoPR2V0UG9pbnRIaXN0b3J5EiIubW9uYXJjaC52MS5HZXRQb2ludEhpc3RvcnlSZXF1ZXN0GiMubW9uYXJjaC52MS5HZXRQb2ludEhpc3RvcnlSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_monarch_v1_common]);
+  fileDesc("ChVtb25hcmNoL3YxL3Nob3AucHJvdG8SCm1vbmFyY2gudjEiugEKC0NhdGFsb2dJdGVtEgoKAmlkGAEgASgJEiUKBGtpbmQYAiABKA4yFy5tb25hcmNoLnYxLkNhdGFsb2dLaW5kEgwKBG5hbWUYAyABKAkSDQoFcHJpY2UYBCABKAMSDwoHZW5hYmxlZBgFIAEoCBISCgpzb3J0X29yZGVyGAYgASgFEg0KBW93bmVkGAcgASgIEhIKCmlzX2RlZmF1bHQYCCABKAgSEwoLcmV3YXJkX29ubHkYCSABKAgiegoQUG9pbnRUcmFuc2FjdGlvbhIKCgJpZBgBIAEoCRINCgVkZWx0YRgCIAEoAxIOCgZyZWFzb24YAyABKAkSCwoDcmVmGAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhQKEkxpc3RDYXRhbG9nUmVxdWVzdCI9ChNMaXN0Q2F0YWxvZ1Jlc3BvbnNlEiYKBWl0ZW1zGAEgAygLMhcubW9uYXJjaC52MS5DYXRhbG9nSXRlbSImCgpCdXlSZXF1ZXN0EhgKB2l0ZW1faWQYASABKAlCB7pIBHICGEAiRQoLQnV5UmVzcG9uc2USJQoEaXRlbRgBIAEoCzIXLm1vbmFyY2gudjEuQ2F0YWxvZ0l0ZW0SDwoHYmFsYW5jZRgCIAEoAyI/ChZHZXRQb2ludEhpc3RvcnlSZXF1ZXN0EiUKBHBhZ2UYASABKAsyFy5tb25hcmNoLnYxLlBhZ2VSZXF1ZXN0IoIBChdHZXRQb2ludEhpc3RvcnlSZXNwb25zZRIyCgx0cmFuc2FjdGlvbnMYASADKAsyHC5tb25hcmNoLnYxLlBvaW50VHJhbnNhY3Rpb24SIgoEcGFnZRgCIAEoCzIULm1vbmFyY2gudjEuUGFnZUluZm8SDwoHYmFsYW5jZRgDIAEoAyp7CgtDYXRhbG9nS2luZBIcChhDQVRBTE9HX0tJTkRfVU5TUEVDSUZJRUQQABIaChZDQVRBTE9HX0tJTkRfUElFQ0VTXzNEEAESGgoWQ0FUQUxPR19LSU5EX1BJRUNFU18yRBACEhYKEkNBVEFMT0dfS0lORF9CT0FSRBADMvEBCgtTaG9wU2VydmljZRJOCgtMaXN0Q2F0YWxvZxIeLm1vbmFyY2gudjEuTGlzdENhdGFsb2dSZXF1ZXN0Gh8ubW9uYXJjaC52MS5MaXN0Q2F0YWxvZ1Jlc3BvbnNlEjYKA0J1eRIWLm1vbmFyY2gudjEuQnV5UmVxdWVzdBoXLm1vbmFyY2gudjEuQnV5UmVzcG9uc2USWgoPR2V0UG9pbnRIaXN0b3J5EiIubW9uYXJjaC52MS5HZXRQb2ludEhpc3RvcnlSZXF1ZXN0GiMubW9uYXJjaC52MS5HZXRQb2ludEhpc3RvcnlSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.CatalogItem
@@ -54,6 +55,16 @@ export type CatalogItem = Message<"monarch.v1.CatalogItem"> & {
    * @generated from field: bool owned = 7;
    */
   owned: boolean;
+
+  /**
+   * @generated from field: bool is_default = 8;
+   */
+  isDefault: boolean;
+
+  /**
+   * @generated from field: bool reward_only = 9;
+   */
+  rewardOnly: boolean;
 };
 
 /**
@@ -223,14 +234,19 @@ export enum CatalogKind {
   UNSPECIFIED = 0,
 
   /**
-   * @generated from enum value: CATALOG_KIND_PIECE_SET = 1;
+   * @generated from enum value: CATALOG_KIND_PIECES_3D = 1;
    */
-  PIECE_SET = 1,
+  PIECES_3D = 1,
 
   /**
-   * @generated from enum value: CATALOG_KIND_BOARD_THEME = 2;
+   * @generated from enum value: CATALOG_KIND_PIECES_2D = 2;
    */
-  BOARD_THEME = 2,
+  PIECES_2D = 2,
+
+  /**
+   * @generated from enum value: CATALOG_KIND_BOARD = 3;
+   */
+  BOARD = 3,
 }
 
 /**

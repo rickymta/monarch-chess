@@ -11,6 +11,7 @@ import (
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/testenv"
 )
 
@@ -67,7 +68,7 @@ func TestGetMe(t *testing.T) {
 	}
 	me := res.Msg.Me
 	if me.EmailVerified || me.User.Role != monarchv1.Role_ROLE_PLAYER || me.User.Avatar != "pawn" ||
-		me.Email != "me@example.com" || me.User.DisplayName != "Meee" || me.CreatedAt == nil || len(me.Ratings) != 0 {
+		me.Email != "me@example.com" || me.User.DisplayName != "Meee" || me.CreatedAt == nil || len(me.Ratings) != 3 {
 		t.Fatalf("me = %v", me)
 	}
 }
@@ -114,5 +115,98 @@ func TestGetPublicProfileHidesEmail(t *testing.T) {
 	for _, bad := range []string{"not-a-uuid", "0190f0a0-0000-7000-8000-000000000000"} {
 		_, err = anon.GetPublicProfile(context.Background(), connect.NewRequest(&monarchv1.GetPublicProfileRequest{UserId: bad}))
 		wantCode(t, err, connect.CodeNotFound, "Không tìm thấy người chơi.")
+	}
+}
+
+func catalogOf(t *testing.T, p *testenv.Player) []*monarchv1.CatalogItem {
+	t.Helper()
+	res, err := p.Shop.ListCatalog(context.Background(), connect.NewRequest(&monarchv1.ListCatalogRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Msg.Items
+}
+
+func firstOf(t *testing.T, items []*monarchv1.CatalogItem, kind monarchv1.CatalogKind, def bool) *monarchv1.CatalogItem {
+	t.Helper()
+	for _, it := range items {
+		if it.Kind == kind && it.IsDefault == def && (def || it.Price > 0) {
+			return it
+		}
+	}
+	t.Fatalf("no item kind=%v default=%v", kind, def)
+	return nil
+}
+
+func TestSetLoadout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	a := testenv.StartAPI(t, testenv.New(t))
+	p := a.NewPlayer(t, "Dresser")
+	ctx := context.Background()
+	items := catalogOf(t, p)
+	k3, k2 := monarchv1.CatalogKind_CATALOG_KIND_PIECES_3D, monarchv1.CatalogKind_CATALOG_KIND_PIECES_2D
+	def3 := firstOf(t, items, k3, true)
+	item3 := firstOf(t, items, k3, false)
+	item2 := firstOf(t, items, k2, false)
+
+	_, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{Loadout: &monarchv1.Loadout{Pieces_3D: item3.Id}}))
+	wantCode(t, err, connect.CodeFailedPrecondition, apperr.MsgItemNotOwned)
+	_, err = p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{Loadout: &monarchv1.Loadout{Pieces_3D: item2.Id}}))
+	wantCode(t, err, connect.CodeInvalidArgument, apperr.MsgItemWrongKind)
+
+	p.Grant(t, 100)
+	if _, err := p.Shop.Buy(ctx, connect.NewRequest(&monarchv1.BuyRequest{ItemId: item3.Id})); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{Loadout: &monarchv1.Loadout{Pieces_3D: item3.Id}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Msg.Me.Loadout.Pieces_3D != item3.Id {
+		t.Fatalf("loadout = %v", res.Msg.Me.Loadout)
+	}
+	me, err := p.Account.GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil || me.Msg.Me.Loadout.Pieces_3D != item3.Id ||
+		me.Msg.Me.Loadout.Pieces_2D != firstOf(t, items, k2, true).Id {
+		t.Fatalf("GetMe loadout = %v, %v", me, err)
+	}
+	// an owned item stays usable after it is disabled
+	if _, err := a.Env.Pool.Exec(ctx, `UPDATE catalog_items SET enabled=false WHERE id=$1`, item3.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{Loadout: &monarchv1.Loadout{Pieces_3D: item3.Id}})); err != nil {
+		t.Fatalf("disabled but owned: %v", err)
+	}
+	// empty goes back to the default
+	if _, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{Loadout: &monarchv1.Loadout{}})); err != nil {
+		t.Fatal(err)
+	}
+	me, _ = p.Account.GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if me.Msg.Me.Loadout.Pieces_3D != def3.Id {
+		t.Fatalf("loadout = %v, want default %s", me.Msg.Me.Loadout, def3.Id)
+	}
+}
+
+func TestGetMeRatingsAndActiveGame(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	a := testenv.StartAPI(t, testenv.New(t))
+	p := a.NewPlayer(t, "Fresh")
+	res, err := p.Account.GetMe(context.Background(), connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := res.Msg.Me
+	if me.ActiveGameId != "" || len(me.Ratings) != 3 {
+		t.Fatalf("me = %v", me)
+	}
+	want := []monarchv1.RatingCategory{monarchv1.RatingCategory_RATING_CATEGORY_BULLET, monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, monarchv1.RatingCategory_RATING_CATEGORY_RAPID}
+	for i, r := range me.Ratings {
+		if r.Category != want[i] || r.Rating != 1200 || r.Games != 0 {
+			t.Fatalf("rating %d = %v", i, r)
+		}
 	}
 }

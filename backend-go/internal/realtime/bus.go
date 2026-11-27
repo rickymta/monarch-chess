@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -19,11 +20,15 @@ type Bus struct{ rdb *redis.Client }
 // NewBus returns a Bus on rdb.
 func NewBus(rdb *redis.Client) *Bus { return &Bus{rdb: rdb} }
 
+// seqTTL is how long an idle topic keeps its sequence counter.
+const seqTTL = 24 * time.Hour
+
 // publishScript increments the topic sequence and publishes in one atomic
 // step, so subscribers see sequence numbers in order and a failed publish
 // cannot leave a gap. The published message is "<seq>\n<protojson>".
 var publishScript = redis.NewScript(`
 local s = redis.call('INCR', KEYS[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
 redis.call('PUBLISH', KEYS[2], s .. '\n' .. ARGV[1])
 return s`)
 
@@ -37,7 +42,7 @@ func (b *Bus) Publish(ctx context.Context, topic string, ev *monarchv1.ServerEve
 	if err != nil {
 		return fmt.Errorf("realtime: encode event: %w", err)
 	}
-	if err := publishScript.Run(ctx, b.rdb, []string{seqKey(topic), eventChannel(topic)}, string(payload)).Err(); err != nil {
+	if err := publishScript.Run(ctx, b.rdb, []string{seqKey(topic), eventChannel(topic)}, string(payload), seqTTL.Milliseconds()).Err(); err != nil {
 		return fmt.Errorf("realtime: publish: %w", err)
 	}
 	return nil
@@ -59,6 +64,27 @@ func (b *Bus) DisconnectUser(ctx context.Context, userID uuid.UUID) error {
 // tickets of that session (4001).
 func (b *Bus) DisconnectSession(ctx context.Context, sessionID uuid.UUID) error {
 	payload, err := json.Marshal(ctlMessage{Kind: ctlDisconnectSession, SessionID: sessionID.String()})
+	if err != nil {
+		return err
+	}
+	if err := b.rdb.Publish(ctx, ctlChannel, payload).Err(); err != nil {
+		return fmt.Errorf("realtime: publish control: %w", err)
+	}
+	return nil
+}
+
+// JoinTopic asks every instance to subscribe all connections of the user to topic.
+func (b *Bus) JoinTopic(ctx context.Context, userID uuid.UUID, topic string) error {
+	return b.control(ctx, ctlMessage{Kind: ctlJoinTopic, UserID: userID.String(), Topic: topic})
+}
+
+// LeaveTopic asks every instance to unsubscribe all connections of the user from topic.
+func (b *Bus) LeaveTopic(ctx context.Context, userID uuid.UUID, topic string) error {
+	return b.control(ctx, ctlMessage{Kind: ctlLeaveTopic, UserID: userID.String(), Topic: topic})
+}
+
+func (b *Bus) control(ctx context.Context, m ctlMessage) error {
+	payload, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}

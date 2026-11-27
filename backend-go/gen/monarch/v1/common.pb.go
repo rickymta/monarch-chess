@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -358,6 +359,67 @@ func (Color) EnumDescriptor() ([]byte, []int) {
 	return file_monarch_v1_common_proto_rawDescGZIP(), []int{5}
 }
 
+type RankTier int32
+
+const (
+	RankTier_RANK_TIER_UNSPECIFIED RankTier = 0
+	RankTier_RANK_TIER_PAWN        RankTier = 1
+	RankTier_RANK_TIER_KNIGHT      RankTier = 2
+	RankTier_RANK_TIER_BISHOP      RankTier = 3
+	RankTier_RANK_TIER_ROOK        RankTier = 4
+	RankTier_RANK_TIER_QUEEN       RankTier = 5
+	RankTier_RANK_TIER_KING        RankTier = 6
+)
+
+// Enum value maps for RankTier.
+var (
+	RankTier_name = map[int32]string{
+		0: "RANK_TIER_UNSPECIFIED",
+		1: "RANK_TIER_PAWN",
+		2: "RANK_TIER_KNIGHT",
+		3: "RANK_TIER_BISHOP",
+		4: "RANK_TIER_ROOK",
+		5: "RANK_TIER_QUEEN",
+		6: "RANK_TIER_KING",
+	}
+	RankTier_value = map[string]int32{
+		"RANK_TIER_UNSPECIFIED": 0,
+		"RANK_TIER_PAWN":        1,
+		"RANK_TIER_KNIGHT":      2,
+		"RANK_TIER_BISHOP":      3,
+		"RANK_TIER_ROOK":        4,
+		"RANK_TIER_QUEEN":       5,
+		"RANK_TIER_KING":        6,
+	}
+)
+
+func (x RankTier) Enum() *RankTier {
+	p := new(RankTier)
+	*p = x
+	return p
+}
+
+func (x RankTier) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RankTier) Descriptor() protoreflect.EnumDescriptor {
+	return file_monarch_v1_common_proto_enumTypes[6].Descriptor()
+}
+
+func (RankTier) Type() protoreflect.EnumType {
+	return &file_monarch_v1_common_proto_enumTypes[6]
+}
+
+func (x RankTier) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RankTier.Descriptor instead.
+func (RankTier) EnumDescriptor() ([]byte, []int) {
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{6}
+}
+
 // TimeControl with both fields zero means unlimited (private rooms only).
 type TimeControl struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -593,8 +655,9 @@ func (x *UserSummary) GetRole() Role {
 
 type Loadout struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PieceSet      string                 `protobuf:"bytes,1,opt,name=piece_set,json=pieceSet,proto3" json:"piece_set,omitempty"`
-	BoardTheme    string                 `protobuf:"bytes,2,opt,name=board_theme,json=boardTheme,proto3" json:"board_theme,omitempty"`
+	Pieces_3D     string                 `protobuf:"bytes,1,opt,name=pieces_3d,json=pieces3d,proto3" json:"pieces_3d,omitempty"`
+	Pieces_2D     string                 `protobuf:"bytes,2,opt,name=pieces_2d,json=pieces2d,proto3" json:"pieces_2d,omitempty"`
+	Board         string                 `protobuf:"bytes,3,opt,name=board,proto3" json:"board,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -629,16 +692,100 @@ func (*Loadout) Descriptor() ([]byte, []int) {
 	return file_monarch_v1_common_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *Loadout) GetPieceSet() string {
+func (x *Loadout) GetPieces_3D() string {
 	if x != nil {
-		return x.PieceSet
+		return x.Pieces_3D
 	}
 	return ""
 }
 
-func (x *Loadout) GetBoardTheme() string {
+func (x *Loadout) GetPieces_2D() string {
 	if x != nil {
-		return x.BoardTheme
+		return x.Pieces_2D
+	}
+	return ""
+}
+
+func (x *Loadout) GetBoard() string {
+	if x != nil {
+		return x.Board
+	}
+	return ""
+}
+
+// GameLoadout is the cosmetic set frozen on a game when it starts.
+type GameLoadout struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	WhitePieces_3D string                 `protobuf:"bytes,1,opt,name=white_pieces_3d,json=whitePieces3d,proto3" json:"white_pieces_3d,omitempty"`
+	WhitePieces_2D string                 `protobuf:"bytes,2,opt,name=white_pieces_2d,json=whitePieces2d,proto3" json:"white_pieces_2d,omitempty"`
+	BlackPieces_3D string                 `protobuf:"bytes,3,opt,name=black_pieces_3d,json=blackPieces3d,proto3" json:"black_pieces_3d,omitempty"`
+	BlackPieces_2D string                 `protobuf:"bytes,4,opt,name=black_pieces_2d,json=blackPieces2d,proto3" json:"black_pieces_2d,omitempty"`
+	Board          string                 `protobuf:"bytes,5,opt,name=board,proto3" json:"board,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GameLoadout) Reset() {
+	*x = GameLoadout{}
+	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GameLoadout) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GameLoadout) ProtoMessage() {}
+
+func (x *GameLoadout) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GameLoadout.ProtoReflect.Descriptor instead.
+func (*GameLoadout) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GameLoadout) GetWhitePieces_3D() string {
+	if x != nil {
+		return x.WhitePieces_3D
+	}
+	return ""
+}
+
+func (x *GameLoadout) GetWhitePieces_2D() string {
+	if x != nil {
+		return x.WhitePieces_2D
+	}
+	return ""
+}
+
+func (x *GameLoadout) GetBlackPieces_3D() string {
+	if x != nil {
+		return x.BlackPieces_3D
+	}
+	return ""
+}
+
+func (x *GameLoadout) GetBlackPieces_2D() string {
+	if x != nil {
+		return x.BlackPieces_2D
+	}
+	return ""
+}
+
+func (x *GameLoadout) GetBoard() string {
+	if x != nil {
+		return x.Board
 	}
 	return ""
 }
@@ -653,7 +800,7 @@ type Clock struct {
 
 func (x *Clock) Reset() {
 	*x = Clock{}
-	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	mi := &file_monarch_v1_common_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +812,7 @@ func (x *Clock) String() string {
 func (*Clock) ProtoMessage() {}
 
 func (x *Clock) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	mi := &file_monarch_v1_common_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -678,7 +825,7 @@ func (x *Clock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clock.ProtoReflect.Descriptor instead.
 func (*Clock) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{5}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Clock) GetWhiteMs() int64 {
@@ -706,7 +853,7 @@ type Rating struct {
 
 func (x *Rating) Reset() {
 	*x = Rating{}
-	mi := &file_monarch_v1_common_proto_msgTypes[6]
+	mi := &file_monarch_v1_common_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +865,7 @@ func (x *Rating) String() string {
 func (*Rating) ProtoMessage() {}
 
 func (x *Rating) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[6]
+	mi := &file_monarch_v1_common_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +878,7 @@ func (x *Rating) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rating.ProtoReflect.Descriptor instead.
 func (*Rating) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{6}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Rating) GetCategory() RatingCategory {
@@ -768,7 +915,7 @@ type Move struct {
 
 func (x *Move) Reset() {
 	*x = Move{}
-	mi := &file_monarch_v1_common_proto_msgTypes[7]
+	mi := &file_monarch_v1_common_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +927,7 @@ func (x *Move) String() string {
 func (*Move) ProtoMessage() {}
 
 func (x *Move) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[7]
+	mi := &file_monarch_v1_common_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +940,7 @@ func (x *Move) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Move.ProtoReflect.Descriptor instead.
 func (*Move) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{7}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Move) GetPly() uint32 {
@@ -850,13 +997,17 @@ type Game struct {
 	Moves         []*Move                `protobuf:"bytes,15,rep,name=moves,proto3" json:"moves,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Loadout       *GameLoadout           `protobuf:"bytes,18,opt,name=loadout,proto3" json:"loadout,omitempty"`
+	DrawOffer     Color                  `protobuf:"varint,19,opt,name=draw_offer,json=drawOffer,proto3,enum=monarch.v1.Color" json:"draw_offer,omitempty"`
+	// category is UNSPECIFIED for unlimited games.
+	Category      RatingCategory `protobuf:"varint,20,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Game) Reset() {
 	*x = Game{}
-	mi := &file_monarch_v1_common_proto_msgTypes[8]
+	mi := &file_monarch_v1_common_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1019,7 @@ func (x *Game) String() string {
 func (*Game) ProtoMessage() {}
 
 func (x *Game) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[8]
+	mi := &file_monarch_v1_common_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1032,7 @@ func (x *Game) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Game.ProtoReflect.Descriptor instead.
 func (*Game) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{8}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Game) GetId() string {
@@ -1003,6 +1154,171 @@ func (x *Game) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Game) GetLoadout() *GameLoadout {
+	if x != nil {
+		return x.Loadout
+	}
+	return nil
+}
+
+func (x *Game) GetDrawOffer() Color {
+	if x != nil {
+		return x.DrawOffer
+	}
+	return Color_COLOR_UNSPECIFIED
+}
+
+func (x *Game) GetCategory() RatingCategory {
+	if x != nil {
+		return x.Category
+	}
+	return RatingCategory_RATING_CATEGORY_UNSPECIFIED
+}
+
+type Progress struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Level          uint32                 `protobuf:"varint,1,opt,name=level,proto3" json:"level,omitempty"`
+	Xp             int64                  `protobuf:"varint,2,opt,name=xp,proto3" json:"xp,omitempty"`
+	XpIntoLevel    int64                  `protobuf:"varint,3,opt,name=xp_into_level,json=xpIntoLevel,proto3" json:"xp_into_level,omitempty"`
+	XpForNextLevel int64                  `protobuf:"varint,4,opt,name=xp_for_next_level,json=xpForNextLevel,proto3" json:"xp_for_next_level,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *Progress) Reset() {
+	*x = Progress{}
+	mi := &file_monarch_v1_common_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Progress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Progress) ProtoMessage() {}
+
+func (x *Progress) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_common_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Progress.ProtoReflect.Descriptor instead.
+func (*Progress) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Progress) GetLevel() uint32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *Progress) GetXp() int64 {
+	if x != nil {
+		return x.Xp
+	}
+	return 0
+}
+
+func (x *Progress) GetXpIntoLevel() int64 {
+	if x != nil {
+		return x.XpIntoLevel
+	}
+	return 0
+}
+
+func (x *Progress) GetXpForNextLevel() int64 {
+	if x != nil {
+		return x.XpForNextLevel
+	}
+	return 0
+}
+
+type SeasonRank struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Category      RatingCategory         `protobuf:"varint,1,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
+	Tier          RankTier               `protobuf:"varint,2,opt,name=tier,proto3,enum=monarch.v1.RankTier" json:"tier,omitempty"`
+	Division      uint32                 `protobuf:"varint,3,opt,name=division,proto3" json:"division,omitempty"`
+	Points        int32                  `protobuf:"varint,4,opt,name=points,proto3" json:"points,omitempty"`
+	Games         uint32                 `protobuf:"varint,5,opt,name=games,proto3" json:"games,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SeasonRank) Reset() {
+	*x = SeasonRank{}
+	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SeasonRank) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SeasonRank) ProtoMessage() {}
+
+func (x *SeasonRank) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SeasonRank.ProtoReflect.Descriptor instead.
+func (*SeasonRank) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SeasonRank) GetCategory() RatingCategory {
+	if x != nil {
+		return x.Category
+	}
+	return RatingCategory_RATING_CATEGORY_UNSPECIFIED
+}
+
+func (x *SeasonRank) GetTier() RankTier {
+	if x != nil {
+		return x.Tier
+	}
+	return RankTier_RANK_TIER_UNSPECIFIED
+}
+
+func (x *SeasonRank) GetDivision() uint32 {
+	if x != nil {
+		return x.Division
+	}
+	return 0
+}
+
+func (x *SeasonRank) GetPoints() int32 {
+	if x != nil {
+		return x.Points
+	}
+	return 0
+}
+
+func (x *SeasonRank) GetGames() uint32 {
+	if x != nil {
+		return x.Games
+	}
+	return 0
+}
+
 type Empty struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1011,7 +1327,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_monarch_v1_common_proto_msgTypes[9]
+	mi := &file_monarch_v1_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1023,7 +1339,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[9]
+	mi := &file_monarch_v1_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1036,7 +1352,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{12}
 }
 
 var File_monarch_v1_common_proto protoreflect.FileDescriptor
@@ -1044,13 +1360,13 @@ var File_monarch_v1_common_proto protoreflect.FileDescriptor
 const file_monarch_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"\x17monarch/v1/common.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"c\n" +
-	"\vTimeControl\x12'\n" +
-	"\x0finitial_seconds\x18\x01 \x01(\rR\x0einitialSeconds\x12+\n" +
-	"\x11increment_seconds\x18\x02 \x01(\rR\x10incrementSeconds\">\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"w\n" +
+	"\vTimeControl\x121\n" +
+	"\x0finitial_seconds\x18\x01 \x01(\rB\b\xbaH\x05*\x03\x18\xb0TR\x0einitialSeconds\x125\n" +
+	"\x11increment_seconds\x18\x02 \x01(\rB\b\xbaH\x05*\x03\x18\xb4\x01R\x10incrementSeconds\"G\n" +
 	"\vPageRequest\x12\x12\n" +
-	"\x04page\x18\x01 \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x02 \x01(\rR\bpageSize\"Q\n" +
+	"\x04page\x18\x01 \x01(\rR\x04page\x12$\n" +
+	"\tpage_size\x18\x02 \x01(\rB\a\xbaH\x04*\x02\x182R\bpageSize\"Q\n" +
 	"\bPageInfo\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\rR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\x12\x14\n" +
@@ -1059,11 +1375,17 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x16\n" +
 	"\x06avatar\x18\x03 \x01(\tR\x06avatar\x12$\n" +
-	"\x04role\x18\x04 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\"G\n" +
-	"\aLoadout\x12\x1b\n" +
-	"\tpiece_set\x18\x01 \x01(\tR\bpieceSet\x12\x1f\n" +
-	"\vboard_theme\x18\x02 \x01(\tR\n" +
-	"boardTheme\"=\n" +
+	"\x04role\x18\x04 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\"t\n" +
+	"\aLoadout\x12$\n" +
+	"\tpieces_3d\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces3d\x12$\n" +
+	"\tpieces_2d\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces2d\x12\x1d\n" +
+	"\x05board\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\x05board\"\xc3\x01\n" +
+	"\vGameLoadout\x12&\n" +
+	"\x0fwhite_pieces_3d\x18\x01 \x01(\tR\rwhitePieces3d\x12&\n" +
+	"\x0fwhite_pieces_2d\x18\x02 \x01(\tR\rwhitePieces2d\x12&\n" +
+	"\x0fblack_pieces_3d\x18\x03 \x01(\tR\rblackPieces3d\x12&\n" +
+	"\x0fblack_pieces_2d\x18\x04 \x01(\tR\rblackPieces2d\x12\x14\n" +
+	"\x05board\x18\x05 \x01(\tR\x05board\"=\n" +
 	"\x05Clock\x12\x19\n" +
 	"\bwhite_ms\x18\x01 \x01(\x03R\awhiteMs\x12\x19\n" +
 	"\bblack_ms\x18\x02 \x01(\x03R\ablackMs\"n\n" +
@@ -1077,7 +1399,7 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\x03san\x18\x03 \x01(\tR\x03san\x12\x19\n" +
 	"\bclock_ms\x18\x04 \x01(\x03R\aclockMs\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xe9\x05\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x86\a\n" +
 	"\x04Game\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12-\n" +
@@ -1099,7 +1421,23 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\a\n" +
+	"updated_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x121\n" +
+	"\aloadout\x18\x12 \x01(\v2\x17.monarch.v1.GameLoadoutR\aloadout\x120\n" +
+	"\n" +
+	"draw_offer\x18\x13 \x01(\x0e2\x11.monarch.v1.ColorR\tdrawOffer\x126\n" +
+	"\bcategory\x18\x14 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\"\x7f\n" +
+	"\bProgress\x12\x14\n" +
+	"\x05level\x18\x01 \x01(\rR\x05level\x12\x0e\n" +
+	"\x02xp\x18\x02 \x01(\x03R\x02xp\x12\"\n" +
+	"\rxp_into_level\x18\x03 \x01(\x03R\vxpIntoLevel\x12)\n" +
+	"\x11xp_for_next_level\x18\x04 \x01(\x03R\x0expForNextLevel\"\xb8\x01\n" +
+	"\n" +
+	"SeasonRank\x126\n" +
+	"\bcategory\x18\x01 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\x12(\n" +
+	"\x04tier\x18\x02 \x01(\x0e2\x14.monarch.v1.RankTierR\x04tier\x12\x1a\n" +
+	"\bdivision\x18\x03 \x01(\rR\bdivision\x12\x16\n" +
+	"\x06points\x18\x04 \x01(\x05R\x06points\x12\x14\n" +
+	"\x05games\x18\x05 \x01(\rR\x05games\"\a\n" +
 	"\x05Empty*Q\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
@@ -1142,7 +1480,15 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\x05Color\x12\x15\n" +
 	"\x11COLOR_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vCOLOR_WHITE\x10\x01\x12\x0f\n" +
-	"\vCOLOR_BLACK\x10\x02B*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
+	"\vCOLOR_BLACK\x10\x02*\xa2\x01\n" +
+	"\bRankTier\x12\x19\n" +
+	"\x15RANK_TIER_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eRANK_TIER_PAWN\x10\x01\x12\x14\n" +
+	"\x10RANK_TIER_KNIGHT\x10\x02\x12\x14\n" +
+	"\x10RANK_TIER_BISHOP\x10\x03\x12\x12\n" +
+	"\x0eRANK_TIER_ROOK\x10\x04\x12\x13\n" +
+	"\x0fRANK_TIER_QUEEN\x10\x05\x12\x12\n" +
+	"\x0eRANK_TIER_KING\x10\x06B*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
 
 var (
 	file_monarch_v1_common_proto_rawDescOnce sync.Once
@@ -1156,8 +1502,8 @@ func file_monarch_v1_common_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_common_proto_rawDescData
 }
 
-var file_monarch_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_monarch_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_monarch_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_monarch_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_monarch_v1_common_proto_goTypes = []any{
 	(Role)(0),                     // 0: monarch.v1.Role
 	(RatingCategory)(0),           // 1: monarch.v1.RatingCategory
@@ -1165,39 +1511,48 @@ var file_monarch_v1_common_proto_goTypes = []any{
 	(GameResult)(0),               // 3: monarch.v1.GameResult
 	(Termination)(0),              // 4: monarch.v1.Termination
 	(Color)(0),                    // 5: monarch.v1.Color
-	(*TimeControl)(nil),           // 6: monarch.v1.TimeControl
-	(*PageRequest)(nil),           // 7: monarch.v1.PageRequest
-	(*PageInfo)(nil),              // 8: monarch.v1.PageInfo
-	(*UserSummary)(nil),           // 9: monarch.v1.UserSummary
-	(*Loadout)(nil),               // 10: monarch.v1.Loadout
-	(*Clock)(nil),                 // 11: monarch.v1.Clock
-	(*Rating)(nil),                // 12: monarch.v1.Rating
-	(*Move)(nil),                  // 13: monarch.v1.Move
-	(*Game)(nil),                  // 14: monarch.v1.Game
-	(*Empty)(nil),                 // 15: monarch.v1.Empty
-	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
+	(RankTier)(0),                 // 6: monarch.v1.RankTier
+	(*TimeControl)(nil),           // 7: monarch.v1.TimeControl
+	(*PageRequest)(nil),           // 8: monarch.v1.PageRequest
+	(*PageInfo)(nil),              // 9: monarch.v1.PageInfo
+	(*UserSummary)(nil),           // 10: monarch.v1.UserSummary
+	(*Loadout)(nil),               // 11: monarch.v1.Loadout
+	(*GameLoadout)(nil),           // 12: monarch.v1.GameLoadout
+	(*Clock)(nil),                 // 13: monarch.v1.Clock
+	(*Rating)(nil),                // 14: monarch.v1.Rating
+	(*Move)(nil),                  // 15: monarch.v1.Move
+	(*Game)(nil),                  // 16: monarch.v1.Game
+	(*Progress)(nil),              // 17: monarch.v1.Progress
+	(*SeasonRank)(nil),            // 18: monarch.v1.SeasonRank
+	(*Empty)(nil),                 // 19: monarch.v1.Empty
+	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
 }
 var file_monarch_v1_common_proto_depIdxs = []int32{
 	0,  // 0: monarch.v1.UserSummary.role:type_name -> monarch.v1.Role
 	1,  // 1: monarch.v1.Rating.category:type_name -> monarch.v1.RatingCategory
-	16, // 2: monarch.v1.Move.created_at:type_name -> google.protobuf.Timestamp
-	9,  // 3: monarch.v1.Game.white:type_name -> monarch.v1.UserSummary
-	9,  // 4: monarch.v1.Game.black:type_name -> monarch.v1.UserSummary
-	6,  // 5: monarch.v1.Game.time_control:type_name -> monarch.v1.TimeControl
+	20, // 2: monarch.v1.Move.created_at:type_name -> google.protobuf.Timestamp
+	10, // 3: monarch.v1.Game.white:type_name -> monarch.v1.UserSummary
+	10, // 4: monarch.v1.Game.black:type_name -> monarch.v1.UserSummary
+	7,  // 5: monarch.v1.Game.time_control:type_name -> monarch.v1.TimeControl
 	2,  // 6: monarch.v1.Game.status:type_name -> monarch.v1.GameStatus
 	3,  // 7: monarch.v1.Game.result:type_name -> monarch.v1.GameResult
 	4,  // 8: monarch.v1.Game.termination:type_name -> monarch.v1.Termination
-	11, // 9: monarch.v1.Game.clock:type_name -> monarch.v1.Clock
-	16, // 10: monarch.v1.Game.turn_started_at:type_name -> google.protobuf.Timestamp
-	16, // 11: monarch.v1.Game.deadline_at:type_name -> google.protobuf.Timestamp
-	13, // 12: monarch.v1.Game.moves:type_name -> monarch.v1.Move
-	16, // 13: monarch.v1.Game.created_at:type_name -> google.protobuf.Timestamp
-	16, // 14: monarch.v1.Game.updated_at:type_name -> google.protobuf.Timestamp
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	13, // 9: monarch.v1.Game.clock:type_name -> monarch.v1.Clock
+	20, // 10: monarch.v1.Game.turn_started_at:type_name -> google.protobuf.Timestamp
+	20, // 11: monarch.v1.Game.deadline_at:type_name -> google.protobuf.Timestamp
+	15, // 12: monarch.v1.Game.moves:type_name -> monarch.v1.Move
+	20, // 13: monarch.v1.Game.created_at:type_name -> google.protobuf.Timestamp
+	20, // 14: monarch.v1.Game.updated_at:type_name -> google.protobuf.Timestamp
+	12, // 15: monarch.v1.Game.loadout:type_name -> monarch.v1.GameLoadout
+	5,  // 16: monarch.v1.Game.draw_offer:type_name -> monarch.v1.Color
+	1,  // 17: monarch.v1.Game.category:type_name -> monarch.v1.RatingCategory
+	1,  // 18: monarch.v1.SeasonRank.category:type_name -> monarch.v1.RatingCategory
+	6,  // 19: monarch.v1.SeasonRank.tier:type_name -> monarch.v1.RankTier
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_common_proto_init() }
@@ -1210,8 +1565,8 @@ func file_monarch_v1_common_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_common_proto_rawDesc), len(file_monarch_v1_common_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   10,
+			NumEnums:      7,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1,0 +1,245 @@
+// Package settings reads runtime-configurable settings from the settings
+// table (key + jsonb), falling back to built-in defaults.
+package settings
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"monarch/backend/internal/store"
+)
+
+// TimeControl is a clock format: initial time plus per-move increment.
+type TimeControl struct {
+	InitialSeconds, IncrementSeconds uint32
+}
+
+// Snapshot is the effective settings at one point in time.
+type Snapshot struct {
+	TimeControls                                    []TimeControl
+	WinPoints, DailyWinPointsCap                    int64
+	DisconnectTimeout, FirstMoveTimeout, RoomExpiry time.Duration
+
+	XPWin, XPDraw, XPLoss, DailyXPCap                     int
+	RankWin, RankDraw, RankLoss                           int
+	RankUpsetBonusPerTier, RankUpsetBonusMax              int
+	SeasonMinGames, RankMinPly, RankDailyGamesPerOpponent int
+	// LevelRewards and SeasonRewards reference reward_only catalog items.
+	LevelRewards  []LevelReward
+	SeasonRewards map[string]string // tier key (ma, tuong, xe, hau, vua) -> item id
+}
+
+// LevelReward grants ItemID when a player reaches Level.
+type LevelReward struct {
+	Level  int
+	ItemID string
+}
+
+// Defaults returns the built-in settings.
+func Defaults() Snapshot {
+	return Snapshot{
+		TimeControls: []TimeControl{
+			{60, 0}, {120, 1}, {180, 0}, {180, 2}, {300, 0}, {300, 3}, {600, 0}, {600, 5}, {900, 10},
+		},
+		WinPoints:         10,
+		DailyWinPointsCap: 100,
+		DisconnectTimeout: 60 * time.Second,
+		FirstMoveTimeout:  30 * time.Second,
+		RoomExpiry:        30 * time.Minute,
+
+		XPWin: 30, XPDraw: 20, XPLoss: 10, DailyXPCap: 300,
+		RankWin: 20, RankDraw: 3, RankLoss: 15,
+		RankUpsetBonusPerTier: 5, RankUpsetBonusMax: 15,
+		SeasonMinGames: 10, RankMinPly: 20, RankDailyGamesPerOpponent: 3,
+	}
+}
+
+// Allows reports whether tc is in the configured format list. Unlimited
+// rooms are handled by the caller.
+func (s Snapshot) Allows(tc TimeControl) bool { return slices.Contains(s.TimeControls, tc) }
+
+// keys maps a settings key to its parser; a parser validates the raw JSON and
+// applies it to the snapshot, or returns an error to keep the default.
+var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
+	"time_controls": func(s *Snapshot, raw json.RawMessage) error {
+		var in []struct {
+			Initial   *int64 `json:"initial_seconds"`
+			Increment *int64 `json:"increment_seconds"`
+		}
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return err
+		}
+		if len(in) == 0 {
+			return fmt.Errorf("empty list")
+		}
+		out := make([]TimeControl, 0, len(in))
+		for _, e := range in {
+			if e.Initial == nil || e.Increment == nil || *e.Initial < 0 || *e.Increment < 0 ||
+				*e.Initial > 1<<31 || *e.Increment > 1<<31 {
+				return fmt.Errorf("invalid time control")
+			}
+			out = append(out, TimeControl{uint32(*e.Initial), uint32(*e.Increment)})
+		}
+		s.TimeControls = out
+		return nil
+	},
+	"win_points":                 intKey(func(s *Snapshot, n int64) { s.WinPoints = n }, 0),
+	"daily_win_points_cap":       intKey(func(s *Snapshot, n int64) { s.DailyWinPointsCap = n }, 0),
+	"disconnect_timeout_seconds": intKey(func(s *Snapshot, n int64) { s.DisconnectTimeout = time.Duration(n) * time.Second }, 1),
+	"first_move_timeout_seconds": intKey(func(s *Snapshot, n int64) { s.FirstMoveTimeout = time.Duration(n) * time.Second }, 1),
+	"room_expiry_minutes":        intKey(func(s *Snapshot, n int64) { s.RoomExpiry = time.Duration(n) * time.Minute }, 1),
+
+	"xp_win":                        intKey(func(s *Snapshot, n int64) { s.XPWin = int(n) }, 0),
+	"xp_draw":                       intKey(func(s *Snapshot, n int64) { s.XPDraw = int(n) }, 0),
+	"xp_loss":                       intKey(func(s *Snapshot, n int64) { s.XPLoss = int(n) }, 0),
+	"daily_xp_cap":                  intKey(func(s *Snapshot, n int64) { s.DailyXPCap = int(n) }, 0),
+	"rank_win":                      intKey(func(s *Snapshot, n int64) { s.RankWin = int(n) }, 0),
+	"rank_draw":                     intKey(func(s *Snapshot, n int64) { s.RankDraw = int(n) }, 0),
+	"rank_loss":                     intKey(func(s *Snapshot, n int64) { s.RankLoss = int(n) }, 0),
+	"rank_upset_bonus_per_tier":     intKey(func(s *Snapshot, n int64) { s.RankUpsetBonusPerTier = int(n) }, 0),
+	"rank_upset_bonus_max":          intKey(func(s *Snapshot, n int64) { s.RankUpsetBonusMax = int(n) }, 0),
+	"season_min_games":              intKey(func(s *Snapshot, n int64) { s.SeasonMinGames = int(n) }, 0),
+	"rank_min_ply":                  intKey(func(s *Snapshot, n int64) { s.RankMinPly = int(n) }, 0),
+	"rank_daily_games_per_opponent": intKey(func(s *Snapshot, n int64) { s.RankDailyGamesPerOpponent = int(n) }, 1),
+	"level_rewards": func(s *Snapshot, raw json.RawMessage) error {
+		var in []struct {
+			Level  *int64  `json:"level"`
+			ItemID *string `json:"item_id"`
+		}
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return err
+		}
+		out := make([]LevelReward, 0, len(in))
+		for _, e := range in {
+			if e.Level == nil || e.ItemID == nil || *e.Level < 2 || *e.Level > 1<<31 || *e.ItemID == "" {
+				return fmt.Errorf("invalid level reward")
+			}
+			out = append(out, LevelReward{Level: int(*e.Level), ItemID: *e.ItemID})
+		}
+		s.LevelRewards = out
+		return nil
+	},
+	"season_rewards": func(s *Snapshot, raw json.RawMessage) error {
+		var in map[string]string
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return err
+		}
+		if in == nil {
+			return fmt.Errorf("null value")
+		}
+		for tier, item := range in {
+			if !slices.Contains(rewardTiers, tier) || item == "" {
+				return fmt.Errorf("invalid season reward %q", tier)
+			}
+		}
+		s.SeasonRewards = in
+		return nil
+	},
+}
+
+// rewardTiers are the tier keys that can carry a season reward (not Pawn).
+var rewardTiers = []string{"ma", "tuong", "xe", "hau", "vua"}
+
+// rewardItemIDs lists the item ids a reward setting references.
+func rewardItemIDs(s Snapshot) []string {
+	var ids []string
+	for _, r := range s.LevelRewards {
+		ids = append(ids, r.ItemID)
+	}
+	for _, id := range s.SeasonRewards {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// intKey builds a parser for an integer setting with a lower bound.
+func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessage) error {
+	return func(s *Snapshot, raw json.RawMessage) error {
+		var p *int64
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return err
+		}
+		if p == nil {
+			return fmt.Errorf("null value")
+		}
+		n := *p
+		if n < min || n > 1<<31 {
+			return fmt.Errorf("out of range: %d", n)
+		}
+		set(s, n)
+		return nil
+	}
+}
+
+// Store reads settings with a short cache.
+type Store struct {
+	q   *store.Queries
+	ttl time.Duration
+	log *slog.Logger
+
+	mu      sync.Mutex
+	cached  Snapshot
+	expires time.Time
+}
+
+// NewStore returns a Store; ttl <= 0 means 5 seconds.
+func NewStore(q *store.Queries, ttl time.Duration, log *slog.Logger) *Store {
+	if ttl <= 0 {
+		ttl = 5 * time.Second
+	}
+	return &Store{q: q, ttl: ttl, log: log}
+}
+
+// Invalidate drops the cache so the next Get reads the database again.
+func (s *Store) Invalidate() {
+	s.mu.Lock()
+	s.expires = time.Time{}
+	s.mu.Unlock()
+}
+
+// Get returns the effective settings: defaults overridden by valid rows.
+func (s *Store) Get(ctx context.Context) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if time.Now().Before(s.expires) {
+		return s.cached, nil
+	}
+	rows, err := s.q.ListSettings(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("list settings: %w", err)
+	}
+	rewardOnly, err := s.q.ListRewardOnlyItemIDs(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("list reward items: %w", err)
+	}
+	snap := Defaults()
+	for _, r := range rows {
+		parse, ok := keys[r.Key]
+		if !ok {
+			continue
+		}
+		// Parse into a copy so a failing key leaves no partial result.
+		next := snap
+		err := parse(&next, r.Value)
+		if err == nil {
+			for _, id := range rewardItemIDs(next) {
+				if !slices.Contains(rewardOnly, id) {
+					err = fmt.Errorf("item %q does not exist or is not reward_only", id)
+					break
+				}
+			}
+		}
+		if err != nil {
+			s.log.Warn("invalid setting, keeping default", "key", r.Key, "err", err)
+			continue
+		}
+		snap = next
+	}
+	s.cached, s.expires = snap, time.Now().Add(s.ttl)
+	return snap, nil
+}

@@ -14,15 +14,26 @@ import (
 	"connectrpc.com/connect"
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
-type fakeUsers struct{ banned sync.Map }
+type fakeUsers struct{ banned, revoked sync.Map }
+
+func (f *fakeUsers) SessionActive(_ context.Context, id uuid.UUID) (bool, error) {
+	_, revoked := f.revoked.Load(id)
+	return !revoked, nil
+}
+
+type fakeTopics struct{ topics []string }
+
+func (f fakeTopics) UserTopics(context.Context, uuid.UUID) ([]string, error) { return f.topics, nil }
 
 func (f *fakeUsers) IsBanned(_ context.Context, id uuid.UUID) (bool, error) {
 	_, ok := f.banned.Load(id)
@@ -308,6 +319,286 @@ func TestPresence(t *testing.T) {
 		on, _ := realtime.Online(context.Background(), env.Redis, user)
 		return !on
 	})
+}
+
+func TestPresenceMultiInstance(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	ca := a.connect(t, env, user)
+	cb := b.connect(t, env, user)
+	readEvent(t, ca)
+	readEvent(t, cb)
+	online := func() bool { on, _ := realtime.Online(context.Background(), env.Redis, user); return on }
+	if !online() {
+		t.Fatal("want online with two instances")
+	}
+	_ = ca.Close(websocket.StatusNormalClosure, "")
+	eventually(t, time.Second, "instance A to drop its connection", func() bool { return a.hub.Connections() == 0 })
+	time.Sleep(100 * time.Millisecond)
+	if !online() {
+		t.Fatal("closing A must not hide B")
+	}
+	_ = cb.Close(websocket.StatusNormalClosure, "")
+	eventually(t, time.Second, "offline after last close", func() bool { return !online() })
+}
+
+func TestPresenceExpiresWithoutRefresh(t *testing.T) {
+	env := testenv.New(t)
+	user := uuid.New()
+	// Simulate a crashed instance: a member of a hub that never refreshes,
+	// expiring 300ms ahead on the Redis clock.
+	err := env.Redis.Eval(context.Background(), `
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+return redis.call('ZADD', KEYS[1], now + 300, 'dead-hub')`, []string{"presence:" + user.String()}).Err()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if on, _ := realtime.Online(context.Background(), env.Redis, user); !on {
+		t.Fatal("want online before expiry")
+	}
+	eventually(t, time.Second, "presence to expire", func() bool {
+		on, _ := realtime.Online(context.Background(), env.Redis, user)
+		return !on
+	})
+}
+
+func TestOnlineMany(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	u1, u2, u3 := uuid.New(), uuid.New(), uuid.New()
+	c := b.connect(t, env, u2)
+	readEvent(t, c)
+	m, err := realtime.OnlineMany(context.Background(), env.Redis, []uuid.UUID{u1, u2, u3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 3 || m[u1] || !m[u2] || m[u3] {
+		t.Fatalf("OnlineMany = %v", m)
+	}
+}
+
+func TestSeqKeyHasTTL(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	topic := realtime.GameTopic(uuid.New())
+	if err := b.bus.Publish(context.Background(), topic, pointsEvent("x")); err != nil {
+		t.Fatal(err)
+	}
+	ttl := env.Redis.PTTL(context.Background(), "rt:seq:"+topic).Val()
+	if ttl <= 23*time.Hour || ttl > 24*time.Hour {
+		t.Fatalf("seq ttl = %v, want (23h, 24h]", ttl)
+	}
+}
+
+func TestTicketRejectedAfterSessionRevoked(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user, session := uuid.New(), uuid.New()
+	tk, _, err := b.tickets.Issue(context.Background(), user, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.users.revoked.Store(session, struct{}{})
+	_, resp, err := b.dial(t, tk, "")
+	if err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("dial = %v, %v; want HTTP 401", resp, err)
+	}
+}
+
+func TestTicketSessionCheckAgainstDB(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	su := realtime.StoreUsers{Queries: env.Queries}
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.Users = realtimeDBUsers{su} })
+	uid, _ := uuid.NewV7()
+	pgUID := pgtype.UUID{Bytes: uid, Valid: true}
+	if _, err := env.Queries.CreateUser(ctx, store.CreateUserParams{ID: pgUID, Email: uid.String() + "@example.test", DisplayName: "rt", Role: "player", Avatar: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	newSession := func() uuid.UUID {
+		sid, _ := uuid.NewV7()
+		_, err := env.Queries.CreateSession(ctx, store.CreateSessionParams{
+			ID: pgtype.UUID{Bytes: sid, Valid: true}, UserID: pgUID, TokenHash: sid[:],
+			ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sid
+	}
+	// positive control
+	active := newSession()
+	tk, _, _ := b.tickets.Issue(ctx, uid, active)
+	c, _, err := b.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("active session dial: %v", err)
+	}
+	readEvent(t, c)
+	// revoked
+	revoked := newSession()
+	if _, err := env.Queries.RevokeSession(ctx, store.RevokeSessionParams{
+		At: pgtype.Timestamptz{Time: time.Now(), Valid: true}, ID: pgtype.UUID{Bytes: revoked, Valid: true}, UserID: pgUID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tk, _, _ = b.tickets.Issue(ctx, uid, revoked)
+	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("revoked dial = %v, %v; want 401", resp, err)
+	}
+	// unknown session
+	tk, _, _ = b.tickets.Issue(ctx, uid, uuid.New())
+	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unknown dial = %v, %v; want 401", resp, err)
+	}
+}
+
+// realtimeDBUsers is the real StoreUsers (clock defaults to time.Now).
+type realtimeDBUsers struct{ realtime.StoreUsers }
+
+func TestJoinTopicAcrossInstances(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	c := a.connect(t, env, user)
+	readEvent(t, c)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	if err := b.bus.JoinTopic(ctx, user, topic); err != nil {
+		t.Fatal(err)
+	}
+	// The join is applied asynchronously on A, so publish until it lands.
+	got := make(chan *monarchv1.ServerEvent, 1)
+	go func() {
+		rctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_, msg, err := c.Read(rctx)
+		if err != nil {
+			got <- nil
+			return
+		}
+		var ev monarchv1.ServerEvent
+		_ = protojson.Unmarshal(msg, &ev)
+		got <- &ev
+	}()
+	var ev *monarchv1.ServerEvent
+loop:
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); {
+		if err := b.bus.Publish(ctx, topic, pointsEvent("joined")); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case ev = <-got:
+			break loop
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if ev == nil || ev.Topic != topic {
+		t.Fatalf("event = %v, want one on %s", ev, topic)
+	}
+	// Drain duplicates from the retry loop up to a sentinel on the user topic
+	// (Redis keeps publish order per subscriber connection). Never read with
+	// an expiring context: coder/websocket closes the connection when it fires.
+	awaitSentinel := func(what string, forbidden string) {
+		t.Helper()
+		if err := b.bus.Publish(ctx, realtime.UserTopic(user), pointsEvent("sentinel")); err != nil {
+			t.Fatal(err)
+		}
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		for {
+			_, msg, err := c.Read(rctx)
+			if err != nil {
+				t.Fatalf("%s: read: %v", what, err)
+			}
+			var e monarchv1.ServerEvent
+			if err := protojson.Unmarshal(msg, &e); err != nil {
+				t.Fatal(err)
+			}
+			if e.Topic == realtime.UserTopic(user) {
+				return
+			}
+			if e.Topic == forbidden {
+				t.Fatalf("%s: unexpected event on %s: %v", what, forbidden, &e)
+			}
+		}
+	}
+	awaitSentinel("drain", "")
+	if err := b.bus.LeaveTopic(ctx, user, topic); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.bus.Publish(ctx, topic, pointsEvent("after leave")); err != nil {
+		t.Fatal(err)
+	}
+	awaitSentinel("after leave", topic)
+}
+
+// lateJoinTopics simulates a game created while the connection is being set
+// up: during the lookup it triggers a JoinTopic it does not return.
+type lateJoinTopics struct {
+	bus   *realtime.Bus
+	topic string
+}
+
+func (l lateJoinTopics) UserTopics(ctx context.Context, user uuid.UUID) ([]string, error) {
+	if err := l.bus.JoinTopic(ctx, user, l.topic); err != nil {
+		return nil, err
+	}
+	time.Sleep(300 * time.Millisecond) // let the join be handled and subscribed
+	return nil, nil
+}
+
+func TestJoinDuringTopicLookupIsNotLost(t *testing.T) {
+	env := testenv.New(t)
+	topic := realtime.GameTopic(uuid.New())
+	b := newInstance(t, env, func(o *realtime.HubOptions) {
+		o.Topics = lateJoinTopics{bus: realtime.NewBus(env.Redis), topic: topic}
+	})
+	c := b.connect(t, env, uuid.New())
+	readEvent(t, c) // hello
+	if err := b.bus.Publish(context.Background(), topic, pointsEvent("late")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, c); ev.Topic != topic {
+		t.Fatalf("event = %v, want one on %s", ev, topic)
+	}
+}
+
+func TestInitialTopicsOnConnect(t *testing.T) {
+	env := testenv.New(t)
+	topic := realtime.GameTopic(uuid.New())
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.Topics = fakeTopics{topics: []string{topic}} })
+	c := b.connect(t, env, uuid.New())
+	readEvent(t, c) // hello
+	if err := b.bus.Publish(context.Background(), topic, pointsEvent("first")); err != nil {
+		t.Fatal(err)
+	}
+	if ev := readEvent(t, c); ev.Topic != topic || ev.Seq != 1 {
+		t.Fatalf("event = %v, want seq 1 on %s", ev, topic)
+	}
+}
+
+func TestPresenceSurvivesQuickReconnect(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	user := uuid.New()
+	for round := 0; round < 20; round++ {
+		old := b.connect(t, env, user)
+		readEvent(t, old)
+		_ = old.Close(websocket.StatusNormalClosure, "")
+		fresh := b.connect(t, env, user)
+		readEvent(t, fresh)
+		// wait for the old connection's unregister to finish
+		eventually(t, 2*time.Second, "old connection gone", func() bool { return b.hub.Connections() == 1 })
+		if on, _ := realtime.Online(context.Background(), env.Redis, user); !on {
+			t.Fatalf("round %d: false offline after reconnect", round)
+		}
+		_ = fresh.Close(websocket.StatusNormalClosure, "")
+		eventually(t, 2*time.Second, "all gone", func() bool { return b.hub.Connections() == 0 })
+	}
 }
 
 func TestPresenceRefreshed(t *testing.T) {

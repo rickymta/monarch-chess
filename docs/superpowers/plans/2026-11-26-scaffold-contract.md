@@ -65,7 +65,7 @@ api 8080 · metrics 9090 · postgres 5432 · redis 6379 · mailpit SMTP 1025 và
 - `backend-go/cmd/api`: chạy server.
 - `backend-go/cmd/migrate`: `migrate up|down|status`, dùng goose với migration nhúng (`embed`) từ `backend-go/db/migrations`.
 - Image `api` chứa cả `/app/api` và `/app/migrate`.
-- Công cụ Go (buf, protoc-gen-go, protoc-gen-connect-go, sqlc, goose, air) khai báo bằng `tool` trong `backend-go/go.mod`, chạy qua `go tool <name>`. Máy dev chỉ cần cài Go.
+- Công cụ Go (buf, sqlc, air) khai báo bằng `tool` trong `backend-go/tools.mod`, chạy qua `go tool -modfile=tools.mod <name>`. `protoc-gen-go` và `protoc-gen-connect-go` khai báo trong `backend-go/go.mod`. goose là thư viện (dependency thường trong `go.mod`), được `cmd/migrate` gọi, không phải tool. Máy dev chỉ cần cài Go.
 
 ## Make targets (ở thư mục gốc)
 | Target | Lệnh |

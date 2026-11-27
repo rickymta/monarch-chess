@@ -15,6 +15,8 @@ import (
 // UserLookup answers whether a user may open a connection.
 type UserLookup interface {
 	IsBanned(ctx context.Context, id uuid.UUID) (bool, error)
+	// SessionActive reports whether the session exists, is not revoked and has not expired.
+	SessionActive(ctx context.Context, sessionID uuid.UUID) (bool, error)
 }
 
 // StoreUsers is the PostgreSQL-backed UserLookup. Unknown users count as banned.
@@ -43,4 +45,23 @@ func (s StoreUsers) IsBanned(ctx context.Context, id uuid.UUID) (bool, error) {
 		now = s.Now()
 	}
 	return u.BannedUntil.Time.After(now), nil
+}
+
+// SessionActive implements UserLookup.
+func (s StoreUsers) SessionActive(ctx context.Context, sessionID uuid.UUID) (bool, error) {
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	_, err := s.Queries.GetActiveSession(ctx, store.GetActiveSessionParams{
+		ID:  pgtype.UUID{Bytes: sessionID, Valid: true},
+		Now: pgtype.Timestamptz{Time: now, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }

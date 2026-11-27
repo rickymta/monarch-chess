@@ -1,6 +1,10 @@
 package realtime
 
-import "github.com/google/uuid"
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
 
 // SystemTopic carries events for every connected client.
 const SystemTopic = "system"
@@ -16,6 +20,9 @@ const (
 // UserTopic is the private topic of one user.
 func UserTopic(id uuid.UUID) string { return "user:" + id.String() }
 
+// GameTopic is the topic of one game.
+func GameTopic(id uuid.UUID) string { return "game:" + id.String() }
+
 func eventChannel(topic string) string { return eventChannelPrefix + topic }
 
 func seqKey(topic string) string { return seqKeyPrefix + topic }
@@ -27,9 +34,18 @@ type ctlMessage struct {
 	Kind      string `json:"kind"`
 	UserID    string `json:"user_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	Topic     string `json:"topic,omitempty"`
 }
 
 const (
 	ctlDisconnectUser    = "disconnect_user"
 	ctlDisconnectSession = "disconnect_session"
+	ctlJoinTopic         = "join_topic"
+	ctlLeaveTopic        = "leave_topic"
 )
+
+// TopicLookup returns the extra topics a user is subscribed to when a
+// connection opens (for example the games they are playing).
+type TopicLookup interface {
+	UserTopics(ctx context.Context, userID uuid.UUID) ([]string, error)
+}

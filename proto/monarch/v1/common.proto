@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -58,13 +59,13 @@ enum Color {
 
 // TimeControl with both fields zero means unlimited (private rooms only).
 message TimeControl {
-  uint32 initial_seconds = 1;
-  uint32 increment_seconds = 2;
+  uint32 initial_seconds = 1 [(buf.validate.field).uint32.lte = 10800];
+  uint32 increment_seconds = 2 [(buf.validate.field).uint32.lte = 180];
 }
 
 message PageRequest {
   uint32 page = 1;
-  uint32 page_size = 2;
+  uint32 page_size = 2 [(buf.validate.field).uint32.lte = 50];
 }
 
 message PageInfo {
@@ -81,8 +82,18 @@ message UserSummary {
 }
 
 message Loadout {
-  string piece_set = 1;
-  string board_theme = 2;
+  string pieces_3d = 1 [(buf.validate.field).string.max_len = 64];
+  string pieces_2d = 2 [(buf.validate.field).string.max_len = 64];
+  string board = 3 [(buf.validate.field).string.max_len = 64];
+}
+
+// GameLoadout is the cosmetic set frozen on a game when it starts.
+message GameLoadout {
+  string white_pieces_3d = 1;
+  string white_pieces_2d = 2;
+  string black_pieces_3d = 3;
+  string black_pieces_2d = 4;
+  string board = 5;
 }
 
 message Clock {
@@ -122,6 +133,35 @@ message Game {
   repeated Move moves = 15;
   google.protobuf.Timestamp created_at = 16;
   google.protobuf.Timestamp updated_at = 17;
+  GameLoadout loadout = 18;
+  Color draw_offer = 19;
+  // category is UNSPECIFIED for unlimited games.
+  RatingCategory category = 20;
+}
+
+enum RankTier {
+  RANK_TIER_UNSPECIFIED = 0;
+  RANK_TIER_PAWN = 1;
+  RANK_TIER_KNIGHT = 2;
+  RANK_TIER_BISHOP = 3;
+  RANK_TIER_ROOK = 4;
+  RANK_TIER_QUEEN = 5;
+  RANK_TIER_KING = 6;
+}
+
+message Progress {
+  uint32 level = 1;
+  int64 xp = 2;
+  int64 xp_into_level = 3;
+  int64 xp_for_next_level = 4;
+}
+
+message SeasonRank {
+  RatingCategory category = 1;
+  RankTier tier = 2;
+  uint32 division = 3;
+  int32 points = 4;
+  uint32 games = 5;
 }
 
 message Empty {}

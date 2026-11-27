@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -26,21 +27,24 @@ type CatalogKind int32
 
 const (
 	CatalogKind_CATALOG_KIND_UNSPECIFIED CatalogKind = 0
-	CatalogKind_CATALOG_KIND_PIECE_SET   CatalogKind = 1
-	CatalogKind_CATALOG_KIND_BOARD_THEME CatalogKind = 2
+	CatalogKind_CATALOG_KIND_PIECES_3D   CatalogKind = 1
+	CatalogKind_CATALOG_KIND_PIECES_2D   CatalogKind = 2
+	CatalogKind_CATALOG_KIND_BOARD       CatalogKind = 3
 )
 
 // Enum value maps for CatalogKind.
 var (
 	CatalogKind_name = map[int32]string{
 		0: "CATALOG_KIND_UNSPECIFIED",
-		1: "CATALOG_KIND_PIECE_SET",
-		2: "CATALOG_KIND_BOARD_THEME",
+		1: "CATALOG_KIND_PIECES_3D",
+		2: "CATALOG_KIND_PIECES_2D",
+		3: "CATALOG_KIND_BOARD",
 	}
 	CatalogKind_value = map[string]int32{
 		"CATALOG_KIND_UNSPECIFIED": 0,
-		"CATALOG_KIND_PIECE_SET":   1,
-		"CATALOG_KIND_BOARD_THEME": 2,
+		"CATALOG_KIND_PIECES_3D":   1,
+		"CATALOG_KIND_PIECES_2D":   2,
+		"CATALOG_KIND_BOARD":       3,
 	}
 )
 
@@ -80,6 +84,8 @@ type CatalogItem struct {
 	Enabled       bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	SortOrder     int32                  `protobuf:"varint,6,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
 	Owned         bool                   `protobuf:"varint,7,opt,name=owned,proto3" json:"owned,omitempty"`
+	IsDefault     bool                   `protobuf:"varint,8,opt,name=is_default,json=isDefault,proto3" json:"is_default,omitempty"`
+	RewardOnly    bool                   `protobuf:"varint,9,opt,name=reward_only,json=rewardOnly,proto3" json:"reward_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -159,6 +165,20 @@ func (x *CatalogItem) GetSortOrder() int32 {
 func (x *CatalogItem) GetOwned() bool {
 	if x != nil {
 		return x.Owned
+	}
+	return false
+}
+
+func (x *CatalogItem) GetIsDefault() bool {
+	if x != nil {
+		return x.IsDefault
+	}
+	return false
+}
+
+func (x *CatalogItem) GetRewardOnly() bool {
+	if x != nil {
+		return x.RewardOnly
 	}
 	return false
 }
@@ -524,7 +544,7 @@ var File_monarch_v1_shop_proto protoreflect.FileDescriptor
 const file_monarch_v1_shop_proto_rawDesc = "" +
 	"\n" +
 	"\x15monarch/v1/shop.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xc3\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x83\x02\n" +
 	"\vCatalogItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.monarch.v1.CatalogKindR\x04kind\x12\x12\n" +
@@ -533,7 +553,11 @@ const file_monarch_v1_shop_proto_rawDesc = "" +
 	"\aenabled\x18\x05 \x01(\bR\aenabled\x12\x1d\n" +
 	"\n" +
 	"sort_order\x18\x06 \x01(\x05R\tsortOrder\x12\x14\n" +
-	"\x05owned\x18\a \x01(\bR\x05owned\"\x9d\x01\n" +
+	"\x05owned\x18\a \x01(\bR\x05owned\x12\x1d\n" +
+	"\n" +
+	"is_default\x18\b \x01(\bR\tisDefault\x12\x1f\n" +
+	"\vreward_only\x18\t \x01(\bR\n" +
+	"rewardOnly\"\x9d\x01\n" +
 	"\x10PointTransaction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05delta\x18\x02 \x01(\x03R\x05delta\x12\x16\n" +
@@ -543,10 +567,10 @@ const file_monarch_v1_shop_proto_rawDesc = "" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x14\n" +
 	"\x12ListCatalogRequest\"D\n" +
 	"\x13ListCatalogResponse\x12-\n" +
-	"\x05items\x18\x01 \x03(\v2\x17.monarch.v1.CatalogItemR\x05items\"%\n" +
+	"\x05items\x18\x01 \x03(\v2\x17.monarch.v1.CatalogItemR\x05items\".\n" +
 	"\n" +
-	"BuyRequest\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"T\n" +
+	"BuyRequest\x12 \n" +
+	"\aitem_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06itemId\"T\n" +
 	"\vBuyResponse\x12+\n" +
 	"\x04item\x18\x01 \x01(\v2\x17.monarch.v1.CatalogItemR\x04item\x12\x18\n" +
 	"\abalance\x18\x02 \x01(\x03R\abalance\"E\n" +
@@ -555,11 +579,12 @@ const file_monarch_v1_shop_proto_rawDesc = "" +
 	"\x17GetPointHistoryResponse\x12@\n" +
 	"\ftransactions\x18\x01 \x03(\v2\x1c.monarch.v1.PointTransactionR\ftransactions\x12(\n" +
 	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\x12\x18\n" +
-	"\abalance\x18\x03 \x01(\x03R\abalance*e\n" +
+	"\abalance\x18\x03 \x01(\x03R\abalance*{\n" +
 	"\vCatalogKind\x12\x1c\n" +
 	"\x18CATALOG_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16CATALOG_KIND_PIECE_SET\x10\x01\x12\x1c\n" +
-	"\x18CATALOG_KIND_BOARD_THEME\x10\x022\xf1\x01\n" +
+	"\x16CATALOG_KIND_PIECES_3D\x10\x01\x12\x1a\n" +
+	"\x16CATALOG_KIND_PIECES_2D\x10\x02\x12\x16\n" +
+	"\x12CATALOG_KIND_BOARD\x10\x032\xf1\x01\n" +
 	"\vShopService\x12N\n" +
 	"\vListCatalog\x12\x1e.monarch.v1.ListCatalogRequest\x1a\x1f.monarch.v1.ListCatalogResponse\x126\n" +
 	"\x03Buy\x12\x16.monarch.v1.BuyRequest\x1a\x17.monarch.v1.BuyResponse\x12Z\n" +

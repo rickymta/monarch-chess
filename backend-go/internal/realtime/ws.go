@@ -27,6 +27,7 @@ type conn struct {
 	userID    uuid.UUID
 	sessionID uuid.UUID
 	send      chan []byte
+	topics    map[string]struct{} // guarded by Hub.mu
 
 	kickOnce sync.Once
 	kicked   chan struct{}
@@ -35,7 +36,7 @@ type conn struct {
 }
 
 func newConn(userID, sessionID uuid.UUID, buf int) *conn {
-	return &conn{userID: userID, sessionID: sessionID, send: make(chan []byte, buf), kicked: make(chan struct{})}
+	return &conn{userID: userID, sessionID: sessionID, send: make(chan []byte, buf), topics: map[string]struct{}{}, kicked: make(chan struct{})}
 }
 
 // kick asks the writer to close the connection with code; first call wins.
@@ -80,6 +81,16 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.o.Log.Error("realtime: redeem ticket", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	active, err := h.o.Users.SessionActive(r.Context(), sessionID)
+	if err != nil {
+		h.o.Log.Error("realtime: session lookup", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if !active {
+		http.Error(w, "invalid ticket", http.StatusUnauthorized)
 		return
 	}
 	banned, err := h.o.Users.IsBanned(r.Context(), userID)
@@ -127,6 +138,24 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	}
 	defer h.wg.Done()
 	defer h.unregister(c)
+
+	// The connection is visible to join_topic now, so a join that lands while
+	// the lookup runs is applied; the lookup result is added idempotently.
+	if h.o.Topics != nil {
+		extra, err := h.o.Topics.UserTopics(ctx, userID)
+		if err != nil {
+			h.o.Log.Error("realtime: user topics", "err", err)
+			_ = ws.Close(websocket.StatusInternalError, "internal error")
+			return
+		}
+		more, err := h.addConnTopics(ctx, c, extra)
+		if err != nil {
+			h.o.Log.Error("realtime: subscribe user topics", "err", err)
+			_ = ws.Close(websocket.StatusInternalError, "internal error")
+			return
+		}
+		ready = append(ready, more...)
+	}
 
 	// Do not release the hello until Redis confirmed the subscriptions, so an
 	// event published after the client saw hello is never missed.
