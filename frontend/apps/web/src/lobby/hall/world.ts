@@ -55,8 +55,10 @@ import {
   type Obstacle,
   type PointerSample,
 } from "./controls";
+import { doorSpot } from "../scenes/door";
+import { createSceneSwitch, type InteriorInfo } from "../scenes/scene-switch";
 import type { PodiumFigure } from "./podium";
-import { buildProp, PAD_HEIGHT } from "./props";
+import { buildProp, PAD_HEIGHT, padYaw } from "./props";
 
 export interface HallOptions {
   zones: readonly LobbyZone[];
@@ -84,6 +86,11 @@ export interface HallOptions {
   }): void;
   /** A podium figure was tapped. */
   onPodiumPick?(userId: string): void;
+  /**
+   * The player is inside an interior zone scene (after the fade, with where the board and the NPC
+   * are on screen), or back in the hall (null). Also fired when the layout changes (resize).
+   */
+  onInterior?(info: InteriorInfo | null): void;
   /** The GPU dropped the WebGL context (the hall stops drawing). */
   onContextLost?(): void;
 }
@@ -98,6 +105,8 @@ export interface HallHandle {
   setInset(right: number, bottom: number): void;
   /** Sets who stands on the leaderboard podium (no-op if the hall has no podium zone). */
   setPodium(figures: readonly PodiumFigure[]): void;
+  /** Leaves the interior scene of the current zone (fade back to the hall); no-op elsewhere. */
+  exitZone(): void;
   focus(): void;
   dispose(): void;
 }
@@ -481,6 +490,8 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   let stuck = 0;
   let speedNow = 0;
   let zoneId: string | null = null;
+  /** A zone to walk to once the hall is showing again (asked for while inside another). */
+  let pendingWalk: string | null = null;
   const keys: Keys = { forward: false, back: false, left: false, right: false };
 
   let needsDraw = true;
@@ -529,6 +540,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     if (!dir || shouldIgnoreKeys(e, host)) return;
     // Keys aimed at the page body only drive the hall while it is on screen.
     if (e.target === document.body && (document.hidden || !visible)) return;
+    if (sw.locked) return;
     e.preventDefault();
     keys[dir as Dir] = true;
     endWalk();
@@ -563,6 +575,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     down = null;
     if (!d || d.id !== e.pointerId || d.button !== 0) return;
     if (!isTap(d, { x: e.clientX, y: e.clientY, t: performance.now() })) return;
+    if (sw.locked) return;
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -579,7 +592,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   let hoverAt = 0;
   let hovering = false;
   const onPointerMove = (e: PointerEvent) => {
-    if (e.pointerType === "touch" || e.buttons !== 0) return;
+    if (e.pointerType === "touch" || e.buttons !== 0 || sw.locked) return;
     const t = performance.now();
     if (t - hoverAt < 80) return;
     hoverAt = t;
@@ -607,6 +620,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   controls.addEventListener("start", () => {
     interacting = true;
     camGoal = null;
+    distGoal = null;
     kick();
   });
   controls.addEventListener("end", () => (interacting = false));
@@ -620,11 +634,90 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     camera.aspect = width / height;
     applyInset();
     camera.updateProjectionMatrix();
+    resizeHooks.forEach((h) => h());
     needsDraw = true;
     kick();
   };
+  const resizeHooks: (() => void)[] = [];
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : undefined;
   ro?.observe(host);
+
+  // ---- Zone interiors (scene switch) -----------------------------------------------------------
+  let currentLook = opts.look;
+  const fly = {
+    cam: new Vector3(),
+    tgt: new Vector3(),
+    goal: new Vector3(),
+    offset: new Vector3(),
+  };
+  /** Remembers the camera so the fly can be played over it, aimed at `zone`'s pad. */
+  function beginFly(z: LobbyZone) {
+    fly.cam.copy(camera.position);
+    fly.tgt.copy(controls.target);
+    fly.offset.copy(camera.position).sub(controls.target);
+    fly.goal.set(z.center[0], 1.4, z.center[1]);
+  }
+  function applyFly(k: number) {
+    if (k <= 0) return;
+    camera.position.lerpVectors(fly.cam, fly.goal, 0.45 * k);
+    controls.target.lerpVectors(fly.tgt, fly.goal, k * 0.8);
+    camera.lookAt(controls.target);
+  }
+  const sw = createSceneSwitch({
+    renderer,
+    host,
+    quality: opts.quality,
+    getLook: () => currentLook,
+    getSize: () => ({ w: width, h: height }),
+    onInterior: (info) => opts.onInterior?.(info),
+    onLeave: (z) => {
+      // Back in the hall: stand at the zone's door, facing the hall, camera right behind.
+      const door = doorSpot(z);
+      pos.x = door.x;
+      pos.z = door.z;
+      facing = door.yaw;
+      character.root.rotation.y = door.yaw;
+      character.root.position.set(pos.x, 0, pos.z);
+      controls.target.set(pos.x, TARGET_HEIGHT, pos.z);
+      camera.position.copy(controls.target).add(fly.offset);
+      beginFly(z);
+      camGoal = null;
+      zoneId = null;
+      opts.onZoneChange(null);
+    },
+  });
+  function startEnter(z: LobbyZone) {
+    clearKeys();
+    endWalk();
+    camGoal = null;
+    beginFly(z);
+    sw.enter(z);
+    needsDraw = true;
+  }
+  resizeHooks.push(() => sw.resize());
+
+  // ---- Open zone camera -------------------------------------------------------------------------
+  /** Distance to restore when leaving an open zone; null while not zoomed in. */
+  let distBefore: number | null = null;
+  let distGoal: number | null = null;
+  const aim = { x: 0, z: 0, goalX: 0, goalZ: 0 };
+  const OPEN_DISTANCE = 8;
+  function enterOpenZone(z: LobbyZone | undefined) {
+    if (z && z.scene === "open") {
+      if (distBefore === null) {
+        distBefore = camera.position.distanceTo(controls.target);
+      }
+      distGoal = OPEN_DISTANCE;
+      // Look a little past the player, at the podium behind them.
+      const yaw = padYaw(z);
+      aim.goalX = -Math.sin(yaw) * 1.6;
+      aim.goalZ = -Math.cos(yaw) * 1.6;
+    } else if (distBefore !== null) {
+      distGoal = distBefore;
+      distBefore = null;
+      aim.goalX = aim.goalZ = 0;
+    }
+  }
 
   // ---- Loop ---------------------------------------------------------------------------------
   const io =
@@ -675,8 +768,37 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     last = now;
     acc += dt;
 
+    // Scene switch: the transition clock runs on real frames; swaps happen under the black cover.
+    const wasLocked = sw.locked;
+    const stepped = sw.step(dt);
+    controls.enabled = !sw.locked;
+    if (sw.locked !== wasLocked || stepped.finished) needsDraw = true;
+    if (stepped.finished && pendingWalk) {
+      if (sw.state.phase === "interior") sw.exit();
+      else if (sw.state.phase === "hall") {
+        const id = pendingWalk;
+        pendingWalk = null;
+        const z = opts.zones.find((x) => x.id === id);
+        if (z) setTarget(z.center[0], z.center[1]);
+      }
+    }
+    if (sw.visible() === "interior") {
+      // Inside a zone's room: same idle cadence as the hall.
+      if (!sw.busy && !needsDraw && now - lastDraw < IDLE_FRAME_MS) {
+        kick();
+        return;
+      }
+      sw.draw(acc);
+      acc = 0;
+      lastDraw = now;
+      needsDraw = false;
+      kick();
+      return;
+    }
+    const hallBusy = sw.busy;
+
     // Movement.
-    const dir = moveVector(keys, camYaw());
+    const dir = hallBusy ? { x: 0, z: 0 } : moveVector(keys, camYaw());
     let dx = 0;
     let dz = 0;
     let want = false;
@@ -684,7 +806,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       dx = dir.x;
       dz = dir.z;
       want = true;
-    } else if (target) {
+    } else if (target && !hallBusy) {
       // Bend the path around the statue, columns and props instead of walking into them.
       const goal = steerAround(pos, target, PLAYER_RADIUS, obstacles);
       const s = stepToward(pos, goal, SPEED * dt);
@@ -716,23 +838,29 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     speedNow = dt > 0 ? moved / dt : 0;
     character.root.position.set(pos.x, 0, pos.z);
 
-    const id = zoneAt(pos.x, pos.z, opts.zones)?.id ?? null;
+    const id = hallBusy ? zoneId : (zoneAt(pos.x, pos.z, opts.zones)?.id ?? null);
     if (id !== zoneId) {
       zoneId = id;
       opts.onZoneChange(id);
       if (id) actors.enterZone(id);
-      // Walking in by click: swing the camera round to face the zone's props. Never while the
-      // keys steer, since they move relative to the camera.
-      const zone = id && target ? opts.zones.find((z) => z.id === id) : undefined;
-      if (zone) camGoal = zoneViewYaw(zone.center);
+      const entered = id ? opts.zones.find((z) => z.id === id) : undefined;
+      enterOpenZone(entered);
+      if (entered?.scene === "interior") startEnter(entered);
+      // Walking in by click: swing the camera round to face the zone's props (an open zone's
+      // podium faces the camera). Never while the keys steer, since they move relative to it.
+      else if (entered && target) {
+        camGoal = entered.scene === "open" ? padYaw(entered) : zoneViewYaw(entered.center);
+      }
     }
 
     // Camera follows the character, keeping its offset.
     const k = 1 - Math.exp(-9 * dt);
-    const fx = (pos.x - controls.target.x) * k;
+    aim.x += (aim.goalX - aim.x) * k;
+    aim.z += (aim.goalZ - aim.z) * k;
+    const fx = (pos.x + aim.x - controls.target.x) * k;
     const fy = (TARGET_HEIGHT - controls.target.y) * k;
-    const fz = (pos.z - controls.target.z) * k;
-    const following = Math.abs(fx) + Math.abs(fz) > 1e-4;
+    const fz = (pos.z + aim.z - controls.target.z) * k;
+    const following = !hallBusy && Math.abs(fx) + Math.abs(fz) > 1e-4;
     if (following) {
       controls.target.x += fx;
       controls.target.y += fy;
@@ -742,7 +870,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       camera.position.z += fz;
     }
     let turning = false;
-    if (camGoal !== null) {
+    if (camGoal !== null && !hallBusy) {
       const d = angleDelta(camYaw(), camGoal);
       if (Math.abs(d) < 0.004) camGoal = null;
       else {
@@ -756,6 +884,24 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
         turning = true;
       }
     }
+    if (distGoal !== null && !hallBusy) {
+      const ox = camera.position.x - controls.target.x;
+      const oy = camera.position.y - controls.target.y;
+      const oz = camera.position.z - controls.target.z;
+      const len = Math.hypot(ox, oy, oz);
+      let next = len + (distGoal - len) * (1 - Math.exp(-3 * dt));
+      if (Math.abs(next - distGoal) < 0.02) {
+        next = distGoal;
+        distGoal = null;
+      }
+      const f = len > 1e-6 ? next / len : 1;
+      camera.position.set(
+        controls.target.x + ox * f,
+        controls.target.y + oy * f,
+        controls.target.z + oz * f,
+      );
+      turning = true;
+    }
     if (inset.x !== inset.goalX || inset.y !== inset.goalY) {
       const ki = 1 - Math.exp(-8 * dt);
       inset.x += (inset.goalX - inset.x) * ki;
@@ -766,7 +912,8 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       camera.updateProjectionMatrix();
       turning = true;
     }
-    controls.update();
+    if (hallBusy) applyFly(sw.fly());
+    else controls.update();
 
     // Marker: pulses while walking to a click target, fades out after arrival.
     if (marker.visible) {
@@ -779,7 +926,14 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     const markerActive = marker.visible;
 
     const active =
-      want || moved > 0 || following || turning || interacting || markerActive || needsDraw;
+      want ||
+      moved > 0 ||
+      following ||
+      turning ||
+      interacting ||
+      markerActive ||
+      needsDraw ||
+      hallBusy;
     if (!active && now - lastDraw < IDLE_FRAME_MS) {
       kick();
       return;
@@ -816,6 +970,8 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     setLook(look) {
       if (disposed) return;
       character.setLook(look);
+      currentLook = look;
+      sw.setLook(look);
       character.root.traverse((o) => {
         (o as Mesh).castShadow = high && (o as Mesh).castShadow;
       });
@@ -825,9 +981,22 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     walkTo(id) {
       if (disposed) return;
       const z = opts.zones.find((x) => x.id === id);
-      if (z) {
-        clearKeys();
-        setTarget(z.center[0], z.center[1]);
+      if (!z) return;
+      clearKeys();
+      if (sw.state.phase === "hall") setTarget(z.center[0], z.center[1]);
+      else {
+        // Inside (or fading into) a zone: go back to the hall first, then walk.
+        pendingWalk = id;
+        if (sw.state.phase === "interior") sw.exit();
+        needsDraw = true;
+        kick();
+      }
+    },
+    exitZone() {
+      if (disposed) return;
+      if (sw.exit()) {
+        needsDraw = true;
+        kick();
       }
     },
     setInset(right, bottom) {
@@ -862,6 +1031,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       io?.disconnect();
       controls.dispose();
       character.dispose();
+      sw.dispose();
       actors.dispose();
       props.forEach((p) => p.dispose());
       if (statueResources) {

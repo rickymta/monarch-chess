@@ -59,11 +59,9 @@
   display: block;
 }
 
+/* The label of the zone the player stands in would sit over its podium plates. */
 .lobby-hall__label[data-active="true"] {
-  border-color: var(--color-primary);
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent),
-    0 2px 12px rgb(0 0 0 / 0.5);
+  display: none;
 }
 
 .lobby-hall__name {

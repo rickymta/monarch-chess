@@ -4,6 +4,8 @@ import { hasWebGL } from "@/board/use-board-mode";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { useMe } from "@/lib/auth";
 import { useAvatarLook } from "../avatar";
+import { ZoneInterior } from "../scenes/zone-interior";
+import type { InteriorInfo } from "../scenes/scene-switch";
 import { ZONE_ICONS } from "../zone-icons";
 import { onZoneRequest } from "../zone-request";
 import { ZonePanelFrame } from "../zone-panel-frame";
@@ -73,6 +75,8 @@ export default function LobbyHall({
   };
 
   const [ready, setReady] = useState(false);
+  // Set while the player is inside an interior zone scene (see `scenes/`).
+  const [interior, setInterior] = useState<InteriorInfo | null>(null);
   // The zone the character stands in, and the zone (from the URL) it is still walking to.
   const [standing, setStanding] = useState<string | null>(null);
   const standingRef = useRef<string | null>(null);
@@ -119,6 +123,7 @@ export default function LobbyHall({
           cur.onSelectZone(undefined);
         }
       },
+      onInterior: setInterior,
       onWalkEnd: () => {
         pendingRef.current = null;
       },
@@ -183,7 +188,10 @@ export default function LobbyHall({
 
   const zone = LOBBY_ZONES.find((z) => z.id === zoneId);
   const standingZone = LOBBY_ZONES.find((z) => z.id === standing);
-  const panelOpen = !!zone;
+  // Interior zones show their panel inside their own scene; only open zones use the drawer.
+  const openZone = zone?.scene === "open" ? zone : undefined;
+  const panelOpen = !!openZone;
+  const interiorZone = LOBBY_ZONES.find((z) => z.id === interior?.zoneId);
 
   // Walk to a zone and remember it, so zones crossed on the way do not change the panel. The
   // pending mark is set after `walkTo`: the old target ending must not clear it.
@@ -250,7 +258,7 @@ export default function LobbyHall({
     ro.observe(panel);
     ro.observe(host);
     return () => ro.disconnect();
-  }, [panelOpen, ready, zone?.id]);
+  }, [panelOpen, ready, openZone?.id]);
 
   const closePanel = () => {
     onSelectZone(undefined);
@@ -284,7 +292,7 @@ export default function LobbyHall({
         </div>
       ) : null}
 
-      <div className="lobby-hall__labels">
+      <div className="lobby-hall__labels" style={interior ? { display: "none" } : undefined}>
         {LOBBY_ZONES.map((z) => {
           const Icon = ZONE_ICONS[z.icon];
           return (
@@ -313,10 +321,10 @@ export default function LobbyHall({
         <div ref={nameRef} className="lobby-hall__name" style={{ visibility: "hidden" }}>
           {playerName}
         </div>
-        <HallExtras ref={extrasRef} figures={figures} activeId={zoneId ?? null} />
+        <HallExtras ref={extrasRef} figures={figures} activeId={openZone?.id ?? null} />
       </div>
 
-      <div className="lobby-hall__hud">
+      <div className="lobby-hall__hud" style={interior ? { display: "none" } : undefined}>
         <p className="lobby-hall__hint">
           {touch
             ? "Chạm sàn để đi · kéo để xoay"
@@ -340,10 +348,19 @@ export default function LobbyHall({
         {standingZone ? `Bạn đang ở khu ${standingZone.title}` : ""}
       </p>
 
-      {zone ? (
+      {interior && interiorZone ? (
+        <ZoneInterior
+          key={interiorZone.id}
+          zone={interiorZone}
+          layout={interior.layout}
+          onExit={() => handleRef.current?.exitZone()}
+        />
+      ) : null}
+
+      {openZone ? (
         <ZonePanelFrame
-          key={zone.id}
-          zone={zone}
+          key={openZone.id}
+          zone={openZone}
           onClose={closePanel}
           panelRef={panelRef}
           headingRef={headingRef}

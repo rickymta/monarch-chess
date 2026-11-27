@@ -27,6 +27,7 @@ vi.mock("./world", () => ({
       walkTo: vi.fn(),
       setInset: vi.fn(),
       setPodium: vi.fn(),
+      exitZone: vi.fn(),
       focus: vi.fn(),
       dispose: vi.fn(),
     };
@@ -58,6 +59,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const [A, B, C] = [LOBBY_ZONES[0].id, LOBBY_ZONES[1].id, LOBBY_ZONES[2].id];
+// Interior zones show their panel inside their own scene; only the open zone uses the drawer.
+const OPEN = LOBBY_ZONES.find((z) => z.scene === "open")!.id;
+const D = LOBBY_ZONES.find((z) => z.id !== OPEN && z.id !== A && z.id !== B)!.id;
 
 const transport = () => {
   const me = create(MeSchema, { user: create(UserSummarySchema, { id: "u1", displayName: "An" }) });
@@ -102,18 +106,18 @@ it("leaving the open zone closes the panel", async () => {
 });
 
 it("a requested walk ignores zones crossed on the way and keeps the target open", async () => {
-  const { khu, walkTo } = await mount(`/?khu=${A}`);
-  await enter(A);
+  const { khu, walkTo } = await mount(`/?khu=${OPEN}`);
+  await enter(OPEN);
   await act(async () => requestZone(B, { keyboard: false }));
   expect(walkTo).toHaveBeenLastCalledWith(B);
   await enter(null);
-  await enter(C);
+  await enter(D);
   await enter(null);
   await enter(B);
-  await waitFor(() => expect(khu()).toBe(A)); // the menu link was not clicked: URL untouched
+  await waitFor(() => expect(khu()).toBe(OPEN)); // the menu link was not clicked: URL untouched
   expect(screen.queryByRole("region", { name: /Bảng khu/ })).toBeInTheDocument();
-  // Crossing C did not select it.
-  expect(khu()).not.toBe(C);
+  // Crossing D did not select it.
+  expect(khu()).not.toBe(D);
 });
 
 it("onWalkEnd clears the pending walk so a later zone entry selects again", async () => {
@@ -135,7 +139,7 @@ it("requesting the zone already in the URL walks again", async () => {
 });
 
 it("Escape and the close button clear the open zone", async () => {
-  const { khu } = await mount(`/?khu=${A}`);
+  const { khu } = await mount(`/?khu=${OPEN}`);
   const region = await screen.findByRole("region", { name: /Bảng khu/ });
   fireEvent.keyDown(within(region).getByRole("button", { name: "Đóng bảng" }), { key: "Escape" });
   await waitFor(() => expect(khu()).toBeUndefined());
@@ -143,16 +147,40 @@ it("Escape and the close button clear the open zone", async () => {
 });
 
 it("the close button clears the open zone", async () => {
-  const { khu } = await mount(`/?khu=${B}`);
+  const { khu } = await mount(`/?khu=${OPEN}`);
   fireEvent.click(await screen.findByRole("button", { name: "Đóng bảng" }));
   await waitFor(() => expect(khu()).toBeUndefined());
 });
 
 it("a keyboard request focuses the panel heading, a mouse request does not", async () => {
-  await mount(`/?khu=${A}`);
-  const h = heading(A);
-  await act(async () => requestZone(A, { keyboard: false }));
+  await mount(`/?khu=${OPEN}`);
+  const h = heading(OPEN);
+  await act(async () => requestZone(OPEN, { keyboard: false }));
   expect(h).not.toHaveFocus();
-  await act(async () => requestZone(A, { keyboard: true }));
+  await act(async () => requestZone(OPEN, { keyboard: true }));
   expect(h).toHaveFocus();
+});
+
+it("shows an interior zone's panel only inside its scene, and leaves through exitZone", async () => {
+  const { khu } = await mount("/");
+  await enter(A);
+  await waitFor(() => expect(khu()).toBe(A));
+  // Fading into the room: no drawer, no dialog yet.
+  expect(screen.queryByRole("region", { name: /Bảng khu/ })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  act(() =>
+    world.opts!.onInterior!({
+      zoneId: A,
+      layout: { board: { x: 0, y: 0, w: 400, h: 200 }, npc: { x: 300, y: 300 } },
+    }),
+  );
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: /Bảng khu/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Quay lại sảnh" }));
+  expect(world.handle!.exitZone).toHaveBeenCalled();
+  // The hall reports the exit: the URL drops the zone and the room goes away.
+  await enter(null);
+  act(() => world.opts!.onInterior!(null));
+  await waitFor(() => expect(khu()).toBeUndefined());
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
