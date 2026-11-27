@@ -68,7 +68,7 @@ it("verifies the email once for the token in the URL", async () => {
     service(AuthService, { verifyEmail });
     service(AccountService, { getMe: guest });
   });
-  renderApp("/xac-minh-email?token=abc", transport);
+  renderApp("/xac-minh-email?token=abc", transport, { strict: true });
   expect(await screen.findByText("Đã xác minh email")).toBeInTheDocument();
   expect(verifyEmail).toHaveBeenCalledTimes(1);
   expect(verifyEmail).toHaveBeenCalledWith(
