@@ -18,6 +18,7 @@ import { Role } from "@/lib/role";
 import { DashboardPage } from "@/pages/dashboard";
 import { GameDetailPage } from "@/pages/games/game-detail";
 import { GamesPage } from "@/pages/games/games-page";
+import { ChatPage } from "@/pages/chat/chat-page";
 import { AuditPage } from "@/pages/audit/audit-page";
 import { LoginPage } from "@/pages/login";
 import { ProgressionPage } from "@/pages/progression/progression-page";
@@ -72,6 +73,17 @@ const routeTree = rootRoute.addChildren([
     page("/games", Role.MODERATOR, <GamesPage />),
     page("/games/$id", Role.MODERATOR, <GameDetailPage />),
     page("/reports", Role.MODERATOR, <ReportsPage />),
+    createRoute({
+      getParentRoute: () => layoutRoute,
+      path: "/chat",
+      validateSearch: (s: Record<string, unknown>): { user?: string } =>
+        typeof s.user === "string" && s.user ? { user: s.user } : {},
+      component: () => (
+        <RoleGate min={Role.MODERATOR}>
+          <ChatPage />
+        </RoleGate>
+      ),
+    }),
     page("/shop", Role.ADMIN, <ShopPage />),
     page("/settings", Role.ADMIN, <SettingsPage />),
     createRoute({

@@ -213,3 +213,20 @@ describe("reports queue", () => {
     expect(screen.getByText("Trang 1 / 1")).toBeInTheDocument();
   });
 });
+
+describe("reports with chat message", () => {
+  it("shows the reported chat body as plain text", async () => {
+    renderAdmin(
+      "/admin/reports",
+      setup({
+        reports: () => ({
+          reports: [mkReport({ chatMessageId: "m1", chatBody: "<b>xấu</b> quá" })],
+          total: 1,
+        }),
+      }),
+    );
+    const quote = await screen.findByText(/Tin nhắn bị báo cáo/);
+    expect(quote).toHaveTextContent("<b>xấu</b> quá");
+    expect(quote.querySelector("b")).toBeNull();
+  });
+});
