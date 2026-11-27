@@ -25,7 +25,7 @@ import { useWatchGame } from "./use-watch-game";
 const isNotFound = (err: unknown) => err instanceof ConnectError && err.code === Code.NotFound;
 
 export function GamePage({ id }: { id: string }) {
-  const { me, isLoading: meLoading } = useMe();
+  const { me, isLoading: meLoading, isGuest } = useMe();
   const navigate = useNavigate();
   const { game, isLoading, error, makeMove, pendingUci } = useGame(id);
   const post = usePostGame(id);
@@ -40,11 +40,19 @@ export function GamePage({ id }: { id: string }) {
   const active = game?.status === GameStatus.ACTIVE;
   const timed = hasTimeLimit(game?.timeControl);
   // Not seated and the player query settled: watch live instead of playing.
-  const spectator = !!game && !meLoading && myColor === Color.UNSPECIFIED;
+  // A refetching `getMe` drops its error (so `isGuest` blips off, and re-mounted observers
+  // refetch it again): remember that this viewer is a guest instead of flapping.
+  const [sawGuest, setSawGuest] = useState(false);
+  if (isGuest && !sawGuest) setSawGuest(true);
+  const guest = isGuest || sawGuest;
+  const meSettled = !!me || guest || !meLoading;
+  const spectator = !!game && meSettled && (me ? myColor === Color.UNSPECIFIED : guest);
   useWatchGame(id, spectator && active);
   const now = useNow(100, active && (timed || (game?.moves.length ?? 0) < 2));
 
-  if (isLoading) return <p className="text-center text-muted-foreground">Đang tải ván…</p>;
+  // Until GetMe settles nobody knows whether the viewer is seated: show no player UI yet.
+  if (isLoading || !meSettled)
+    return <p className="text-center text-muted-foreground">Đang tải ván…</p>;
   if (!game) {
     return (
       <Card className="mx-auto max-w-md text-center">
@@ -126,12 +134,12 @@ export function GamePage({ id }: { id: string }) {
         ) : !waiting ? (
           spectator ? (
             <SpectatorPanel game={game} />
-          ) : (
+          ) : myColor !== Color.UNSPECIFIED ? (
             <GameActions game={game} myColor={myColor} />
-          )
+          ) : null
         ) : null}
       </div>
-      {over && dialogOpen && !spectator ? (
+      {over && dialogOpen && myColor !== Color.UNSPECIFIED ? (
         <ResultDialog
           game={game}
           myColor={myColor}

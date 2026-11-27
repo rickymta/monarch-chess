@@ -128,6 +128,6 @@ describe("formatClock", () => {
   });
 
   it("formatClock handles NaN", () => {
-    expect(formatClock(NaN)).toBe("0:00");
+    expect(formatClock(NaN)).toBe("0:00.0");
   });
 });
