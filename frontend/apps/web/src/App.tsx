@@ -3,6 +3,7 @@ import { TransportProvider } from "@connectrpc/connect-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { ToastProvider } from "@/components/toast";
+import { RealtimeProvider } from "@/realtime/realtime-provider";
 import type { createAppRouter } from "@/router";
 
 type AppRouter = ReturnType<typeof createAppRouter>;
@@ -14,7 +15,9 @@ export function App({ router, transport }: { router: AppRouter; transport?: Tran
     <TransportProvider transport={transport ?? routerTransport}>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <RouterProvider router={router} />
+          <RealtimeProvider>
+            <RouterProvider router={router} />
+          </RealtimeProvider>
         </ToastProvider>
       </QueryClientProvider>
     </TransportProvider>

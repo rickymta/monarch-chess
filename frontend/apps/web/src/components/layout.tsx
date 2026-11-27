@@ -10,6 +10,7 @@ import { VerifyBanner } from "@/components/verify-banner";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { useAnnouncement } from "@/realtime/realtime-provider";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -72,6 +73,7 @@ function AvatarMenu({ name }: { name: string }) {
 
 export function Layout() {
   const { me, isGuest } = useMe();
+  const announcement = useAnnouncement();
   const linkClass = "text-sm text-muted-foreground hover:text-foreground";
   const active = { className: "text-primary" };
   return (
@@ -105,6 +107,11 @@ export function Layout() {
           ) : null}
         </div>
       </header>
+      {announcement && (
+        <div role="status" className="border-b bg-primary/10 px-4 py-2 text-center text-sm">
+          {announcement}
+        </div>
+      )}
       {me && !me.emailVerified && <VerifyBanner />}
       <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 md:pb-4">
         <Outlet />
