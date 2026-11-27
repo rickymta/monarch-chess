@@ -9,7 +9,7 @@ import {
   RealtimeService,
   UserSummarySchema,
 } from "@monarch/api";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
@@ -22,6 +22,9 @@ class FakeWebSocket {
 
 beforeEach(() => vi.stubGlobal("WebSocket", FakeWebSocket));
 afterEach(() => vi.unstubAllGlobals());
+
+/** The create-room card; the lobby has other cards with the same preset buttons and switch. */
+const createCard = async () => within(await screen.findByRole("region", { name: "Tạo phòng" }));
 
 const makeMe = (emailVerified: boolean, activeGameId = "") =>
   create(MeSchema, {
@@ -49,8 +52,12 @@ function transportWith(
 it("creates a rated 3+2 room as white and opens the game page", async () => {
   const createRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g1", code: "ABC" }) }));
   const { router } = renderApp("/", transportWith(makeMe(true), { createRoom }));
-  fireEvent.click(await screen.findByRole("button", { name: "3+2" }));
-  fireEvent.click(screen.getByRole("switch", { name: "Tính Elo" }));
+  fireEvent.click((await createCard()).getByRole("button", { name: "3+2" }));
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Tạo phòng" })).getByRole("switch", {
+      name: "Tính Elo",
+    }),
+  );
   fireEvent.click(screen.getByRole("radio", { name: "Trắng" }));
   fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/van/g1"));
@@ -66,17 +73,21 @@ it("creates a rated 3+2 room as white and opens the game page", async () => {
 
 it("RF5 locks the rated switch for unverified users and for unlimited games", async () => {
   renderApp("/", transportWith(makeMe(false)));
-  const sw = await screen.findByRole("switch", { name: "Tính Elo" });
+  const sw = (await createCard()).getByRole("switch", { name: "Tính Elo" });
   expect(sw).toBeDisabled();
-  expect(screen.getByText("Xác minh email để chơi ván tính Elo")).toBeInTheDocument();
+  expect((await createCard()).getByText("Xác minh email để chơi ván tính Elo")).toBeInTheDocument();
 });
 
 it("turns rating off and locks it when choosing unlimited", async () => {
   renderApp("/", transportWith(makeMe(true)));
-  const sw = await screen.findByRole("switch", { name: "Tính Elo" });
+  const sw = (await createCard()).getByRole("switch", { name: "Tính Elo" });
   fireEvent.click(sw);
   expect(sw).toHaveAttribute("aria-checked", "true");
-  fireEvent.click(screen.getByRole("button", { name: "Không giới hạn" }));
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Tạo phòng" })).getByRole("button", {
+      name: "Không giới hạn",
+    }),
+  );
   expect(sw).toHaveAttribute("aria-checked", "false");
   expect(sw).toBeDisabled();
 });
@@ -185,7 +196,7 @@ it("RF5 shows the Vietnamese fallback when a rated room is refused without a mes
     throw new ConnectError("", Code.PermissionDenied);
   });
   renderApp("/", transportWith(makeMe(true), { createRoom }));
-  fireEvent.click(await screen.findByRole("switch", { name: "Tính Elo" }));
+  fireEvent.click((await createCard()).getByRole("switch", { name: "Tính Elo" }));
   fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
   expect(await screen.findByText("Bạn không có quyền làm việc này")).toBeInTheDocument();
 });

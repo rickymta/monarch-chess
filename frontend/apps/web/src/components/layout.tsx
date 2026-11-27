@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { isUnauthenticated, signOut } from "@/lib/session";
+import { MatchWatcher } from "@/matchmaking/match-watcher";
+import { QueueIndicator } from "@/matchmaking/queue-indicator";
 import { SystemBanner, SystemEvents } from "@/system/system-banner";
 import { cn } from "@/lib/utils";
 
@@ -124,6 +126,7 @@ export function Layout() {
   return (
     <div ref={rootRef} className="flex min-h-dvh flex-col bg-background text-foreground">
       <SystemEvents />
+      <MatchWatcher />
       <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-card px-4">
         <Link to="/" className="flex items-center gap-2 font-heading text-lg text-primary">
           <Crown size={20} /> Monarch
@@ -138,6 +141,7 @@ export function Layout() {
         <div className="ml-auto flex items-center gap-3 text-sm">
           {me ? (
             <>
+              <QueueIndicator />
               <span title="Điểm" className="font-semibold text-primary">
                 {me.points.toString()}
               </span>

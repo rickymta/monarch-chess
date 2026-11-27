@@ -5,29 +5,23 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { chip, PresetGrid } from "@/game/preset-grid";
 import { PRESETS, UNLIMITED } from "@/game/presets";
 import { hasTimeLimit } from "@/game/rules";
 import { useMe, useRefetchMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { MatchmakingCard } from "@/matchmaking/matchmaking-card";
 import { useMaintenance } from "@/system/system-status";
 
 type Choice = { initialSeconds: number; incrementSeconds: number; label: string };
 
-const GROUPS = ["Bullet", "Blitz", "Rapid"] as const;
 const COLORS = [
   { label: "Trắng", value: Color.WHITE },
   { label: "Đen", value: Color.BLACK },
   { label: "Ngẫu nhiên", value: Color.UNSPECIFIED },
 ] as const;
 const DEFAULT_PRESET: Choice = PRESETS.find((p) => p.label === "5+0") ?? UNLIMITED;
-
-function chip(on: boolean) {
-  return cn(
-    "h-9 rounded-md border px-3 text-sm font-semibold",
-    on ? "border-primary bg-primary/15 text-primary" : "hover:border-primary/60",
-  );
-}
 
 function CreateRoomCard() {
   const { me } = useMe();
@@ -57,27 +51,10 @@ function CreateRoomCard() {
       preferredColor: color,
     });
   return (
-    <Card>
+    <Card role="region" aria-label="Tạo phòng">
       <CardTitle>Tạo phòng</CardTitle>
       <div className="space-y-3">
-        {GROUPS.map((g) => (
-          <div key={g}>
-            <div className="mb-1 text-xs text-muted-foreground">{g}</div>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.filter((p) => p.group === g).map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  aria-pressed={choice.label === p.label}
-                  className={chip(choice.label === p.label)}
-                  onClick={() => setChoice(p)}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+        <PresetGrid value={choice.label} onChange={setChoice} />
         <button
           type="button"
           aria-pressed={unlimited}
@@ -230,9 +207,10 @@ export function LobbyPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <CreateRoomCard />
         <JoinCard />
+        <MatchmakingCard />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {["Ghép trận", "Xem ván live", "Bảng xếp hạng"].map((t) => (
+      <div className="grid gap-4 sm:grid-cols-2">
+        {["Xem ván live", "Bảng xếp hạng"].map((t) => (
           <Card key={t} aria-disabled="true" className="opacity-50">
             <div className="font-semibold">{t}</div>
             <div className="text-xs text-muted-foreground">Sắp có</div>

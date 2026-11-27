@@ -1,0 +1,199 @@
+import { create, toJson } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { createRouterTransport } from "@connectrpc/connect";
+import {
+  AccountService,
+  GameSchema,
+  GameService,
+  GameStartedSchema,
+  GetSystemStatusResponseSchema,
+  MatchFoundSchema,
+  MatchmakingService,
+  MeSchema,
+  QueueStateSchema,
+  QueueStatusSchema,
+  RealtimeService,
+  ServerEventSchema,
+  SystemService,
+  TimeControlSchema,
+  UserSummarySchema,
+} from "@monarch/api";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { serverNow } from "@/realtime/clock-offset";
+import { renderApp } from "@/test/render";
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  send = vi.fn();
+  close = vi.fn();
+  constructor(public url: string) {
+    FakeWebSocket.instances.push(this);
+  }
+  emit(payload: Parameters<typeof create<typeof ServerEventSchema>>[1]) {
+    const ev = create(ServerEventSchema, { seq: 1n, ...payload });
+    act(() => this.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, ev)) }));
+  }
+}
+
+beforeEach(() => {
+  FakeWebSocket.instances = [];
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+type Opts = {
+  verified?: boolean;
+  queueJoinedAgoMs?: number;
+  maintenance?: boolean;
+  active?: string;
+};
+
+function setup(opts: Opts = {}) {
+  let serverQueued = opts.queueJoinedAgoMs !== undefined;
+  const joinQueue = vi.fn(() => ({}));
+  const leaveQueue = vi.fn(() => ({}));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({
+        me: create(MeSchema, {
+          user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
+          emailVerified: opts.verified ?? true,
+          activeGameId: opts.active ?? "",
+          queue: !serverQueued
+            ? undefined
+            : create(QueueStateSchema, {
+                timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
+                rated: true,
+                joinedAt: timestampFromMs(serverNow() - (opts.queueJoinedAgoMs ?? 0)),
+              }),
+        }),
+      }),
+    });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, { getGame: () => ({ game: create(GameSchema, { id: "g1" }) }) });
+    service(MatchmakingService, { joinQueue, leaveQueue });
+    service(SystemService, {
+      getSystemStatus: () =>
+        create(GetSystemStatusResponseSchema, { maintenance: opts.maintenance ?? false }),
+    });
+  });
+  return {
+    ...renderApp("/", transport),
+    joinQueue,
+    leaveQueue,
+    // The server drops the queue entry when a match is made.
+    matchMade: () => {
+      serverQueued = false;
+    },
+  };
+}
+
+async function socket() {
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+  return FakeWebSocket.instances[0]!;
+}
+
+const queueStatus = (v: Record<string, unknown>) => ({
+  topic: "user:u1",
+  payload: { case: "queueStatus" as const, value: create(QueueStatusSchema, v) },
+});
+
+it("joins the queue and shows waiting state", async () => {
+  const { joinQueue } = setup();
+  const card = within(await screen.findByRole("region", { name: "Ghép trận" }));
+  fireEvent.click(card.getByRole("button", { name: "3+0" }));
+  fireEvent.click(card.getByRole("button", { name: "Tìm trận" }));
+  await waitFor(() => expect(joinQueue).toHaveBeenCalled());
+  expect(joinQueue).toHaveBeenCalledWith(
+    expect.objectContaining({
+      timeControl: expect.objectContaining({ initialSeconds: 180 }),
+      rated: true,
+    }),
+    expect.anything(),
+  );
+  (await socket()).emit(
+    queueStatus({
+      inQueue: true,
+      waitedSeconds: 0,
+      playersInPool: 4,
+      timeControl: create(TimeControlSchema, { initialSeconds: 180 }),
+      rated: true,
+    }),
+  );
+  expect(await screen.findAllByText(/Đang tìm/)).not.toHaveLength(0);
+  expect(screen.getByText(/4 người/)).toBeInTheDocument();
+});
+
+it("queue state survives reconnect", async () => {
+  setup({ queueJoinedAgoMs: 65_000 });
+  expect(await screen.findByRole("button", { name: "Huỷ tìm" })).toBeInTheDocument();
+  expect(screen.getAllByText(/1:0[5-9]/).length).toBeGreaterThan(0);
+});
+
+it("leave clears waiting state", async () => {
+  const { leaveQueue } = setup({ queueJoinedAgoMs: 1000 });
+  fireEvent.click(await screen.findByRole("button", { name: "Huỷ tìm" }));
+  await waitFor(() => expect(leaveQueue).toHaveBeenCalled());
+  (await socket()).emit(queueStatus({ inQueue: false }));
+  expect(await screen.findByRole("button", { name: "Tìm trận" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Huỷ tìm trận" })).not.toBeInTheDocument();
+});
+
+it("match found navigates from any page", async () => {
+  const { router, matchMade } = setup({ queueJoinedAgoMs: 1000 });
+  const ws = await socket();
+  await screen.findByRole("button", { name: "Huỷ tìm trận" });
+  await act(() => router.navigate({ to: "/cua-hang" }));
+  expect(screen.getByRole("button", { name: "Huỷ tìm trận" })).toBeInTheDocument();
+  matchMade();
+  ws.emit({
+    topic: "user:u1",
+    payload: { case: "matchFound", value: create(MatchFoundSchema, { gameId: "g1" }) },
+  });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/van/g1"));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Huỷ tìm trận" })).not.toBeInTheDocument(),
+  );
+  await act(() => router.navigate({ to: "/lich-su" }));
+  ws.emit({
+    topic: "user:u1",
+    payload: { case: "matchFound", value: create(MatchFoundSchema, { gameId: "g1" }) },
+  });
+  await act(async () => {});
+  expect(router.state.location.pathname).toBe("/lich-su");
+});
+
+it("gameStarted without a queue does not navigate", async () => {
+  const { router } = setup();
+  const ws = await socket();
+  await screen.findByRole("button", { name: "Tìm trận" });
+  ws.emit({
+    topic: "user:u1",
+    payload: {
+      case: "gameStarted",
+      value: create(GameStartedSchema, { game: create(GameSchema, { id: "g5" }) }),
+    },
+  });
+  await act(async () => {});
+  expect(router.state.location.pathname).toBe("/");
+});
+
+it("maintenance clears queue with a notice", async () => {
+  setup({ queueJoinedAgoMs: 1000, maintenance: true });
+  const ws = await socket();
+  await screen.findAllByText(/Đang bảo trì/);
+  ws.emit(queueStatus({ inQueue: false }));
+  expect(await screen.findByText("Hàng đợi đã bị huỷ vì hệ thống bảo trì.")).toBeInTheDocument();
+});
+
+it("rated toggle locked when email unverified", async () => {
+  setup({ verified: false });
+  const sw = within(await screen.findByRole("region", { name: "Ghép trận" })).getByRole("switch", {
+    name: "Tính Elo",
+  });
+  expect(sw).toBeDisabled();
+  expect(sw).toHaveAttribute("aria-checked", "false");
+});
