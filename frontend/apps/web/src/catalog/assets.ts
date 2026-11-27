@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { CATALOG_PREFIX } from "./manifest";
 import type { BoardTheme, CatalogManifest, ManifestEntry, PieceCode } from "./types";
@@ -60,7 +60,10 @@ export const FALLBACK_BOARD_THEME: BoardTheme = {
 const THEME_GRACE_MS = 1000;
 
 /** The theme file for `boardId` exactly as loaded; `failed` when it cannot be. */
-export function useLoadedBoardTheme(boardId: string): {
+export function useLoadedBoardTheme(
+  boardId: string,
+  opts: { keepPrevious?: boolean } = {},
+): {
   theme: BoardTheme | undefined;
   failed: boolean;
 } {
@@ -70,6 +73,8 @@ export function useLoadedBoardTheme(boardId: string): {
     queryKey: ["board-theme", url],
     enabled: !!url,
     staleTime: Infinity,
+    // A mounted board keeps its last theme while the next one loads instead of remounting.
+    placeholderData: opts.keepPrevious ? keepPreviousData : undefined,
     queryFn: async (): Promise<BoardTheme> => {
       const res = await fetch(url!);
       if (!res.ok) throw new Error(`board theme: ${res.status}`);
@@ -77,7 +82,8 @@ export function useLoadedBoardTheme(boardId: string): {
     },
   });
   const failed = manifest.isError || (!!manifest.data && !url) || theme.isError;
-  return { theme: theme.data, failed };
+  // An unknown board id has no url: never show a previous board placeholder for it.
+  return { theme: url ? theme.data : undefined, failed };
 }
 
 /**
@@ -85,7 +91,7 @@ export function useLoadedBoardTheme(boardId: string): {
  * slow load. Undefined only during the first moment of loading.
  */
 export function useBoardTheme(boardId: string): BoardTheme | undefined {
-  const { theme, failed } = useLoadedBoardTheme(boardId);
+  const { theme, failed } = useLoadedBoardTheme(boardId, { keepPrevious: true });
   const waiting = !theme && !failed;
   const [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => {

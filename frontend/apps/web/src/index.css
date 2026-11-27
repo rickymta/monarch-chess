@@ -25,13 +25,22 @@ body:has(.room-expanded) {
   overflow: hidden;
 }
 
-.app-shell:has(.room-expanded) > :not(main) {
+.app-shell:has(.room-expanded) > :not(main):not(.app-banners) {
   display: none;
+}
+
+/* Announcements stay readable above the fixed room; the room starts below them. */
+.app-shell:has(.room-expanded) > .app-banners {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
 }
 
 .room-expanded {
   --room-pad: clamp(0.35rem, 1.3vmin, 1rem);
-  --room-board-max: max(8rem, calc(100dvh - 11.5rem - 2 * var(--room-pad)));
+  --room-top: calc(var(--mk-banner-h, 0px) + max(var(--room-pad), env(safe-area-inset-top)));
+  /* Two player bars 7rem, toolbar (up to two hint lines) 2rem, three gaps 1.5rem, 1.5rem slack. */
+  --room-board-max: max(8rem, calc(100dvh - var(--room-top) - 12rem - var(--room-pad)));
   position: fixed;
   inset: 0;
   z-index: 30;
@@ -39,8 +48,7 @@ body:has(.room-expanded) {
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--color-background);
-  padding: max(var(--room-pad), env(safe-area-inset-top))
-    max(var(--room-pad), env(safe-area-inset-right))
+  padding: var(--room-top) max(var(--room-pad), env(safe-area-inset-right))
     max(var(--room-pad), env(safe-area-inset-bottom))
     max(var(--room-pad), env(safe-area-inset-left));
   grid-template-columns: minmax(0, var(--room-board-max)) clamp(7rem, 27vw, 23rem);
@@ -55,10 +63,21 @@ body:has(.room-expanded) {
 }
 
 .room-expanded .room-side {
-  max-height: calc(100dvh - 2 * var(--room-pad));
+  max-height: calc(100dvh - var(--room-top) - var(--room-pad));
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+
+/* Phones and portrait screens: board column first, controls scroll below it. */
+@media (max-width: 47.99rem), (max-aspect-ratio: 1/1) {
+  .room-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room-expanded .room-side {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 .room-expanded .room-fullscreen-toggle {
@@ -82,31 +101,16 @@ body:has(.room-expanded) {
   gap: 0.1rem;
 }
 
-@media (max-width: 47.99rem) {
-  .room-expanded .room-side {
-    overflow-wrap: anywhere;
-    font-size: 0.75rem;
+/* Orbit hint wording follows the input type: mouse users hold the right button, touch drags. */
+.orbit-hint-coarse {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .orbit-hint-fine {
+    display: none;
   }
-  .room-expanded .room-ledger {
-    padding: 0.4rem;
-  }
-  .room-expanded .room-side button {
-    min-width: 0;
-    max-width: 100%;
-    height: auto;
-    min-height: 2rem;
-    padding: 0.25rem;
-    font-size: 0.75rem;
-    line-height: 1rem;
-  }
-  .room-expanded .room-side .flex:has(> button) {
-    flex-wrap: wrap;
-  }
-  .room-expanded .room-side .font-mono {
-    font-size: 1rem;
-    letter-spacing: 0.03em;
-  }
-  .room-expanded .room-fullscreen-toggle {
-    gap: 0.25rem;
+  .orbit-hint-coarse {
+    display: inline;
   }
 }

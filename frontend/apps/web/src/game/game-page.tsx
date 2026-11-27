@@ -19,7 +19,6 @@ import { PlayerBar } from "./player-bar";
 import { ReplayControls } from "./replay-controls";
 import { ResultDialog, resultHeadline } from "./result-dialog";
 import { applyUci, fenAtPly, START_FEN, useGame, useNow } from "./use-game";
-
 import { useRoomFullscreen } from "./use-room-fullscreen";
 
 export function GamePage({ id }: { id: string }) {
@@ -75,30 +74,27 @@ export function GamePage({ id }: { id: string }) {
   );
 
   return (
-    <section
-      aria-label="Phòng đấu"
-      className={`room-layout grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] ${expanded ? "room-expanded" : ""}`}
+    <div
+      className={`grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] ${expanded ? "room-expanded" : ""}`}
     >
-      <div className="room-play min-w-0">
-        <BoardView
-          game={game}
-          myColor={myColor}
-          renderBar={bar}
-          controllerProps={{
-            fen,
-            canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
-            onMove: makeMove,
-            lastUci,
-          }}
-        />
-      </div>
+      <BoardView
+        game={game}
+        myColor={myColor}
+        renderBar={bar}
+        controllerProps={{
+          fen,
+          canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
+          onMove: makeMove,
+          lastUci,
+        }}
+      />
       <aside aria-label="Điều khiển phòng đấu" className="room-side min-w-0 space-y-4">
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="room-fullscreen-toggle w-full"
-          aria-pressed={expanded}
+          aria-keyshortcuts={expanded ? "Escape" : undefined}
           onClick={toggle}
         >
           {expanded ? (
@@ -140,6 +136,6 @@ export function GamePage({ id }: { id: string }) {
           onLobby={() => void navigate({ to: "/" })}
         />
       ) : null}
-    </section>
+    </div>
   );
 }

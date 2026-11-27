@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { BOARD_BOX } from "./board-size";
-import { isClick, type PointerSample } from "./three/geometry";
+import { createClickGate } from "./three/geometry";
 import { BLACK_CODES, buildTemplates, loadModel, mergeSets, WHITE_CODES } from "./three/pieces";
 import { BoardScene } from "./three/scene";
 import type { BoardViewProps } from "./types";
@@ -31,19 +31,10 @@ export default function Board3D(props: BoardViewProps) {
     if (!box) return;
     const s = new BoardScene(box);
     const canvas = s.canvas;
-    let down: (PointerSample & { id: number }) | undefined;
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || !e.isPrimary) {
-        down = undefined;
-        return;
-      }
-      down = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
-    };
+    const gate = createClickGate();
+    const onDown = (e: PointerEvent) => gate.down(e);
     const onUp = (e: PointerEvent) => {
-      const d = down;
-      down = undefined;
-      if (!d || d.id !== e.pointerId || e.button !== 0) return;
-      if (!isClick(d, { x: e.clientX, y: e.clientY, t: e.timeStamp })) return;
+      if (!gate.up(e)) return;
       const sq = s.pick(e.clientX, e.clientY);
       const { interactive, onSquareClick } = latest.current;
       if (sq && interactive) onSquareClick(sq);
@@ -68,9 +59,7 @@ export default function Board3D(props: BoardViewProps) {
       hoverAt = undefined;
       s.setHover(undefined);
     };
-    const onCancel = () => {
-      down = undefined;
-    };
+    const onCancel = () => gate.cancel();
     canvas.addEventListener("pointercancel", onCancel);
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);

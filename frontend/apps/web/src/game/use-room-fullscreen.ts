@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** Fullscreen the document so room dialogs and the app's live toasts share its top layer. */
+/**
+ * Fullscreen the document so room dialogs and the app's live toasts share its top layer.
+ *
+ * Known limitation: in NATIVE fullscreen the browser reserves Escape, so the first press always
+ * exits fullscreen, even with the piece picker or a dialog open. Only the CSS fallback can let
+ * those widgets consume Escape first.
+ */
 export function useRoomFullscreen() {
   const [expanded, setExpanded] = useState(false);
   const wanted = useRef(false);
   const ownsNative = useRef(false);
+  const pending = useRef(false);
 
   const leave = useCallback(() => {
     wanted.current = false;
@@ -28,18 +35,23 @@ export function useRoomFullscreen() {
     wanted.current = true;
     setExpanded(true);
     const root = document.documentElement;
-    if (document.fullscreenElement || !root.requestFullscreen) return;
+    // One request at a time: its resolution settles the state, and a rapid off/on re-toggle
+    // must not issue a second request while the first is still pending.
+    if (document.fullscreenElement || !root.requestFullscreen || pending.current) return;
 
     ownsNative.current = true;
+    pending.current = true;
     void root.requestFullscreen().then(
       () => {
+        pending.current = false;
         if (!wanted.current && document.fullscreenElement === root) {
           void document.exitFullscreen().catch(() => {});
         }
       },
       () => {
+        pending.current = false;
         // Embedded browsers and iOS can deny the API. The same room layout fills the viewport.
-        ownsNative.current = false;
+        if (document.fullscreenElement !== root) ownsNative.current = false;
       },
     );
   }

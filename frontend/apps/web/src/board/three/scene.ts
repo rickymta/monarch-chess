@@ -12,7 +12,6 @@ import {
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
-  MOUSE,
   MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
@@ -35,6 +34,7 @@ import type { PieceCode } from "@/catalog/types";
 import type { BoardTheme } from "@/catalog/types";
 import type { Color as Side } from "../types";
 import { squareToWorld, worldToSquare } from "./geometry";
+import { configureOrbit } from "./orbit";
 import { type PieceResources, type PieceSet, PieceLayer } from "./pieces";
 
 interface Mark {
@@ -66,10 +66,6 @@ const CAMERA = {
   fov: 40,
   distance: 16.5,
   polar: 0.8,
-  minPolar: Math.PI / 2 - 1.49,
-  maxPolar: Math.PI / 2 - 0.28,
-  minDistance: 10,
-  maxDistance: 24,
   flipMs: 450,
 } as const;
 
@@ -327,18 +323,14 @@ export class BoardScene {
     this.scene.add(this.pieces.group);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
-    this.controls.mouseButtons = { LEFT: null, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
-    this.controls.rotateSpeed = 0.5;
-    this.controls.addEventListener("start", () => {
+    configureOrbit(this.controls, () => {
+      // Wheel and touch fire `start` too: land on the flip target rather than freezing mid-flip.
+      if (!this.flip) return;
+      const to = this.flip.to;
       this.flip = undefined;
+      this.rotateCamera(to);
+      this.requestRender();
     });
-    this.controls.enablePan = false;
-    this.controls.enableDamping = false;
-    this.controls.minPolarAngle = CAMERA.minPolar;
-    this.controls.maxPolarAngle = CAMERA.maxPolar;
-    this.controls.minDistance = CAMERA.minDistance;
-    this.controls.maxDistance = CAMERA.maxDistance;
-    this.controls.target.set(0, 0, 0);
     this.controls.addEventListener("change", this.requestRender);
     this.placeCamera(0);
   }

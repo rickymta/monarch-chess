@@ -137,7 +137,7 @@ export function Layout() {
           ) : null}
         </div>
       </header>
-      <div ref={bannersRef}>
+      <div ref={bannersRef} className="app-banners">
         {announcement && (
           <div role="status" className="border-b bg-primary/10 px-4 py-2 text-center text-sm">
             {announcement}

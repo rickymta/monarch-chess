@@ -75,7 +75,10 @@ beforeEach(() => {
     ),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const me = create(MeSchema, {
   user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
@@ -419,4 +422,50 @@ it("RF4 clocks follow the server time even when the device clock is minutes off"
   setup(game, { getGame: () => ({ game, serverTime: timestampFromMs(serverNowMs) }) });
   expect(await screen.findByText(/^1:0[45]$/)).toBeInTheDocument();
   expect(screen.queryByText(/^6:0\d$/)).toBeNull();
+});
+
+it("toggles the room fullscreen layout from the side panel and Escape leaves it", async () => {
+  setup(makeGame());
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  const room = () => document.querySelector(".room-expanded");
+  expect(room()).toBeNull();
+  const enter = screen.getByRole("button", { name: "Toàn màn hình" });
+  expect(enter).not.toHaveAttribute("aria-keyshortcuts");
+  expect(enter).not.toHaveAttribute("aria-pressed");
+  fireEvent.click(enter);
+  const exit = screen.getByRole("button", { name: "Thoát toàn màn hình" });
+  expect(room()).not.toBeNull();
+  expect(room()).toContainElement(exit);
+  expect(exit).toHaveAttribute("aria-keyshortcuts", "Escape");
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(room()).toBeNull();
+  expect(screen.getByRole("button", { name: "Toàn màn hình" })).not.toHaveAttribute(
+    "aria-keyshortcuts",
+  );
+});
+
+it("renders the board with the viewer's stored board override instead of the match board", async () => {
+  localStorage.setItem("monarch.roomDisplay.u1:g1", JSON.stringify({ board: "b2" }));
+  const fetchMock = vi.fn(async (url: string) =>
+    url.endsWith("manifest.json")
+      ? new Response(
+          JSON.stringify({
+            b1: {
+              kind: "board",
+              version: 1,
+              format: "json",
+              isDefault: true,
+              files: { theme: "/t1.json" },
+            },
+            b2: { kind: "board", version: 1, format: "json", files: { theme: "/t2.json" } },
+          }),
+        )
+      : new Response(JSON.stringify({ light: "#eee", dark: "#555", frame: "#222", trim: "#aa8" })),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  setup(makeGame());
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  const urls = fetchMock.mock.calls.map(([url]) => url);
+  expect(urls).toContain("/t2.json");
+  expect(urls).not.toContain("/t1.json");
 });
