@@ -3,6 +3,7 @@ syntax = "proto3";
 package monarch.v1;
 
 import "google/protobuf/timestamp.proto";
+import "monarch/v1/chat.proto";
 import "monarch/v1/common.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -40,6 +41,8 @@ message ServerEvent {
     ProgressionUpdated progression_updated = 23;
     RewardGranted reward_granted = 24;
     RewardRevoked reward_revoked = 25;
+    ChatMessagePosted chat_message_posted = 26;
+    ChatMessageDeleted chat_message_deleted = 27;
   }
 }
 
@@ -149,4 +152,15 @@ message RewardGranted {
 message RewardRevoked {
   string item_id = 1;
   string source_ref = 2;
+}
+
+// ChatMessagePosted is pushed on "chat:<channel>" topics.
+message ChatMessagePosted {
+  ChatMessage message = 1;
+}
+
+// ChatMessageDeleted tells open chat views to drop a moderated message.
+message ChatMessageDeleted {
+  string channel = 1;
+  string message_id = 2;
 }

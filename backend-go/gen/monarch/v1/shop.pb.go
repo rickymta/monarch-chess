@@ -30,6 +30,8 @@ const (
 	CatalogKind_CATALOG_KIND_PIECES_3D   CatalogKind = 1
 	CatalogKind_CATALOG_KIND_PIECES_2D   CatalogKind = 2
 	CatalogKind_CATALOG_KIND_BOARD       CatalogKind = 3
+	CatalogKind_CATALOG_KIND_CHAT_FRAME  CatalogKind = 4
+	CatalogKind_CATALOG_KIND_NAMEPLATE   CatalogKind = 5
 )
 
 // Enum value maps for CatalogKind.
@@ -39,12 +41,16 @@ var (
 		1: "CATALOG_KIND_PIECES_3D",
 		2: "CATALOG_KIND_PIECES_2D",
 		3: "CATALOG_KIND_BOARD",
+		4: "CATALOG_KIND_CHAT_FRAME",
+		5: "CATALOG_KIND_NAMEPLATE",
 	}
 	CatalogKind_value = map[string]int32{
 		"CATALOG_KIND_UNSPECIFIED": 0,
 		"CATALOG_KIND_PIECES_3D":   1,
 		"CATALOG_KIND_PIECES_2D":   2,
 		"CATALOG_KIND_BOARD":       3,
+		"CATALOG_KIND_CHAT_FRAME":  4,
+		"CATALOG_KIND_NAMEPLATE":   5,
 	}
 )
 
@@ -579,12 +585,14 @@ const file_monarch_v1_shop_proto_rawDesc = "" +
 	"\x17GetPointHistoryResponse\x12@\n" +
 	"\ftransactions\x18\x01 \x03(\v2\x1c.monarch.v1.PointTransactionR\ftransactions\x12(\n" +
 	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\x12\x18\n" +
-	"\abalance\x18\x03 \x01(\x03R\abalance*{\n" +
+	"\abalance\x18\x03 \x01(\x03R\abalance*\xb4\x01\n" +
 	"\vCatalogKind\x12\x1c\n" +
 	"\x18CATALOG_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CATALOG_KIND_PIECES_3D\x10\x01\x12\x1a\n" +
 	"\x16CATALOG_KIND_PIECES_2D\x10\x02\x12\x16\n" +
-	"\x12CATALOG_KIND_BOARD\x10\x032\xf1\x01\n" +
+	"\x12CATALOG_KIND_BOARD\x10\x03\x12\x1b\n" +
+	"\x17CATALOG_KIND_CHAT_FRAME\x10\x04\x12\x1a\n" +
+	"\x16CATALOG_KIND_NAMEPLATE\x10\x052\xf1\x01\n" +
 	"\vShopService\x12N\n" +
 	"\vListCatalog\x12\x1e.monarch.v1.ListCatalogRequest\x1a\x1f.monarch.v1.ListCatalogResponse\x126\n" +
 	"\x03Buy\x12\x16.monarch.v1.BuyRequest\x1a\x17.monarch.v1.BuyResponse\x12Z\n" +

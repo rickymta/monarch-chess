@@ -1,3 +1,5 @@
+import { ChatFrame } from "@/cosmetics/chat-frame";
+import { Nameplate } from "@/cosmetics/nameplate";
 import type { CatalogItem } from "@monarch/api";
 import { CatalogKind } from "@monarch/api";
 import { Crown } from "lucide-react";
@@ -105,5 +107,19 @@ function Board3D({ item }: { item: CatalogItem }) {
 export function ItemPreview({ item }: { item: CatalogItem }) {
   if (item.kind === CatalogKind.PIECES_2D) return <Pieces2D setId={item.id} name={item.name} />;
   if (item.kind === CatalogKind.BOARD) return <Board3D item={item} />;
+  if (item.kind === CatalogKind.CHAT_FRAME) {
+    return (
+      <ChatFrame frameId={item.id} variant="bubble">
+        {item.name}
+      </ChatFrame>
+    );
+  }
+  if (item.kind === CatalogKind.NAMEPLATE) {
+    return (
+      <Nameplate plateId={item.id} variant="floating">
+        {item.name}
+      </Nameplate>
+    );
+  }
   return <Pieces3D item={item} />;
 }

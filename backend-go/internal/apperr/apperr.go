@@ -84,6 +84,17 @@ const (
 
 	// MsgSeasonStartedFmt announces a new season; the argument is the season id.
 	MsgSeasonStartedFmt = "Mùa %s đã bắt đầu."
+
+	MsgChatEmpty           = "Tin nhắn không được để trống."
+	MsgChatTooLong         = "Tin nhắn dài quá 200 ký tự."
+	MsgChatNotAllowed      = "Bạn không thể gửi tin vào kênh này."
+	MsgChatMessageNotFound = "Không tìm thấy tin nhắn."
+	MsgChatAlreadyDeleted  = "Tin nhắn này đã bị xoá."
+	MsgChatNotMuted        = "Người này không bị cấm chat."
+	MsgChatReportTarget    = "Tin nhắn này không phải của người bị báo cáo."
+	// MsgChatMutedFmt is the muted-sender error; the argument is the end time
+	// in Vietnam time ("15:04 02/01/2006").
+	MsgChatMutedFmt = "Bạn đang bị cấm chat đến %s."
 )
 
 // Permanent is the time.Time representation of a permanent ban

@@ -28,23 +28,13 @@ const (
 	sideEffectTimeout = 5 * time.Second
 )
 
-func roleRank(r principal.Role) int {
-	switch r {
-	case principal.RoleAdmin:
-		return 2
-	case principal.RoleModerator:
-		return 1
-	}
-	return 0
-}
-
 // canActOn applies the staff hierarchy: nobody acts on themselves, and only on
 // users whose role is strictly lower than their own.
 func canActOn(actor principal.Principal, target store.User) error {
 	if target.ID.Bytes == actor.UserID {
 		return apperr.New(connect.CodeFailedPrecondition, apperr.MsgCannotActOnSelf)
 	}
-	if roleRank(principal.Role(target.Role)) >= roleRank(actor.Role) {
+	if principal.Rank(principal.Role(target.Role)) >= principal.Rank(actor.Role) {
 		return apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)
 	}
 	return nil

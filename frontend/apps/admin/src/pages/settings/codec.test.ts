@@ -1,3 +1,4 @@
+import { bannedWordsError, decodeBannedWords, encodeBannedWords } from "./codec";
 import {
   decodeInt,
   decodeLevelRewards,
@@ -90,5 +91,22 @@ describe("settings codec", () => {
     expect(d).toEqual({ ma: "x", tuong: "", xe: "", hau: "", vua: "y" });
     expect(encodeSeasonRewards(d)).toEqual(json);
     expect(encodeSeasonRewards(decodeSeasonRewards({}))).toEqual({});
+  });
+});
+
+describe("chat settings codec", () => {
+  it("decodes banned words one per line and tolerates a missing key", () => {
+    expect(decodeBannedWords(["a", "b"])).toBe("a\nb");
+    expect(decodeBannedWords(undefined)).toBe("");
+  });
+
+  it("trims, drops blanks and dedupes on encode", () => {
+    expect(encodeBannedWords("  foo \n\nbar\r\nfoo\n   \nbaz")).toEqual(["foo", "bar", "baz"]);
+  });
+
+  it("validates count and length", () => {
+    expect(bannedWordsError(["ok"])).toBeUndefined();
+    expect(bannedWordsError(["x".repeat(41)])).toMatch(/40/);
+    expect(bannedWordsError(Array.from({ length: 501 }, (_, i) => `w${i}`))).toMatch(/500/);
   });
 });

@@ -156,3 +156,182 @@ func TestReportDeletedTarget(t *testing.T) {
 	_, err := file(a, b.ID.String(), "", monarchv1.ReportReason_REPORT_REASON_CHEATING, "")
 	wantErr(t, err, connect.CodeNotFound, apperr.MsgPlayerNotFound)
 }
+
+func fileChat(p *testenv.Player, user, msgID string) (*monarchv1.ReportPlayerResponse, error) {
+	res, err := p.Report.ReportPlayer(context.Background(), connect.NewRequest(&monarchv1.ReportPlayerRequest{
+		UserId: user, Reason: monarchv1.ReportReason_REPORT_REASON_ABUSE, ChatMessageId: msgID,
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg, nil
+}
+
+func sendChat(t *testing.T, p *testenv.Player, channel, body string) string {
+	t.Helper()
+	res, err := p.Chat.SendMessage(context.Background(), connect.NewRequest(&monarchv1.SendMessageRequest{Channel: channel, Body: body}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Msg.Message.Id
+}
+
+func TestReportChatMessage(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	api := testenv.StartAPI(t, testenv.New(t))
+	ctx := context.Background()
+	a := api.NewPlayer(t, "Alice")
+	b := api.NewPlayer(t, "Bob")
+	c := api.NewPlayer(t, "Carol")
+	d := api.NewPlayer(t, "Dave")
+	mod := api.NewPlayer(t, "Mod")
+	mod.SetRole(t, "moderator")
+
+	msg := sendChat(t, b, "global", "you are bad")
+	t.Run("stores the message and a snapshot", func(t *testing.T) {
+		res, err := fileChat(a, b.ID.String(), msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id *string
+		var body *string
+		if err := api.Env.Pool.QueryRow(ctx, `SELECT chat_message_id::text, chat_body FROM reports WHERE id = $1`, res.ReportId).Scan(&id, &body); err != nil {
+			t.Fatal(err)
+		}
+		if id == nil || *id != msg || body == nil || *body != "you are bad" {
+			t.Fatalf("stored = %v %v", id, body)
+		}
+		// the snapshot outlives the message
+		if _, err := api.Env.Pool.Exec(ctx, `DELETE FROM chat_messages WHERE id = $1`, msg); err != nil {
+			t.Fatal(err)
+		}
+		list, err := mod.Staff.Report.ListReports(ctx, connect.NewRequest(&monarchv1.ListReportsRequest{}))
+		if err != nil || len(list.Msg.Reports) != 1 {
+			t.Fatalf("list = %v, %v", list, err)
+		}
+		if r := list.Msg.Reports[0]; r.ChatBody != "you are bad" || r.ChatMessageId != "" {
+			t.Fatalf("admin report = %+v", r)
+		}
+	})
+	msg = sendChat(t, b, "global", "second")
+	t.Run("admin list returns both fields", func(t *testing.T) {
+		if _, err := fileChat(c, b.ID.String(), msg); err != nil {
+			t.Fatal(err)
+		}
+		list, err := mod.Staff.Report.ListReports(ctx, connect.NewRequest(&monarchv1.ListReportsRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, r := range list.Msg.Reports {
+			if r.ChatMessageId == msg && r.ChatBody == "second" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("report with chat fields not listed: %v", list.Msg.Reports)
+		}
+	})
+	t.Run("sender must be the reported user", func(t *testing.T) {
+		_, err := fileChat(d, c.ID.String(), msg)
+		wantErr(t, err, connect.CodeInvalidArgument, apperr.MsgChatReportTarget)
+	})
+	t.Run("unknown or malformed message", func(t *testing.T) {
+		_, err := fileChat(d, b.ID.String(), uuid.NewString())
+		wantErr(t, err, connect.CodeNotFound, apperr.MsgChatMessageNotFound)
+		_, err = fileChat(d, b.ID.String(), "nope")
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("staff-deleted message cannot be reported", func(t *testing.T) {
+		gone := sendChat(t, b, "global", "gone")
+		if _, err := mod.Staff.Chat.DeleteChatMessage(ctx, connect.NewRequest(&monarchv1.DeleteChatMessageRequest{MessageId: gone, Reason: "x"})); err != nil {
+			t.Fatal(err)
+		}
+		_, err := fileChat(d, b.ID.String(), gone)
+		wantErr(t, err, connect.CodeNotFound, apperr.MsgChatMessageNotFound)
+	})
+	t.Run("reporter must be able to read the channel", func(t *testing.T) {
+		g, err := b.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+			TimeControl: &monarchv1.TimeControl{InitialSeconds: 180}, PreferredColor: monarchv1.Color_COLOR_WHITE,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		joiner := api.NewPlayer(t, "Joiner")
+		if _, err := joiner.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Msg.Game.Code})); err != nil {
+			t.Fatal(err)
+		}
+		gid := g.Msg.Game.Id
+		inGame := sendChat(t, b, "game:"+gid, "in game")
+		// joiner is a player; d is a spectator of an active game: both can read it
+		if _, err := fileChat(joiner, b.ID.String(), inGame); err != nil {
+			t.Fatalf("player: %v", err)
+		}
+		if _, err := fileChat(d, b.ID.String(), inGame); err != nil {
+			t.Fatalf("spectator of an active game: %v", err)
+		}
+		// once the game is over only players can read it
+		if _, err := api.Env.Pool.Exec(ctx, `UPDATE games SET status = 'finished', ended_at = now() WHERE id = $1`, gid); err != nil {
+			t.Fatal(err)
+		}
+		outsider := api.NewPlayer(t, "Outsider")
+		_, err = fileChat(outsider, b.ID.String(), inGame)
+		wantErr(t, err, connect.CodePermissionDenied, apperr.MsgChatNotAllowed)
+	})
+}
+
+func TestReportChatMessageGameConsistency(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	api := testenv.StartAPI(t, testenv.New(t))
+	ctx := context.Background()
+	b := api.NewPlayer(t, "Bob")
+	joiner := api.NewPlayer(t, "Joiner")
+	spec := api.NewPlayer(t, "Spec")
+	g, err := b.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl: &monarchv1.TimeControl{InitialSeconds: 180}, PreferredColor: monarchv1.Color_COLOR_WHITE,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joiner.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Msg.Game.Code})); err != nil {
+		t.Fatal(err)
+	}
+	gid := g.Msg.Game.Id
+	gameMsg := sendChat(t, b, "game:"+gid, "in game")
+	globalMsg := sendChat(t, b, "global", "in lobby")
+	file := func(p *testenv.Player, msg, game string) (*monarchv1.ReportPlayerResponse, error) {
+		res, err := p.Report.ReportPlayer(ctx, connect.NewRequest(&monarchv1.ReportPlayerRequest{
+			UserId: b.ID.String(), Reason: monarchv1.ReportReason_REPORT_REASON_ABUSE, ChatMessageId: msg, GameId: game,
+		}))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+	// a lobby message cannot carry a game; a game message cannot name another
+	_, err = file(spec, globalMsg, gid)
+	wantErr(t, err, connect.CodeInvalidArgument, apperr.MsgInvalidInput)
+	_, err = file(spec, gameMsg, uuid.NewString())
+	if err == nil {
+		t.Fatal("mismatched game accepted")
+	}
+	// without game_id the game comes from the channel
+	res, err := file(spec, gameMsg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := api.Env.Pool.QueryRow(ctx, `SELECT game_id::text FROM reports WHERE id = $1`, res.ReportId).Scan(&stored); err != nil || stored != gid {
+		t.Fatalf("game_id = %q, %v; want %s", stored, err, gid)
+	}
+	// an explicit matching game_id is fine
+	if _, err := file(joiner, gameMsg, gid); err != nil {
+		t.Fatal(err)
+	}
+}

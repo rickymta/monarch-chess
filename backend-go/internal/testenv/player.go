@@ -65,6 +65,8 @@ type Player struct {
 	Account monarchv1connect.AccountServiceClient
 	Shop    monarchv1connect.ShopServiceClient
 	Game    monarchv1connect.GameServiceClient
+	// Chat is the lobby and in-game chat.
+	Chat monarchv1connect.ChatServiceClient
 	// Matchmaking talks to the queue service.
 	Matchmaking monarchv1connect.MatchmakingServiceClient
 	// Leaderboard reads the public leaderboards.
@@ -122,6 +124,7 @@ func (a *API) NewPlayer(t *testing.T, name string, opts ...PlayerOption) *Player
 		Account:       monarchv1connect.NewAccountServiceClient(hc, a.URL),
 		Shop:          monarchv1connect.NewShopServiceClient(hc, a.URL),
 		Game:          monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Chat:          monarchv1connect.NewChatServiceClient(hc, a.URL),
 		Matchmaking:   monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
 		Leaderboard:   monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
 		Report:        monarchv1connect.NewReportServiceClient(hc, a.URL),

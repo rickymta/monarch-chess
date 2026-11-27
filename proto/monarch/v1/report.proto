@@ -39,6 +39,10 @@ message Report {
   google.protobuf.Timestamp handled_at = 9;
   UserSummary handled_by = 10;
   string note = 11;
+  // Set when the report is about one chat message; chat_body is the message
+  // text captured when the report was filed.
+  string chat_message_id = 12;
+  string chat_body = 13;
 }
 
 message ReportPlayerRequest {
@@ -52,6 +56,11 @@ message ReportPlayerRequest {
     not_in: [0]
   }];
   string details = 4 [(buf.validate.field).string.max_len = 1000];
+  // Optional: the chat message being reported (sent by user_id).
+  string chat_message_id = 5 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
 }
 
 message ReportPlayerResponse {

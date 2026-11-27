@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/report.proto.
  */
 export const file_monarch_v1_report: GenFile = /*@__PURE__*/
-  fileDesc("Chdtb25hcmNoL3YxL3JlcG9ydC5wcm90bxIKbW9uYXJjaC52MSL5AgoGUmVwb3J0EgoKAmlkGAEgASgJEikKCHJlcG9ydGVyGAIgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRInCgZ0YXJnZXQYAyABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5Eg8KB2dhbWVfaWQYBCABKAkSKAoGcmVhc29uGAUgASgOMhgubW9uYXJjaC52MS5SZXBvcnRSZWFzb24SDwoHZGV0YWlscxgGIAEoCRIoCgZzdGF0dXMYByABKA4yGC5tb25hcmNoLnYxLlJlcG9ydFN0YXR1cxIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpoYW5kbGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgpoYW5kbGVkX2J5GAogASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIMCgRub3RlGAsgASgJIp8BChNSZXBvcnRQbGF5ZXJSZXF1ZXN0EhkKB3VzZXJfaWQYASABKAlCCLpIBXIDsAEBEhwKB2dhbWVfaWQYAiABKAlCC7pICNgBAXIDsAEBEjQKBnJlYXNvbhgDIAEoDjIYLm1vbmFyY2gudjEuUmVwb3J0UmVhc29uQgq6SAeCAQQQASAAEhkKB2RldGFpbHMYBCABKAlCCLpIBXIDGOgHIikKFFJlcG9ydFBsYXllclJlc3BvbnNlEhEKCXJlcG9ydF9pZBgBIAEoCSqXAQoMUmVwb3J0UmVhc29uEh0KGVJFUE9SVF9SRUFTT05fVU5TUEVDSUZJRUQQABIaChZSRVBPUlRfUkVBU09OX0NIRUFUSU5HEAESFwoTUkVQT1JUX1JFQVNPTl9BQlVTRRACEhoKFlJFUE9SVF9SRUFTT05fU1RBTExJTkcQAxIXChNSRVBPUlRfUkVBU09OX09USEVSEAQqfgoMUmVwb3J0U3RhdHVzEh0KGVJFUE9SVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIWChJSRVBPUlRfU1RBVFVTX09QRU4QARIaChZSRVBPUlRfU1RBVFVTX1JFU09MVkVEEAISGwoXUkVQT1JUX1NUQVRVU19ESVNNSVNTRUQQAzJiCg1SZXBvcnRTZXJ2aWNlElEKDFJlcG9ydFBsYXllchIfLm1vbmFyY2gudjEuUmVwb3J0UGxheWVyUmVxdWVzdBogLm1vbmFyY2gudjEuUmVwb3J0UGxheWVyUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
+  fileDesc("Chdtb25hcmNoL3YxL3JlcG9ydC5wcm90bxIKbW9uYXJjaC52MSKlAwoGUmVwb3J0EgoKAmlkGAEgASgJEikKCHJlcG9ydGVyGAIgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRInCgZ0YXJnZXQYAyABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5Eg8KB2dhbWVfaWQYBCABKAkSKAoGcmVhc29uGAUgASgOMhgubW9uYXJjaC52MS5SZXBvcnRSZWFzb24SDwoHZGV0YWlscxgGIAEoCRIoCgZzdGF0dXMYByABKA4yGC5tb25hcmNoLnYxLlJlcG9ydFN0YXR1cxIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpoYW5kbGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgpoYW5kbGVkX2J5GAogASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIMCgRub3RlGAsgASgJEhcKD2NoYXRfbWVzc2FnZV9pZBgMIAEoCRIRCgljaGF0X2JvZHkYDSABKAkixQEKE1JlcG9ydFBsYXllclJlcXVlc3QSGQoHdXNlcl9pZBgBIAEoCUIIukgFcgOwAQESHAoHZ2FtZV9pZBgCIAEoCUILukgI2AEBcgOwAQESNAoGcmVhc29uGAMgASgOMhgubW9uYXJjaC52MS5SZXBvcnRSZWFzb25CCrpIB4IBBBABIAASGQoHZGV0YWlscxgEIAEoCUIIukgFcgMY6AcSJAoPY2hhdF9tZXNzYWdlX2lkGAUgASgJQgu6SAjYAQFyA7ABASIpChRSZXBvcnRQbGF5ZXJSZXNwb25zZRIRCglyZXBvcnRfaWQYASABKAkqlwEKDFJlcG9ydFJlYXNvbhIdChlSRVBPUlRfUkVBU09OX1VOU1BFQ0lGSUVEEAASGgoWUkVQT1JUX1JFQVNPTl9DSEVBVElORxABEhcKE1JFUE9SVF9SRUFTT05fQUJVU0UQAhIaChZSRVBPUlRfUkVBU09OX1NUQUxMSU5HEAMSFwoTUkVQT1JUX1JFQVNPTl9PVEhFUhAEKn4KDFJlcG9ydFN0YXR1cxIdChlSRVBPUlRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFgoSUkVQT1JUX1NUQVRVU19PUEVOEAESGgoWUkVQT1JUX1NUQVRVU19SRVNPTFZFRBACEhsKF1JFUE9SVF9TVEFUVVNfRElTTUlTU0VEEAMyYgoNUmVwb3J0U2VydmljZRJRCgxSZXBvcnRQbGF5ZXISHy5tb25hcmNoLnYxLlJlcG9ydFBsYXllclJlcXVlc3QaIC5tb25hcmNoLnYxLlJlcG9ydFBsYXllclJlc3BvbnNlQipaKG1vbmFyY2gvYmFja2VuZC9nZW4vbW9uYXJjaC92MTttb25hcmNodjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.Report
@@ -75,6 +75,19 @@ export type Report = Message<"monarch.v1.Report"> & {
    * @generated from field: string note = 11;
    */
   note: string;
+
+  /**
+   * Set when the report is about one chat message; chat_body is the message
+   * text captured when the report was filed.
+   *
+   * @generated from field: string chat_message_id = 12;
+   */
+  chatMessageId: string;
+
+  /**
+   * @generated from field: string chat_body = 13;
+   */
+  chatBody: string;
 };
 
 /**
@@ -107,6 +120,13 @@ export type ReportPlayerRequest = Message<"monarch.v1.ReportPlayerRequest"> & {
    * @generated from field: string details = 4;
    */
   details: string;
+
+  /**
+   * Optional: the chat message being reported (sent by user_id).
+   *
+   * @generated from field: string chat_message_id = 5;
+   */
+  chatMessageId: string;
 };
 
 /**

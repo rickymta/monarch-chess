@@ -2,6 +2,7 @@ package settings_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"context"
@@ -318,6 +319,8 @@ func TestEncodeRoundTrip(t *testing.T) {
 	want.Maintenance, want.MaintenanceMessage, want.Banner = true, "Bảo trì", "Giải đấu"
 	want.LevelRewards = []settings.LevelReward{{Level: 3, ItemID: "a"}, {Level: 5, ItemID: "b"}}
 	want.SeasonRewards = map[string]string{"ma": "a", "vua": "b"}
+	want.ChatBannedWords = []string{"abc", "đm"}
+	want.ChatGlobalRetentionDays, want.ChatGameRetentionDays = 7, 90
 	rewardOnly := []string{"a", "b"}
 
 	for _, s := range []settings.Snapshot{settings.Defaults(), want} {
@@ -374,5 +377,55 @@ func TestLevelRewardsRejectNullAndDuplicate(t *testing.T) {
 	}
 	if _, err := settings.Validate(settings.Defaults(), "season_rewards", json.RawMessage(`null`), ro); err == nil {
 		t.Error("season_rewards null accepted")
+	}
+}
+
+func TestChatSettings(t *testing.T) {
+	d := settings.Defaults()
+	if d.ChatGlobalRetentionDays != 30 || d.ChatGameRetentionDays != 180 || len(d.ChatBannedWords) != 17 {
+		t.Fatalf("defaults: %+v", d)
+	}
+	got, err := settings.Validate(d, "chat_banned_words", []byte(`[" Foo ","BAR","foo","đM"]`), nil)
+	if err != nil || !reflect.DeepEqual(got.ChatBannedWords, []string{"foo", "bar", "đm"}) {
+		t.Fatalf("normalised words: %v %v", got.ChatBannedWords, err)
+	}
+	if got, err = settings.Validate(d, "chat_banned_words", []byte(`[]`), nil); err != nil || len(got.ChatBannedWords) != 0 {
+		t.Fatalf("empty list is valid: %v %v", got.ChatBannedWords, err)
+	}
+	tooMany := make([]string, settings.MaxChatBannedWords+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("w%d", i)
+	}
+	raw, _ := json.Marshal(tooMany)
+	bad := map[string][]byte{
+		"chat_banned_words":          raw,
+		"chat_banned_words ":         []byte(`["   "]`),
+		"chat_banned_words  ":        []byte(`["` + strings.Repeat("a", 41) + `"]`),
+		"chat_banned_words   ":       []byte(`null`),
+		"chat_global_retention_days": []byte(`0`),
+		"chat_game_retention_days":   []byte(`-1`),
+	}
+	for k, v := range bad {
+		if _, err := settings.Validate(d, strings.TrimSpace(k), v, nil); err == nil {
+			t.Fatalf("%s %.30s accepted", k, v)
+		}
+	}
+}
+
+func TestChatSettingsBoundsAndNFC(t *testing.T) {
+	d := settings.Defaults()
+	for _, k := range []string{"chat_global_retention_days", "chat_game_retention_days"} {
+		if _, err := settings.Validate(d, k, []byte("3650"), nil); err != nil {
+			t.Fatalf("%s 3650: %v", k, err)
+		}
+		for _, v := range []string{"3651", "2147483648", "0"} {
+			if _, err := settings.Validate(d, k, []byte(v), nil); err == nil {
+				t.Fatalf("%s %s accepted", k, v)
+			}
+		}
+	}
+	got, err := settings.Validate(d, "chat_banned_words", []byte(`["Đi\u0323t","địt"]`), nil)
+	if err != nil || !reflect.DeepEqual(got.ChatBannedWords, []string{"địt"}) {
+		t.Fatalf("decomposed word: %q %v", got.ChatBannedWords, err)
 	}
 }
