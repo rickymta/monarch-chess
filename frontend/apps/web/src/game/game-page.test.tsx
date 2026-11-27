@@ -730,7 +730,10 @@ it("toggles the room focus layout, moves focus between the buttons and Escape le
 });
 
 it("renders the board with the viewer's stored board override instead of the match board", async () => {
-  localStorage.setItem("monarch.roomDisplay.u1", JSON.stringify({ board: "b2" }));
+  localStorage.setItem(
+    "monarch.roomDisplay.v2.u1",
+    JSON.stringify({ games: { g1: { board: "b2" } }, order: ["g1"] }),
+  );
   const fetchMock = vi.fn(async (url: string) =>
     url.endsWith("manifest.json")
       ? new Response(

@@ -5,7 +5,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"monarch/backend/internal/game"
 	"monarch/backend/internal/settings"
 )
 
@@ -58,7 +57,8 @@ func absInt(n int) int {
 // Pair matches entries of one pool. The longest-waiting player is served
 // first and takes the closest-rated acceptable opponent (ties: the one who
 // waited longer). blocked pairs are never matched. The result depends only on
-// the input, never on its order.
+// the input, never on its order. In every pair, [0] joined the queue first
+// (JoinedAt, then lower id): it takes white.
 func Pair(entries []Entry, now time.Time, p Params, blocked func(a, b uuid.UUID) bool) [][2]Entry {
 	order := make([]Entry, len(entries))
 	copy(order, entries)
@@ -99,11 +99,4 @@ func Pair(entries []Entry, now time.Time, p Params, blocked func(a, b uuid.UUID)
 		}
 	}
 	return out
-}
-
-// ChooseWhite reports whether A plays white: the player with the smaller
-// recent balance (white games minus black games) takes white, and equal
-// balances are decided by coin. game.StartMatch applies the same rule.
-func ChooseWhite(balanceA, balanceB int, coin func() bool) bool {
-	return game.ChooseWhite(balanceA, balanceB, coin)
 }

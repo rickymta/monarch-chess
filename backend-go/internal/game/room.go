@@ -84,18 +84,6 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 		category = text(string(c))
 	}
 
-	white := false
-	switch req.Msg.PreferredColor {
-	case monarchv1.Color_COLOR_WHITE:
-		white = true
-	case monarchv1.Color_COLOR_BLACK:
-	default:
-		n, err := randIndex(2)
-		if err != nil {
-			return nil, s.internal(err)
-		}
-		white = n == 0
-	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return nil, s.internal(err)
@@ -129,11 +117,8 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 		WhiteMs: int64(initial) * 1000, BlackMs: int64(initial) * 1000,
 		DeadlineAt: ptz(now.Add(snap.RoomExpiry)), Board: text(l.board), Now: ptz(now),
 	}
-	if white {
-		p.WhiteID, p.WhitePieces3d, p.WhitePieces2d = pg(me), text(l.pieces3d), text(l.pieces2d)
-	} else {
-		p.BlackID, p.BlackPieces3d, p.BlackPieces2d = pg(me), text(l.pieces3d), text(l.pieces2d)
-	}
+	// The creator always takes the white seat; preferred_color is ignored.
+	p.WhiteID, p.WhitePieces3d, p.WhitePieces2d = pg(me), text(l.pieces3d), text(l.pieces2d)
 	var g store.Game
 	inserted := false
 	for range maxCodeAttempts {
@@ -165,13 +150,7 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err := s.d.Bus.JoinTopic(context.WithoutCancel(ctx), me, realtime.GameTopic(id)); err != nil {
 		s.d.Log.Error("join game topic", "err", err, "game", id)
 	}
-	var w, b *store.User
-	if white {
-		w = &u
-	} else {
-		b = &u
-	}
-	return connect.NewResponse(&monarchv1.CreateRoomResponse{Game: toProto(g, w, b, nil, me)}), nil
+	return connect.NewResponse(&monarchv1.CreateRoomResponse{Game: toProto(g, &u, nil, nil, me)}), nil
 }
 
 // JoinRoom seats the caller in the waiting room with the given code and
@@ -233,20 +212,29 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	if creator.DeletedAt.Valid { // the room of a deleted account is gone
 		return nil, apperr.New(connect.CodeNotFound, apperr.MsgRoomNotFound)
 	}
+	// The loadout is re-snapshotted for both players at game start (the
+	// creator may have changed it while waiting). The board is the white
+	// player's. The creator row is read without a lock: loadout is cosmetic.
+	cl, err := effectiveLoadout(ctx, q, creator)
+	if err != nil {
+		return nil, s.internal(err)
+	}
 	p := store.StartRoomGameParams{
 		ID: g.ID, WhiteID: g.WhiteID, BlackID: g.BlackID,
-		WhitePieces3d: g.WhitePieces3d, WhitePieces2d: g.WhitePieces2d,
-		BlackPieces3d: g.BlackPieces3d, BlackPieces2d: g.BlackPieces2d,
 		Now: ptz(now), DeadlineAt: ptz(now.Add(snap.FirstMoveTimeout)),
 	}
 	var white, black *store.User
+	var wl, bl loadout
 	if g.WhiteID.Valid {
-		p.BlackID, p.BlackPieces3d, p.BlackPieces2d = pg(me), text(l.pieces3d), text(l.pieces2d)
-		white, black = &creator, &u
-	} else {
-		p.WhiteID, p.WhitePieces3d, p.WhitePieces2d = pg(me), text(l.pieces3d), text(l.pieces2d)
-		white, black = &u, &creator
+		p.BlackID = pg(me)
+		white, black, wl, bl = &creator, &u, cl, l
+	} else { // legacy waiting room: the creator sits in the black seat
+		p.WhiteID = pg(me)
+		white, black, wl, bl = &u, &creator, l, cl
 	}
+	p.WhitePieces3d, p.WhitePieces2d = text(wl.pieces3d), text(wl.pieces2d)
+	p.BlackPieces3d, p.BlackPieces2d = text(bl.pieces3d), text(bl.pieces2d)
+	p.Board = text(wl.board)
 	g, err = q.StartRoomGame(ctx, p)
 	if err != nil {
 		return nil, s.internal(err)
