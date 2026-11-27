@@ -148,6 +148,229 @@ func TestSmokeFlow(t *testing.T) {
 	}
 }
 
+// account is a verified smoke user holding a native session token.
+type account struct {
+	email, name, session string
+	id                   string
+}
+
+func newAccount(t *testing.T, ctx context.Context, hc *http.Client, tag string) account {
+	t.Helper()
+	authC := monarchv1connect.NewAuthServiceClient(hc, *base)
+	id := uuid.NewString()[:8]
+	a := account{email: fmt.Sprintf("smoke-%s-%s-%d@example.com", tag, id, time.Now().Unix()), name: tag + id}
+	const password = "Smoke-Test-Pass-1"
+	if _, err := authC.Register(ctx, connect.NewRequest(&monarchv1.RegisterRequest{
+		Email: a.email, Password: password, DisplayName: a.name,
+	})); err != nil {
+		t.Fatalf("Register %s: %v", tag, err)
+	}
+	tok := verificationToken(t, a.email)
+	if _, err := authC.VerifyEmail(ctx, connect.NewRequest(&monarchv1.VerifyEmailRequest{Token: tok})); err != nil {
+		t.Fatalf("VerifyEmail %s: %v", tag, err)
+	}
+	login, err := authC.Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: a.email, Password: password}))
+	if err != nil {
+		t.Fatalf("Login %s: %v", tag, err)
+	}
+	a.session = login.Msg.SessionToken
+	me := getMe(t, ctx, hc, a)
+	a.id = me.User.Id
+	return a
+}
+
+func getMe(t *testing.T, ctx context.Context, hc *http.Client, a account) *monarchv1.Me {
+	t.Helper()
+	r, err := monarchv1connect.NewAccountServiceClient(hc, *base, bearer(a.session)).
+		GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil {
+		t.Fatalf("GetMe: %v", err)
+	}
+	return r.Msg.Me
+}
+
+// openEvents dials the WebSocket and streams decoded ServerEvents (hello skipped).
+func openEvents(t *testing.T, ctx context.Context, hc *http.Client, a account) <-chan *monarchv1.ServerEvent {
+	t.Helper()
+	tk, err := monarchv1connect.NewRealtimeServiceClient(hc, *base, bearer(a.session)).
+		IssueTicket(ctx, connect.NewRequest(&monarchv1.IssueTicketRequest{}))
+	if err != nil {
+		t.Fatalf("IssueTicket: %v", err)
+	}
+	wsURL := "ws" + strings.TrimPrefix(*base, "http") + "/ws?ticket=" + url.QueryEscape(tk.Msg.Ticket)
+	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatalf("ws dial: %v", err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	ch := make(chan *monarchv1.ServerEvent, 64)
+	go func() {
+		defer close(ch)
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var ev monarchv1.ServerEvent
+			if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, &ev); err != nil {
+				continue
+			}
+			if ev.GetHello() != nil {
+				continue
+			}
+			ch <- &ev
+		}
+	}()
+	return ch
+}
+
+// waitEvent reads until match returns true or the timeout elapses.
+func waitEvent(t *testing.T, ch <-chan *monarchv1.ServerEvent, d time.Duration, what string, match func(*monarchv1.ServerEvent) bool) *monarchv1.ServerEvent {
+	t.Helper()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	for {
+		select {
+		case ev, ok := <-ch:
+			if !ok {
+				t.Fatalf("websocket closed while waiting for %s", what)
+			}
+			if match(ev) {
+				return ev
+			}
+		case <-timer.C:
+			t.Fatalf("timeout waiting for %s", what)
+		}
+	}
+}
+
+func blitzRating(me *monarchv1.Me) int32 {
+	for _, r := range me.Ratings {
+		if r.Category == monarchv1.RatingCategory_RATING_CATEGORY_BLITZ {
+			return r.Rating
+		}
+	}
+	return 0
+}
+
+// TestSmokeFullGame plays a complete rated game between two fresh accounts.
+// Note: register is limited to 5/hour per IP, so a full `make smoke` (3
+// registrations) can run once per hour; clear the dev Redis `rl:*` keys to
+// re-run sooner.
+func TestSmokeFullGame(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	hc := &http.Client{Timeout: 15 * time.Second}
+
+	a := newAccount(t, ctx, hc, "A")
+	b := newAccount(t, ctx, hc, "B")
+	gameA := monarchv1connect.NewGameServiceClient(hc, *base, bearer(a.session))
+	gameB := monarchv1connect.NewGameServiceClient(hc, *base, bearer(b.session))
+
+	evA := openEvents(t, ctx, hc, a)
+	evB := openEvents(t, ctx, hc, b)
+
+	created, err := gameA.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl:    &monarchv1.TimeControl{InitialSeconds: 180},
+		Rated:          true,
+		PreferredColor: monarchv1.Color_COLOR_WHITE,
+	}))
+	if err != nil {
+		t.Fatalf("CreateRoom: %v", err)
+	}
+	g := created.Msg.Game
+	joined, err := gameB.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Code}))
+	if err != nil {
+		t.Fatalf("JoinRoom: %v", err)
+	}
+	if joined.Msg.Game.White.Id != a.id || joined.Msg.Game.Black.Id != b.id {
+		t.Fatalf("unexpected colours: white=%s black=%s", joined.Msg.Game.White.Id, joined.Msg.Game.Black.Id)
+	}
+	waitEvent(t, evA, 5*time.Second, "GameStarted for A", func(e *monarchv1.ServerEvent) bool { return e.GetGameStarted() != nil })
+
+	// Fool's mate: black wins.
+	moves := []struct {
+		c   monarchv1connect.GameServiceClient
+		uci string
+	}{{gameA, "f2f3"}, {gameB, "e7e5"}, {gameA, "g2g4"}, {gameB, "d8h4"}}
+	for i, m := range moves {
+		if _, err := m.c.MakeMove(ctx, connect.NewRequest(&monarchv1.MakeMoveRequest{
+			GameId: g.Id, Uci: m.uci, ExpectedPly: uint32(i),
+		})); err != nil {
+			t.Fatalf("MakeMove %s: %v", m.uci, err)
+		}
+	}
+
+	ended := waitEvent(t, evB, 10*time.Second, "GameEnded for B", func(e *monarchv1.ServerEvent) bool { return e.GetGameEnded() != nil })
+	if r := ended.GetGameEnded().Result; r != monarchv1.GameResult_GAME_RESULT_BLACK_WINS {
+		t.Fatalf("result = %v, want BLACK_WINS", r)
+	}
+
+	meB := getMe(t, ctx, hc, b)
+	if meB.Points != 10 {
+		t.Fatalf("B points = %d, want 10", meB.Points)
+	}
+	if r := blitzRating(meB); r != 1220 {
+		t.Fatalf("B blitz = %d, want 1220", r)
+	}
+	if r := blitzRating(getMe(t, ctx, hc, a)); r != 1180 {
+		t.Fatalf("A blitz = %d, want 1180", r)
+	}
+
+	// Buy the cheapest affordable, purchasable item if the catalog has one.
+	shop := monarchv1connect.NewShopServiceClient(hc, *base, bearer(b.session))
+	cat, err := shop.ListCatalog(ctx, connect.NewRequest(&monarchv1.ListCatalogRequest{}))
+	if err != nil {
+		t.Fatalf("ListCatalog: %v", err)
+	}
+	var pick *monarchv1.CatalogItem
+	for _, it := range cat.Msg.Items {
+		if !it.Enabled || it.Owned || it.IsDefault || it.RewardOnly || it.Price <= 0 || it.Price > meB.Points {
+			continue
+		}
+		if pick == nil || it.Price < pick.Price {
+			pick = it
+		}
+	}
+	if pick == nil {
+		t.Log("no affordable purchasable item; skipping Buy")
+	} else {
+		bought, err := shop.Buy(ctx, connect.NewRequest(&monarchv1.BuyRequest{ItemId: pick.Id}))
+		if err != nil {
+			t.Fatalf("Buy %s: %v", pick.Id, err)
+		}
+		if want := meB.Points - pick.Price; bought.Msg.Balance != want {
+			t.Fatalf("balance after Buy = %d, want %d", bought.Msg.Balance, want)
+		}
+	}
+
+	// Progression worker runs in the dev stack.
+	waitEvent(t, evB, 5*time.Second, "ProgressionUpdated for B", func(e *monarchv1.ServerEvent) bool { return e.GetProgressionUpdated() != nil })
+	meB = getMe(t, ctx, hc, b)
+	if xp := meB.GetProgress().GetXp(); xp != 30 {
+		t.Fatalf("B xp = %d, want 30", xp)
+	}
+	var blitzPts int32 = -1
+	for _, sr := range meB.SeasonRanks {
+		if sr.Category == monarchv1.RatingCategory_RATING_CATEGORY_BLITZ {
+			blitzPts = sr.Points
+		}
+	}
+	if blitzPts != 20 {
+		t.Fatalf("B blitz season rank points = %d, want 20", blitzPts)
+	}
+	// A's progression is processed by the same worker tick; allow it a moment.
+	var xpA int64
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		if xpA = getMe(t, ctx, hc, a).GetProgress().GetXp(); xpA == 10 {
+			break
+		}
+	}
+	if xpA != 10 {
+		t.Fatalf("A xp = %d, want 10", xpA)
+	}
+}
+
 // TestAdminRole logs in as an existing admin (created with `api admin create`)
 // and checks GetMe reports ROLE_ADMIN. Skipped unless -admin-email is given.
 func TestAdminRole(t *testing.T) {

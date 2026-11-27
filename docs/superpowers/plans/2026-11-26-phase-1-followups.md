@@ -3,10 +3,11 @@
 Nguồn: các lượt review từng task và review toàn branch của giai đoạn 1 (commit `467829f..1ca5385`). Các mục dưới đây đều không chặn việc chốt giai đoạn 1. Phân loại theo thời điểm cần xử lý.
 
 ## Phải làm trước hoặc ngay đầu giai đoạn 3 (ván đấu realtime)
-- **Presence:** khoá đơn `presence:{userID}` có thể báo offline sai tới 5 giây, cả trong một instance lẫn giữa nhiều instance. Cần đổi sang khoá riêng cho từng instance hoặc dùng set, nếu không sẽ phát `OpponentPresence` sai và xử thua oan sau 60 giây.
-- **Khoá `rt:seq:{topic}`** chưa có TTL. Cần đặt TTL cho các topic `game:`.
-- **Vé WebSocket cấp trước khi thu hồi phiên** vẫn dùng được trong tối đa 30 giây. Cần kiểm tra phiên còn hiệu lực ngay lúc đổi vé.
-- **Ghép nối production và test đang tách đôi** (`cmd/api/main.go` và `internal/testenv/api.go`). Nên gom về một hàm dựng chung, vì lỗi đồng hồ phiên bị nil từng lọt qua chính khe này.
+Cả 4 mục đã xử lý trong giai đoạn 2.
+- [x] **Presence:** đổi sang khoá riêng cho từng instance, không còn báo offline sai. Commit `9f0e318` (sửa tiếp `eb7c6d3`, `7c65ea6`).
+- [x] **Khoá `rt:seq:{topic}`:** có TTL 24 giờ, làm mới mỗi lần publish. Commit `9f0e318`.
+- [x] **Vé WebSocket cấp trước khi thu hồi phiên:** kiểm tra phiên còn hiệu lực ngay lúc đổi vé. Commit `9f0e318` (test phiên với Postgres thật ở `eb7c6d3`).
+- [x] **Ghép nối production và test:** gom về một hàm dựng chung `internal/app`. Commit `085ec04`.
 
 ## Trước khi mở public (giai đoạn 5–6)
 - **Tên hiển thị:** chặn ký tự fullwidth và chữ số không phải ASCII dễ gây nhầm lẫn (chống mạo danh admin).
