@@ -21,6 +21,7 @@ import (
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
 	"monarch/backend/internal/platform/mail"
+	"monarch/backend/internal/progression"
 	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/server"
@@ -72,6 +73,8 @@ type App struct {
 	Sweeper *game.Sweeper
 	// Abandon forfeits games whose player stayed offline too long.
 	Abandon *game.AbandonWatcher
+	// Progression turns finished games into XP, rank points and rewards.
+	Progression *progression.Worker
 
 	workers        []Worker
 	disableWorkers bool
@@ -130,12 +133,16 @@ func New(o Options) (*App, error) {
 	sweeper := game.NewSweeper(gameSvc, 0)
 	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, 0)
 
+	progDeps := progression.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}
+	prog := progression.NewWorker(progDeps, 0)
+
 	handler := server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(o.Pool.Ping),
 		Redis:        server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
 		Interceptors: interceptors,
 		Auth:         authSvc,
-		Account:      account.NewService(o.Pool, queries, o.Log),
+		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now),
+		Season:       progression.NewSeasonService(progDeps),
 		Game:         gameSvc,
 		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
 		Realtime:     realtime.NewService(tickets),
@@ -143,8 +150,8 @@ func New(o Options) (*App, error) {
 		Origins:      o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon,
-		workers: []Worker{sweeper, abandon}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog,
+		workers: []Worker{sweeper, abandon, prog}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

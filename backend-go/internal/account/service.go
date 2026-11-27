@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -17,6 +18,7 @@ import (
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/items"
 	"monarch/backend/internal/principal"
+	"monarch/backend/internal/progression"
 	"monarch/backend/internal/rating"
 	"monarch/backend/internal/store"
 )
@@ -44,6 +46,7 @@ type Service struct {
 	pool                                                *pgxpool.Pool
 	q                                                   *store.Queries
 	log                                                 *slog.Logger
+	now                                                 func() time.Time
 }
 
 var _ monarchv1connect.AccountServiceHandler = (*Service)(nil)
@@ -53,7 +56,13 @@ func NewService(pool *pgxpool.Pool, q *store.Queries, log *slog.Logger) *Service
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{pool: pool, q: q, log: log}
+	return &Service{pool: pool, q: q, log: log, now: func() time.Time { return time.Now().UTC() }}
+}
+
+// WithClock replaces the clock used to pick the current season.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 func (s *Service) internal(err error) error {
@@ -114,6 +123,9 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 		Loadout:       loadout,
 		Ratings:       ratings,
 		CreatedAt:     timestamppb.New(u.CreatedAt.Time),
+	}
+	if m.Progress, m.SeasonRanks, m.SeasonId, err = progression.Snapshot(ctx, q, u.ID.Bytes, s.now()); err != nil {
+		return nil, err
 	}
 	if u.CurrentGameID.Valid {
 		m.ActiveGameId = uuid.UUID(u.CurrentGameID.Bytes).String()
@@ -269,8 +281,14 @@ func (s *Service) GetPublicProfile(ctx context.Context, req *connect.Request[mon
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	prog, ranks, _, err := progression.Snapshot(ctx, s.q, id, s.now())
+	if err != nil {
+		return nil, s.internal(err)
+	}
 	return connect.NewResponse(&monarchv1.GetPublicProfileResponse{Profile: &monarchv1.PublicProfile{
-		User:      Summary(u),
-		CreatedAt: timestamppb.New(u.CreatedAt.Time),
+		User:        Summary(u),
+		CreatedAt:   timestamppb.New(u.CreatedAt.Time),
+		Progress:    prog,
+		SeasonRanks: ranks,
 	}}), nil
 }

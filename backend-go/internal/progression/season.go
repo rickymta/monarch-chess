@@ -1,0 +1,116 @@
+package progression
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/store"
+)
+
+// Categories lists the rated categories in API order.
+var Categories = []string{"bullet", "blitz", "rapid"}
+
+func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t.UTC(), Valid: true} }
+
+func pg(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+// CategoryProto maps a stored category to its API enum.
+func CategoryProto(c string) monarchv1.RatingCategory {
+	switch c {
+	case "bullet":
+		return monarchv1.RatingCategory_RATING_CATEGORY_BULLET
+	case "blitz":
+		return monarchv1.RatingCategory_RATING_CATEGORY_BLITZ
+	case "rapid":
+		return monarchv1.RatingCategory_RATING_CATEGORY_RAPID
+	}
+	return monarchv1.RatingCategory_RATING_CATEGORY_UNSPECIFIED
+}
+
+// CurrentSeason returns the active season, creating the season of now when
+// none is active yet. q may be bound to a transaction.
+func CurrentSeason(ctx context.Context, q *store.Queries, now time.Time) (store.Season, error) {
+	s, err := q.GetActiveSeason(ctx)
+	if err == nil {
+		return s, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return store.Season{}, fmt.Errorf("get active season: %w", err)
+	}
+	id, start, end := SeasonFor(now)
+	if err := q.InsertActiveSeason(ctx, store.InsertActiveSeasonParams{ID: id, StartsAt: ts(start), EndsAt: ts(end)}); err != nil {
+		return store.Season{}, fmt.Errorf("create season: %w", err)
+	}
+	// Re-read: a concurrent creator may have won, and the id may already be closed.
+	if s, err = q.GetActiveSeason(ctx); err != nil {
+		return store.Season{}, fmt.Errorf("get active season: %w", err)
+	}
+	return s, nil
+}
+
+// startPoints returns the opening points of a season for a user and category:
+// the drop from the latest earlier season, or 0.
+func startPoints(ctx context.Context, q *store.Queries, userID uuid.UUID, category, seasonID string) (int, error) {
+	prev, err := q.GetPriorSeasonPoints(ctx, store.GetPriorSeasonPointsParams{UserID: pg(userID), Category: category, SeasonID: seasonID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("prior season points: %w", err)
+	}
+	return SeasonStartPoints(int(prev)), nil
+}
+
+func rankProto(category string, points, games int) *monarchv1.SeasonRank {
+	t, div := TierOf(points)
+	return &monarchv1.SeasonRank{
+		Category: CategoryProto(category), Tier: t.Proto(), Division: uint32(div),
+		Points: int32(points), Games: uint32(games),
+	}
+}
+
+// Snapshot returns the user's level progress and the current season's rank for
+// all three categories (not-yet-played ones show their expected start points).
+func Snapshot(ctx context.Context, q *store.Queries, userID uuid.UUID, now time.Time) (*monarchv1.Progress, []*monarchv1.SeasonRank, string, error) {
+	u, err := q.GetUserByID(ctx, pg(userID))
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("get user: %w", err)
+	}
+	season, err := CurrentSeason(ctx, q, now)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	rows, err := q.ListSeasonRanksForUser(ctx, store.ListSeasonRanksForUserParams{SeasonID: season.ID, UserID: pg(userID)})
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("list season ranks: %w", err)
+	}
+	by := make(map[string]store.SeasonRank, len(rows))
+	for _, r := range rows {
+		by[r.Category] = r
+	}
+	ranks := make([]*monarchv1.SeasonRank, 0, len(Categories))
+	for _, c := range Categories {
+		if r, ok := by[c]; ok {
+			ranks = append(ranks, rankProto(c, int(r.Points), int(r.Games)))
+			continue
+		}
+		sp, err := startPoints(ctx, q, userID, c, season.ID)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		ranks = append(ranks, rankProto(c, sp, 0))
+	}
+	return progressProto(u.Xp), ranks, season.ID, nil
+}
+
+func progressProto(xp int64) *monarchv1.Progress {
+	level, into, next := LevelForXP(xp)
+	return &monarchv1.Progress{Level: uint32(level), Xp: xp, XpIntoLevel: into, XpForNextLevel: next}
+}
