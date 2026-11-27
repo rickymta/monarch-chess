@@ -23,7 +23,7 @@ export function timeControlLabel(tc: Game["timeControl"]): string {
   const initial = tc?.initialSeconds ?? 0;
   const inc = tc?.incrementSeconds ?? 0;
   if (initial === 0 && inc === 0) return UNLIMITED.label;
-  return `${initial / 60}+${inc}`;
+  return `${initial < 60 ? `${initial}s` : initial / 60}+${inc}`;
 }
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

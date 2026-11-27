@@ -80,7 +80,7 @@ function EditCard({ me }: { me: Me }) {
           <Input
             id="display-name"
             value={name}
-            maxLength={32}
+            maxLength={64}
             onChange={(e) => setName(e.target.value)}
           />
         </div>
@@ -188,6 +188,7 @@ function SessionsCard() {
     <Card>
       <CardTitle>Phiên đăng nhập</CardTitle>
       {q.error && <p role="alert">{errorMessage(q.error)}</p>}
+      {q.isPending && <p className="text-sm text-muted-foreground">Đang tải…</p>}
       <ul className="space-y-2">
         {q.data?.sessions.map((s) => (
           <li key={s.id} className="flex items-center gap-3 rounded-md border p-2 text-sm">
@@ -232,7 +233,9 @@ function PointHistoryCard() {
       <CardTitle>Lịch sử điểm</CardTitle>
       {q.error ? (
         <p role="alert">{errorMessage(q.error)}</p>
-      ) : rows.length === 0 && !q.isPending ? (
+      ) : q.isPending ? (
+        <p className="text-sm text-muted-foreground">Đang tải…</p>
+      ) : rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa có giao dịch nào.</p>
       ) : (
         <ul className="divide-y">
@@ -246,7 +249,7 @@ function PointHistoryCard() {
               )}
               <span
                 className={cn(
-                  "w-14 text-right font-semibold",
+                  "min-w-14 text-right font-semibold",
                   t.delta < 0n ? "text-destructive" : "text-primary",
                 )}
               >

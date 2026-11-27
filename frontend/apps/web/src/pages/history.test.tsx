@@ -83,3 +83,15 @@ it("shows an empty state", async () => {
   );
   expect(await screen.findByText("Bạn chưa chơi ván nào.")).toBeInTheDocument();
 });
+
+it("labels sub-minute time controls in seconds", async () => {
+  const g = create(GameSchema, {
+    ...game,
+    timeControl: create(TimeControlSchema, { initialSeconds: 30, incrementSeconds: 0 }),
+  });
+  renderApp(
+    "/lich-su",
+    transport(() => ({ games: [g], page: { page: 1, pageSize: 20, total: 1 } })),
+  );
+  expect(await screen.findByText("30s+0")).toBeInTheDocument();
+});

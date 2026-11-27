@@ -18,6 +18,7 @@ import {
   ShopService,
   UserSummarySchema,
 } from "@monarch/api";
+import { createQueryOptions } from "@connectrpc/connect-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
@@ -171,4 +172,41 @@ it("public profile shows ratings and game count when the backend provides them",
   renderApp("/nguoi-choi/u2", transport({ account: { getPublicProfile } }));
   expect(await screen.findByText("Số ván: 9")).toBeInTheDocument();
   expect(screen.getByText("Rapid").closest("li")).toHaveTextContent("Rapid 1400");
+});
+
+it("puts the saved profile into the getMe cache without refetching", async () => {
+  const getMe = vi.fn(() => ({ me }));
+  const updateProfile = vi.fn(() => ({
+    me: create(MeSchema, {
+      ...me,
+      user: create(UserSummarySchema, { id: "u1", displayName: "Bình", avatar: "pawn" }),
+    }),
+  }));
+  const t = transport({ account: { getMe, updateProfile } });
+  const { router } = renderApp("/ho-so", t);
+  fireEvent.change(await screen.findByLabelText("Tên hiển thị"), { target: { value: "Bình" } });
+  await screen.findByText("Cấp độ 3");
+  const callsBeforeSave = getMe.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "Lưu hồ sơ" }));
+  await screen.findByText("Đã lưu hồ sơ");
+  const key = createQueryOptions(AccountService.method.getMe, {}, { transport: t }).queryKey;
+  const cached = router.options.context.queryClient.getQueryData<{
+    me?: { user?: { displayName: string } };
+  }>(key);
+  expect(cached?.me?.user?.displayName).toBe("Bình");
+  expect(getMe).toHaveBeenCalledTimes(callsBeforeSave);
+});
+
+it("accepts a 64-character name", async () => {
+  const updateProfile = vi.fn(() => ({ me }));
+  renderApp("/ho-so", transport({ account: { updateProfile } }));
+  const long = "x".repeat(64);
+  fireEvent.change(await screen.findByLabelText("Tên hiển thị"), { target: { value: long } });
+  fireEvent.click(screen.getByRole("button", { name: "Lưu hồ sơ" }));
+  await waitFor(() =>
+    expect(updateProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: long }),
+      expect.anything(),
+    ),
+  );
 });
