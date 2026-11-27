@@ -39,7 +39,11 @@ export function useBoardController({ fen, myColor, canMove, onMove, lastUci }: O
   const [flipped, setFlipped] = useState(false);
   const [localRaw, setLocal] = useState<Local>({ fen });
   // A new fen invalidates any selection or pending promotion.
-  const local = useMemo<Local>(() => (localRaw.fen === fen ? localRaw : { fen }), [localRaw, fen]);
+  let local = localRaw;
+  if (localRaw.fen !== fen) {
+    local = { fen };
+    setLocal(local);
+  }
 
   const chess = useMemo(() => {
     try {
@@ -70,9 +74,12 @@ export function useBoardController({ fen, myColor, canMove, onMove, lastUci }: O
   );
   const legalTargets = useMemo(() => [...new Set(moves.map((m) => m.to))] as Square[], [moves]);
 
+  const myChar = myColor === "white" ? "w" : "b";
+  const myTurn = !!chess && canMove && !!myColor && chess.turn() === myChar;
+
   const onSquareClick = useCallback(
     (sq: Square) => {
-      if (!chess || !canMove || !myColor || local.pending) return;
+      if (!myTurn || local.pending) return;
       if (local.selected && legalTargets.includes(sq)) {
         const move = moves.find((m) => m.to === sq);
         if (move?.promotion) {
@@ -84,10 +91,10 @@ export function useBoardController({ fen, myColor, canMove, onMove, lastUci }: O
         return;
       }
       const piece = pieces.get(sq);
-      const own = piece !== undefined && piece[0] === (myColor === "white" ? "w" : "b");
+      const own = piece !== undefined && piece[0] === myChar;
       setLocal({ fen, selected: own && sq !== local.selected ? sq : undefined });
     },
-    [chess, canMove, myColor, local, legalTargets, moves, pieces, fen, onMove],
+    [myTurn, myChar, myColor, local, legalTargets, moves, pieces, fen, onMove],
   );
 
   const choosePromotion = useCallback(
@@ -113,7 +120,7 @@ export function useBoardController({ fen, myColor, canMove, onMove, lastUci }: O
     legalTargets,
     lastMove: parseLast(lastUci),
     checkSquare,
-    interactive: canMove && !!myColor,
+    interactive: myTurn,
     onSquareClick,
   };
   return { view, pendingPromotion: local.pending, choosePromotion, cancelPromotion, flip };

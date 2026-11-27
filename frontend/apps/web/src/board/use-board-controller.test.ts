@@ -102,4 +102,41 @@ describe("useBoardController", () => {
     act(() => result.current.flip());
     expect(result.current.view.orientation).toBe("black");
   });
+
+  it("does not select on the opponent's turn", () => {
+    const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const { result } = renderHook(() =>
+      useBoardController({ fen, myColor: "white", canMove: true, onMove: vi.fn() }),
+    );
+    act(() => result.current.view.onSquareClick("d2"));
+    expect(result.current.view.selected).toBeUndefined();
+    expect(result.current.view.interactive).toBe(false);
+  });
+
+  it("emits castling as the king move", () => {
+    const onMove = vi.fn();
+    const { result } = renderHook(() =>
+      useBoardController({
+        fen: "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+        myColor: "white",
+        canMove: true,
+        onMove,
+      }),
+    );
+    act(() => result.current.view.onSquareClick("e1"));
+    act(() => result.current.view.onSquareClick("g1"));
+    expect(onMove).toHaveBeenCalledWith("e1g1");
+  });
+
+  it("does not resurrect a selection when fen goes A to B to A", () => {
+    const B = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const { result, rerender } = renderHook(
+      ({ fen }) => useBoardController({ fen, myColor: "white", canMove: true, onMove: vi.fn() }),
+      { initialProps: { fen: START } },
+    );
+    act(() => result.current.view.onSquareClick("e2"));
+    rerender({ fen: B });
+    rerender({ fen: START });
+    expect(result.current.view.selected).toBeUndefined();
+  });
 });

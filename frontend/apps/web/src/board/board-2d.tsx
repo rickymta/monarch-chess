@@ -105,7 +105,10 @@ export function Board2D(props: BoardViewProps) {
                       <span
                         aria-hidden="true"
                         className="relative text-[min(8vw,3rem)] leading-none"
-                        style={{ color: code[0] === "w" ? "#fff" : "#000" }}
+                        style={{
+                          color:
+                            code[0] === "w" ? "var(--color-foreground)" : "var(--color-background)",
+                        }}
                       >
                         {GLYPHS[code.charAt(1)]}
                       </span>
