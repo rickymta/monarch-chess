@@ -24,10 +24,11 @@ const (
 )
 
 type CreateRoomRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	TimeControl    *TimeControl           `protobuf:"bytes,1,opt,name=time_control,json=timeControl,proto3" json:"time_control,omitempty"`
-	Rated          bool                   `protobuf:"varint,2,opt,name=rated,proto3" json:"rated,omitempty"`
-	PreferredColor Color                  `protobuf:"varint,3,opt,name=preferred_color,json=preferredColor,proto3,enum=monarch.v1.Color" json:"preferred_color,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	TimeControl *TimeControl           `protobuf:"bytes,1,opt,name=time_control,json=timeControl,proto3" json:"time_control,omitempty"`
+	Rated       bool                   `protobuf:"varint,2,opt,name=rated,proto3" json:"rated,omitempty"`
+	// Bị bỏ qua: người tạo phòng luôn cầm quân trắng, người vào sau cầm quân đen.
+	PreferredColor Color `protobuf:"varint,3,opt,name=preferred_color,json=preferredColor,proto3,enum=monarch.v1.Color" json:"preferred_color,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }

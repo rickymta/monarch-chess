@@ -53,7 +53,9 @@ function transportWith(
 }
 
 it("creates a rated 3+2 room as white and opens the game page", async () => {
-  const createRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g1", code: "ABC" }) }));
+  const createRoom = vi.fn<(req: unknown) => unknown>(() => ({
+    game: create(GameSchema, { id: "g1", code: "ABC" }),
+  }));
   const { router } = renderApp("/", transportWith(makeMe(true), { createRoom }));
   fireEvent.click((await createCard()).getByRole("button", { name: "3+2" }));
   fireEvent.click(
@@ -61,17 +63,18 @@ it("creates a rated 3+2 room as white and opens the game page", async () => {
       name: "Tính Elo",
     }),
   );
-  fireEvent.click(screen.getByRole("radio", { name: "Trắng" }));
+  expect(screen.queryByRole("radio", { name: "Trắng" })).not.toBeInTheDocument();
+  expect(screen.getByText(/Bạn cầm quân trắng/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/van/g1"));
   expect(createRoom).toHaveBeenCalledWith(
     expect.objectContaining({
       timeControl: expect.objectContaining({ initialSeconds: 180, incrementSeconds: 2 }),
       rated: true,
-      preferredColor: Color.WHITE,
     }),
     expect.anything(),
   );
+  expect(createRoom.mock.calls[0]?.[0]).toHaveProperty("preferredColor", Color.UNSPECIFIED);
 });
 
 it("lets an unverified user create a rated room", async () => {

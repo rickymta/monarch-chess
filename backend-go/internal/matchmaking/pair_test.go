@@ -94,15 +94,42 @@ func TestPair(t *testing.T) {
 	}
 }
 
-func TestChooseWhite(t *testing.T) {
-	heads, tails := func() bool { return true }, func() bool { return false }
-	if matchmaking.ChooseWhite(2, -1, heads) {
-		t.Error("(2,-1): B should be white")
+func TestPairFirstJoinerFirst(t *testing.T) {
+	now := t0.Add(time.Minute)
+	// Join order is 4, 2, 3, 1 (ids are not in join order), so only JoinedAt
+	// can decide who is first.
+	in := []matchmaking.Entry{
+		ent(1, 1000, now.Add(-5*time.Second)),
+		ent(2, 1000, now.Add(-20*time.Second)),
+		ent(3, 1000, now.Add(-10*time.Second)),
+		ent(4, 1000, now.Add(-30*time.Second)),
 	}
-	if !matchmaking.ChooseWhite(-3, 0, tails) {
-		t.Error("(-3,0): A should be white")
+	pairs := matchmaking.Pair(in, now, params, nil)
+	if len(pairs) != 2 {
+		t.Fatalf("pairs = %v", ids(pairs))
 	}
-	if !matchmaking.ChooseWhite(1, 1, heads) || matchmaking.ChooseWhite(1, 1, tails) {
-		t.Error("(1,1): coin decides")
+	for _, p := range pairs {
+		if !p[0].JoinedAt.Before(p[1].JoinedAt) {
+			t.Fatalf("pair[0] %v must have joined before pair[1] %v", p[0].JoinedAt, p[1].JoinedAt)
+		}
+	}
+}
+
+// Entries that joined at the same instant are ordered by user id, so the
+// colour assignment is deterministic.
+func TestPairSameJoinTimeLowerIDFirst(t *testing.T) {
+	now := t0.Add(time.Minute)
+	joined := now.Add(-5 * time.Second)
+	for _, in := range [][]matchmaking.Entry{
+		{ent(2, 1000, joined), ent(1, 1000, joined)},
+		{ent(1, 1000, joined), ent(2, 1000, joined)},
+	} {
+		pairs := matchmaking.Pair(in, now, params, nil)
+		if len(pairs) != 1 {
+			t.Fatalf("pairs = %v", ids(pairs))
+		}
+		if a, b := pairs[0][0].UserID.String(), pairs[0][1].UserID.String(); a >= b {
+			t.Fatalf("pair[0] %s must have the lower id than pair[1] %s", a, b)
+		}
 	}
 }

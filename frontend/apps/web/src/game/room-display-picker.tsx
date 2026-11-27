@@ -1,5 +1,6 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { CatalogKind, ShopService, type CatalogItem, type GameLoadout } from "@monarch/api";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { BoardMode } from "@/board/use-board-mode";
 import { itemsOfKind } from "@/catalog/use-catalog";
@@ -16,24 +17,60 @@ type Overrides = Partial<Record<Field, string>>;
 const kinds = { "2d": CatalogKind.PIECES_2D, "3d": CatalogKind.PIECES_3D };
 const noItems: CatalogItem[] = [];
 
-/** Choices follow the player into later games, so the key has no game id. */
+const legacyKey = (viewerId: string) => `monarch.roomDisplay.${encodeURIComponent(viewerId)}`;
+const maxGames = 20;
+const allFields: Field[] = [
+  "board",
+  ...Object.values(fields).flatMap((mode) => Object.values(mode)),
+];
+
+/** One storage key per viewer; it holds the overrides of their most recent games only. */
 export function roomDisplayKey(viewerId: string) {
-  return `monarch.roomDisplay.${encodeURIComponent(viewerId)}`;
+  return `monarch.roomDisplay.v2.${encodeURIComponent(viewerId)}`;
 }
 
-function readOverrides(key: string): Overrides {
+/** Games in write order, oldest first; the oldest are evicted beyond `maxGames`. */
+type Saved = Map<string, Overrides>;
+
+function cleanOverrides(raw: unknown): Overrides {
+  const clean: Overrides = {};
+  if (!raw || typeof raw !== "object") return clean;
+  for (const field of allFields) {
+    const id: unknown = Object.getOwnPropertyDescriptor(raw, field)?.value;
+    if (typeof id === "string" && id) clean[field] = id;
+  }
+  return clean;
+}
+
+function readSaved(key: string): Saved {
+  const saved: Saved = new Map();
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
-    if (!saved || typeof saved !== "object") return {};
-    const clean: Overrides = {};
-    const all: Field[] = ["board", ...Object.values(fields).flatMap((mode) => Object.values(mode))];
-    for (const field of all) {
-      const id: unknown = Object.getOwnPropertyDescriptor(saved, field)?.value;
-      if (typeof id === "string" && id) clean[field] = id;
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    if (!raw || typeof raw !== "object") return saved;
+    const games: unknown = Object.getOwnPropertyDescriptor(raw, "games")?.value;
+    const order: unknown = Object.getOwnPropertyDescriptor(raw, "order")?.value;
+    if (!games || typeof games !== "object" || !Array.isArray(order)) return saved;
+    for (const id of order as unknown[]) {
+      if (typeof id !== "string") continue;
+      const overrides = cleanOverrides(Object.getOwnPropertyDescriptor(games, id)?.value);
+      if (Object.keys(overrides).length) saved.set(id, overrides);
     }
-    return clean;
   } catch {
-    return {};
+    return new Map();
+  }
+  return new Map([...saved].slice(-maxGames));
+}
+
+function writeSaved(key: string, saved: Saved) {
+  try {
+    if (saved.size === 0) localStorage.removeItem(key);
+    else
+      localStorage.setItem(
+        key,
+        JSON.stringify({ games: Object.fromEntries(saved), order: [...saved.keys()] }),
+      );
+  } catch {
+    // With storage disabled, the current room still uses the chosen appearance.
   }
 }
 
@@ -46,19 +83,30 @@ const fieldKind: Record<Field, CatalogKind> = {
 };
 
 /**
- * Local, per-viewer display choices that apply in every game. Re-reads storage when the viewer
- * changes. Until the catalog has loaded (or when it fails) stored ids are used as they are: they
- * were validated when saved and the asset resolver falls back to defaults for unknown ids, so
- * the saved look shows from the first render instead of swapping in later.
+ * Local display choices of one viewer for one game. The default for everyone is the game's own
+ * loadout (white player's board, each side's pieces from that player); an override changes only
+ * this game on this device. Re-reads storage when the viewer or game changes. Until the catalog
+ * has loaded (or when it fails) stored ids are used as they are: they were validated when saved
+ * and the asset resolver falls back to defaults for unknown ids, so the saved look shows from
+ * the first render instead of swapping in later.
  */
-export function useRoomDisplay(viewerId: string, loadout?: GameLoadout) {
+export function useRoomDisplay(viewerId: string, gameId: string, loadout?: GameLoadout) {
   const key = roomDisplayKey(viewerId);
-  const [state, setState] = useState(() => ({ key, overrides: readOverrides(key) }));
+  const read = () => readSaved(key).get(gameId) ?? {};
+  const [state, setState] = useState(() => ({ key, gameId, overrides: read() }));
   let overrides = state.overrides;
-  if (state.key !== key) {
-    overrides = readOverrides(key);
-    setState({ key, overrides });
+  if (state.key !== key || state.gameId !== gameId) {
+    overrides = read();
+    setState({ key, gameId, overrides });
   }
+  useEffect(() => {
+    try {
+      // The old global key made choices follow the player into every game; drop it.
+      localStorage.removeItem(legacyKey(viewerId));
+    } catch {
+      // Storage may be unavailable.
+    }
+  }, [viewerId]);
   const query = useQuery(ShopService.method.listCatalog, {}, { enabled: !!viewerId });
   const loaded = !!query.data;
   const catalog = query.data?.items ?? noItems;
@@ -118,13 +166,11 @@ export function useRoomDisplay(viewerId: string, loadout?: GameLoadout) {
         if (name !== field && valid(name, value)) next[name] = value;
       }
       if (id) next[field] = id;
-      try {
-        if (Object.keys(next).length) localStorage.setItem(prev.key, JSON.stringify(next));
-        else localStorage.removeItem(prev.key);
-      } catch {
-        // With storage disabled, the current room still uses the chosen appearance.
-      }
-      return { key: prev.key, overrides: next };
+      const saved = readSaved(prev.key);
+      saved.delete(prev.gameId);
+      if (Object.keys(next).length) saved.set(prev.gameId, next);
+      writeSaved(prev.key, new Map([...saved].slice(-maxGames)));
+      return { ...prev, overrides: next };
     });
   }
   return {
@@ -148,6 +194,7 @@ type PickerProps = { mode: BoardMode; display: ReturnType<typeof useRoomDisplay>
 export function RoomDisplayPicker({ mode, display }: PickerProps) {
   const id = useId();
   const boardId = useId();
+  const noteId = useId();
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -184,21 +231,22 @@ export function RoomDisplayPicker({ mode, display }: PickerProps) {
         className="h-8 rounded-md border border-border px-2 text-xs font-semibold hover:bg-white/5"
         onClick={() => setOpen(!open)}
       >
-        Mẫu bàn & quân
+        Hiển thị phía tôi
       </button>
       {open && (
         <section
           id={id}
-          aria-label="Mẫu bàn và quân trong phòng"
+          aria-label="Hiển thị phía tôi trong ván"
+          aria-describedby={noteId}
           className="room-display-panel absolute right-0 bottom-full z-30 mb-1 max-h-[min(60dvh,18rem)] w-64 max-w-full space-y-2 overflow-auto rounded-md border border-border bg-card p-3 text-sm shadow-lg"
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-semibold">Mẫu bàn & quân {mode.toUpperCase()}</h3>
+            <h3 className="font-semibold">Hiển thị phía tôi · {mode.toUpperCase()}</h3>
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              aria-label="Đóng chọn mẫu bàn và quân"
+              aria-label="Đóng hiển thị phía tôi"
               onClick={() => {
                 setOpen(false);
                 trigger.current?.focus();
@@ -207,6 +255,10 @@ export function RoomDisplayPicker({ mode, display }: PickerProps) {
               ×
             </Button>
           </div>
+          <p id={noteId} className="text-xs text-muted-foreground">
+            Chỉ đổi trên máy bạn, trong ván này. Mặc định: bàn của bên trắng, quân mỗi bên theo mẫu
+            của người cầm quân đó.
+          </p>
           <label htmlFor={boardId} className="block space-y-1">
             <span>Bàn cờ</span>
             <select
@@ -245,6 +297,12 @@ export function RoomDisplayPicker({ mode, display }: PickerProps) {
               </label>
             );
           })}
+          <p className="text-xs">
+            <Link to="/bo-suu-tap" className="font-semibold text-primary">
+              Đổi mẫu mặc định
+            </Link>{" "}
+            <span className="text-muted-foreground">(áp dụng từ ván sau)</span>
+          </p>
           {display.loading && (
             <p role="status" className="text-xs">
               Đang tải bộ sưu tập…

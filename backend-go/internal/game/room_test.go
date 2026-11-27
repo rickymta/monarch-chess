@@ -9,10 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/chessrules"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
@@ -323,55 +326,171 @@ func TestGameStartedEvents(t *testing.T) {
 	wsA2.WaitFor(t, isGame)
 }
 
-func TestLoadoutSnapshot(t *testing.T) {
-	api, _ := start(t)
-	a := api.NewPlayer(t, "alice", testenv.Verified())
-	b := api.NewPlayer(t, "bob", testenv.Verified())
-	a.Grant(t, 100000)
-
-	cat, err := a.Shop.ListCatalog(context.Background(), connect.NewRequest(&monarchv1.ListCatalogRequest{}))
+// buyLoadout buys the n-th purchasable non-default item of each kind and sets
+// them as p's loadout; it returns the chosen ids.
+func buyLoadout(t *testing.T, p *testenv.Player, n int) (p3, p2, board string) {
+	t.Helper()
+	ctx := context.Background()
+	p.Grant(t, 100000)
+	cat, err := p.Shop.ListCatalog(ctx, connect.NewRequest(&monarchv1.ListCatalogRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	pick := func(kind monarchv1.CatalogKind) string {
+		k := 0
 		for _, it := range cat.Msg.Items {
 			if it.Kind == kind && !it.IsDefault && !it.RewardOnly && it.Price > 0 {
-				return it.Id
+				if k == n {
+					return it.Id
+				}
+				k++
 			}
 		}
-		t.Fatalf("no item of kind %v", kind)
+		t.Fatalf("no item #%d of kind %v", n, kind)
 		return ""
 	}
-	p3, board := pick(monarchv1.CatalogKind_CATALOG_KIND_PIECES_3D), pick(monarchv1.CatalogKind_CATALOG_KIND_BOARD)
-	for _, id := range []string{p3, board} {
-		if _, err := a.Shop.Buy(context.Background(), connect.NewRequest(&monarchv1.BuyRequest{ItemId: id})); err != nil {
+	p3, p2, board = pick(monarchv1.CatalogKind_CATALOG_KIND_PIECES_3D), pick(monarchv1.CatalogKind_CATALOG_KIND_PIECES_2D), pick(monarchv1.CatalogKind_CATALOG_KIND_BOARD)
+	for _, id := range []string{p3, p2, board} {
+		if _, err := p.Shop.Buy(ctx, connect.NewRequest(&monarchv1.BuyRequest{ItemId: id})); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.Account.SetLoadout(context.Background(), connect.NewRequest(&monarchv1.SetLoadoutRequest{
-		Loadout: &monarchv1.Loadout{Pieces_3D: p3, Board: board},
+	if _, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{
+		Loadout: &monarchv1.Loadout{Pieces_3D: p3, Pieces_2D: p2, Board: board},
 	})); err != nil {
 		t.Fatal(err)
 	}
-	g, err := create(t, a, tc(180, 2), false, monarchv1.Color_COLOR_BLACK)
+	return p3, p2, board
+}
+
+func TestLoadoutSnapshot(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "alice", testenv.Verified())
+	b := api.NewPlayer(t, "bob", testenv.Verified())
+	p3, p2, board := buyLoadout(t, a, 0)
+
+	g, err := create(t, a, tc(180, 2), false, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Black.Id != a.ID.String() {
-		t.Fatal("creator should be black")
+	if g.White.Id != a.ID.String() {
+		t.Fatal("creator should be white")
 	}
-	if g.Loadout.BlackPieces_3D != p3 || g.Loadout.Board != board {
+	if g.Loadout.WhitePieces_3D != p3 || g.Loadout.WhitePieces_2D != p2 || g.Loadout.Board != board {
 		t.Fatalf("waiting loadout = %v", g.Loadout)
 	}
 	if _, err := join(b, g.Code); err != nil {
 		t.Fatal(err)
 	}
 	l := get(t, b, g.Id).Game.Loadout
-	if l.BlackPieces_3D != p3 || l.Board != board {
+	if l.WhitePieces_3D != p3 || l.WhitePieces_2D != p2 || l.Board != board {
 		t.Fatalf("loadout = %v", l)
 	}
-	if l.WhitePieces_3D == "" || l.WhitePieces_3D == p3 || l.WhitePieces_2D == "" || l.BlackPieces_2D == "" {
+	if l.BlackPieces_3D == "" || l.BlackPieces_3D == p3 || l.BlackPieces_2D == "" || l.BlackPieces_2D == p2 {
 		t.Fatalf("defaults not frozen: %v", l)
+	}
+}
+
+func TestCreatorAlwaysWhite(t *testing.T) {
+	for name, c := range map[string]monarchv1.Color{
+		"white": monarchv1.Color_COLOR_WHITE, "black": monarchv1.Color_COLOR_BLACK, "unspecified": monarchv1.Color_COLOR_UNSPECIFIED,
+	} {
+		t.Run(name, func(t *testing.T) {
+			api, _ := start(t)
+			a := api.NewPlayer(t, "alice", testenv.Verified())
+			b := api.NewPlayer(t, "bob", testenv.Verified())
+			g, err := create(t, a, tc(180, 2), false, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g.White.GetId() != a.ID.String() || g.Black != nil {
+				t.Fatalf("waiting: white=%v black=%v", g.White, g.Black)
+			}
+			if _, err := join(b, g.Code); err != nil {
+				t.Fatal(err)
+			}
+			gg := get(t, b, g.Id).Game
+			if gg.White.Id != a.ID.String() || gg.Black.Id != b.ID.String() {
+				t.Fatalf("players %v %v", gg.White, gg.Black)
+			}
+		})
+	}
+}
+
+func TestJoinResnapshotsLoadouts(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "alice", testenv.Verified())
+	b := api.NewPlayer(t, "bob", testenv.Verified())
+	g, err := create(t, a, tc(180, 2), false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both change their loadout after the room exists, before the join.
+	a3, a2, aBoard := buyLoadout(t, a, 0)
+	b3, b2, bBoard := buyLoadout(t, b, 1)
+	if aBoard == bBoard || a3 == b3 || a2 == b2 {
+		t.Fatalf("test needs distinct items: %v %v %v / %v %v %v", a3, a2, aBoard, b3, b2, bBoard)
+	}
+	if _, err := join(b, g.Code); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*testenv.Player{a, b} {
+		l := get(t, p, g.Id).Game.Loadout
+		if l.WhitePieces_3D != a3 || l.WhitePieces_2D != a2 || l.Board != aBoard {
+			t.Fatalf("white side = %v, want creator's %s %s %s", l, a3, a2, aBoard)
+		}
+		if l.BlackPieces_3D != b3 || l.BlackPieces_2D != b2 {
+			t.Fatalf("black side = %v, want joiner's %s %s", l, b3, b2)
+		}
+		if l.Board == bBoard {
+			t.Fatal("joiner's board must not be used")
+		}
+	}
+}
+
+// A waiting room created before creators always played white has the creator
+// in the black seat; the joiner then takes white and the board follows white.
+func TestJoinLegacyBlackSeatRoom(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	creator := api.NewPlayer(t, "alice", testenv.Verified())
+	joiner := api.NewPlayer(t, "bob", testenv.Verified())
+	c3, c2, cBoard := buyLoadout(t, creator, 0)
+	j3, j2, jBoard := buyLoadout(t, joiner, 1)
+	if c3 == j3 || c2 == j2 || cBoard == jBoard {
+		t.Fatalf("test needs distinct items: %v %v %v / %v %v %v", c3, c2, cBoard, j3, j2, jBoard)
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgu := func(u uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: u, Valid: true} }
+	pgt := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
+	now := pgtype.Timestamptz{Time: t0, Valid: true}
+	const code = "LEGACY"
+	if _, err := store.New(api.Env.Pool).InsertRoom(ctx, store.InsertRoomParams{
+		ID: pgu(id), Code: pgt(code), CreatorID: pgu(creator.ID), BlackID: pgu(creator.ID),
+		InitialSeconds: 180, Fen: chessrules.New().FEN(), WhiteMs: 180000, BlackMs: 180000,
+		DeadlineAt:    pgtype.Timestamptz{Time: t0.Add(time.Hour), Valid: true},
+		BlackPieces3d: pgt(c3), BlackPieces2d: pgt(c2), Board: pgt(cBoard), Now: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := join(joiner, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gg := range []*monarchv1.Game{g, get(t, creator, id.String()).Game} {
+		if gg.White.Id != joiner.ID.String() || gg.Black.Id != creator.ID.String() {
+			t.Fatalf("white=%v black=%v, want joiner white", gg.White, gg.Black)
+		}
+		l := gg.Loadout
+		if l.Board != jBoard {
+			t.Fatalf("board = %q, want white joiner's %q", l.Board, jBoard)
+		}
+		if l.WhitePieces_3D != j3 || l.WhitePieces_2D != j2 || l.BlackPieces_3D != c3 || l.BlackPieces_2D != c2 {
+			t.Fatalf("loadout = %v", l)
+		}
 	}
 }
 

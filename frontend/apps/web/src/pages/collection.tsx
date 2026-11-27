@@ -30,6 +30,11 @@ export function CollectionPage() {
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-xl text-primary">Bộ sưu tập</h1>
+      <p className="text-sm text-muted-foreground">
+        Bộ đang dùng là mẫu mặc định của bạn: quân của bạn (cả 2D và 3D) hiển thị bằng bộ này cho
+        đối thủ và khán giả; bàn cờ được dùng khi bạn cầm quân trắng. Đổi giữa ván sẽ áp dụng từ ván
+        sau.
+      </p>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]">
         <Card className="self-start">
           <CardTitle>Xem trước</CardTitle>
