@@ -1,0 +1,169 @@
+/* The lobby's bottom control dock: dark translucent glass with a gold hairline. */
+.lobby-dock {
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-areas:
+    "brand status"
+    "zones zones";
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+  border-radius: 1rem 1rem 0 0;
+  background: rgb(19 13 14 / 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 -6px 24px rgb(0 0 0 / 0.45);
+}
+
+.lobby-dock__brand {
+  grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0 0.4rem;
+  border-radius: 0.5rem;
+  color: var(--color-primary);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+}
+
+.lobby-dock__zones {
+  grid-area: zones;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.lobby-dock__status {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.lobby-dock__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--color-muted-foreground);
+}
+
+.lobby-dock__points {
+  border-color: color-mix(in srgb, var(--color-primary) 50%, transparent);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.lobby-dock__link,
+.lobby-dock__cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lobby-dock__link {
+  color: var(--color-primary);
+}
+
+.lobby-dock__cta {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+
+.lobby-dock a:focus-visible,
+.lobby-dock button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Zone buttons: a tinted icon tile over a short label. */
+.lobby-dock .zone-nav__item {
+  flex: 1 1 0;
+  max-width: 5.25rem;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.15rem;
+  padding: 0.3rem 0.1rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  font-size: 0.62rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--color-muted-foreground);
+}
+
+.lobby-dock .zone-nav__icon {
+  box-sizing: content-box;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--zone) 55%, transparent);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--zone) 35%, #0a1213 65%);
+}
+
+.lobby-dock .zone-nav__item:hover {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--zone) 18%, transparent);
+}
+
+.lobby-dock .zone-nav__item[data-active="true"] {
+  color: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 70%, transparent);
+  background: color-mix(in srgb, var(--zone) 24%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--zone) 45%, transparent);
+}
+
+.lobby-dock .zone-nav__item[data-active="true"] .zone-nav__icon {
+  border-color: var(--color-primary);
+}
+
+@media (min-width: 768px) {
+  .lobby-dock {
+    left: 0;
+    right: 0;
+    bottom: 0.875rem;
+    width: min(68.75rem, calc(100vw - 1.5rem));
+    margin-inline: auto;
+    grid-template-areas: "brand zones status";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+    border-radius: 1.1rem;
+    box-shadow:
+      0 8px 32px rgb(0 0 0 / 0.55),
+      inset 0 1px 0 rgb(255 255 255 / 0.05);
+  }
+
+  .lobby-dock .zone-nav__item {
+    font-size: 0.72rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lobby-dock * {
+    transition: none !important;
+  }
+}

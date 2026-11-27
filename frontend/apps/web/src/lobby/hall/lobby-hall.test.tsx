@@ -176,7 +176,7 @@ it("shows an interior zone's panel only inside its scene, and leaves through exi
   );
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
   expect(screen.getByRole("region", { name: /Bảng khu/ })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Quay lại sảnh" }));
+  fireEvent.click(zoneBack());
   expect(world.handle!.exitZone).toHaveBeenCalled();
   // The hall reports the exit: the URL drops the zone and the room goes away.
   await enter(null);
@@ -184,6 +184,15 @@ it("shows an interior zone's panel only inside its scene, and leaves through exi
   await waitFor(() => expect(khu()).toBeUndefined());
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+/** The big "Quay lại" button over the scene (the NPC dialog has a "Quay lại sảnh" of its own). */
+const zoneBack = () => {
+  const found = screen
+    .getAllByRole("button", { name: "Quay lại sảnh" })
+    .filter((b) => b.classList.contains("zone-back"));
+  expect(found).toHaveLength(1);
+  return found[0]!;
+};
 
 const LAYOUT = { board: { x: 0, y: 0, w: 400, h: 200 }, npc: { x: 300, y: 300 } };
 const inside = (id: string | null) =>
@@ -258,7 +267,7 @@ it("hands focus back to the hall after leaving a room", async () => {
   const dialog = screen.getByRole("dialog");
   await waitFor(() => expect(dialog).toHaveFocus());
   world.handle!.focus!.mockClear();
-  fireEvent.click(screen.getByRole("button", { name: "Quay lại sảnh" }));
+  fireEvent.click(zoneBack());
   await inside(null);
   await waitFor(() => expect(world.handle!.focus).toHaveBeenCalled());
 });
@@ -274,4 +283,52 @@ it("keeps the loader until the hall has drawn its first frame", async () => {
   expect(screen.getByRole("status")).toHaveTextContent("Đang dựng sảnh");
   await act(async () => world.opts!.onEnvReady!());
   expect(screen.queryByText(/Đang dựng sảnh/)).toBeNull();
+});
+
+it("every interior zone has a Quay lại button that leaves the room", async () => {
+  await mount("/");
+  for (const z of LOBBY_ZONES.filter((z) => z.scene === "interior")) {
+    world.handle!.exitZone!.mockClear();
+    await inside(z.id);
+    expect(zoneBack()).toHaveTextContent("Quay lại");
+    fireEvent.click(zoneBack());
+    expect(world.handle!.exitZone).toHaveBeenCalled();
+    await inside(null);
+  }
+});
+
+it("the open podium zone has a Quay lại button that closes its panel", async () => {
+  const { khu } = await mount(`/?khu=${OPEN}`);
+  await screen.findByRole("region", { name: /Bảng khu/ });
+  fireEvent.click(zoneBack());
+  await waitFor(() => expect(khu()).toBeUndefined());
+  expect(world.handle!.focus).toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Quay lại sảnh" })).toBeNull();
+});
+
+it("the hall shows no Quay lại while no zone is open", async () => {
+  await mount("/");
+  expect(screen.queryByRole("button", { name: "Quay lại sảnh" })).toBeNull();
+});
+
+it("the hall stops above the dock: --dock-inset follows its overlap, and it frames the camera", async () => {
+  const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
+  const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.classList.contains("lobby-dock")) return rect(820, 886);
+    if (this.classList.contains("lobby-hall")) return rect(0, 900);
+    return rect(0, 0);
+  });
+  const { container } = await mount("/");
+  const hall = container.querySelector<HTMLElement>(".lobby-hall")!;
+  await waitFor(() => expect(hall.style.getPropertyValue("--dock-inset")).toBe("80px"));
+  await waitFor(() => expect(world.handle!.setInset).toHaveBeenLastCalledWith(0, 80));
+  spy.mockRestore();
+});
+
+it("moves the hint box below the back button while a zone is open", async () => {
+  const { container } = await mount(`/?khu=${OPEN}`);
+  await screen.findByRole("region", { name: /Bảng khu/ });
+  expect(container.querySelector(".lobby-hall__hud")).toHaveAttribute("data-below-back");
 });

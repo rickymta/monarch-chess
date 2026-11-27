@@ -5,6 +5,7 @@ import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { useMe } from "@/lib/auth";
 import { useAvatarLook } from "../avatar";
 import { CharacterOverlay } from "../overlays/character-overlay";
+import { ZoneBackButton } from "../zone-back-button";
 import { ZoneInterior } from "../scenes/zone-interior";
 import type { InteriorInfo } from "../scenes/scene-switch";
 import { ZONE_ICONS } from "../zone-icons";
@@ -256,7 +257,37 @@ export default function LobbyHall({
     }
   }, [zoneId]);
 
-  // Keep the player in the part of the hall the panel leaves uncovered.
+  // The lobby dock floats over the bottom of the stage: publish how much (`--dock-inset`, which
+  // the drawer, the sheet and the interior overlay stop at) and keep it out of the camera frame.
+  const [dockInset, setDockInset] = useState(0);
+  useEffect(() => {
+    const host = hostRef.current;
+    const dock = document.querySelector<HTMLElement>(".lobby-dock");
+    if (!host) return;
+    const measure = () => {
+      const covered = dock
+        ? Math.max(
+            0,
+            Math.round(host.getBoundingClientRect().bottom - dock.getBoundingClientRect().top),
+          )
+        : 0;
+      host.style.setProperty("--dock-inset", `${covered}px`);
+      setDockInset(covered);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    if (typeof ResizeObserver === "undefined")
+      return () => window.removeEventListener("resize", measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    if (dock) ro.observe(dock);
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro.disconnect();
+    };
+  }, []);
+
+  // Keep the player in the part of the hall the panel and the dock leave uncovered.
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const handle = handleRef.current;
@@ -264,7 +295,7 @@ export default function LobbyHall({
     const panel = panelRef.current;
     if (!handle || !host) return;
     if (!panelOpen || !panel) {
-      handle.setInset(0, 0);
+      handle.setInset(0, dockInset);
       return;
     }
     const measure = () => {
@@ -272,7 +303,7 @@ export default function LobbyHall({
       const sheet = panel.offsetWidth >= host.clientWidth - 1;
       handle.setInset(
         sheet ? 0 : Math.max(0, host.clientWidth - panel.offsetLeft),
-        sheet ? Math.max(0, host.clientHeight - panel.offsetTop) : 0,
+        sheet ? Math.max(0, host.clientHeight - panel.offsetTop) : dockInset,
       );
     };
     measure();
@@ -281,7 +312,7 @@ export default function LobbyHall({
     ro.observe(panel);
     ro.observe(host);
     return () => ro.disconnect();
-  }, [panelOpen, ready, openZone?.id]);
+  }, [panelOpen, ready, openZone?.id, dockInset]);
 
   const closePanel = () => {
     onSelectZone(undefined);
@@ -353,7 +384,13 @@ export default function LobbyHall({
         <HallExtras ref={extrasRef} figures={figures} />
       </div>
 
-      <div className="lobby-hall__hud" style={interior ? { display: "none" } : undefined}>
+      {panelOpen ? <ZoneBackButton onClick={closePanel} /> : null}
+
+      <div
+        className="lobby-hall__hud"
+        data-below-back={panelOpen ? "" : undefined}
+        style={interior ? { display: "none" } : undefined}
+      >
         <p className="lobby-hall__hint">
           {touch
             ? "Chạm sàn để đi · kéo để xoay"
