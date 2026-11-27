@@ -80,6 +80,8 @@ type App struct {
 	Sweeper *game.Sweeper
 	// Abandon forfeits games whose player stayed offline too long.
 	Abandon *game.AbandonWatcher
+	// Matchmaker pairs queued players (leader-only).
+	Matchmaker *matchmaking.Worker
 	// Progression turns finished games into XP, rank points and rewards.
 	Progression *progression.Worker
 	// Seasons closes expired seasons and grants season rewards.
@@ -143,6 +145,12 @@ func New(o Options) (*App, error) {
 	sweeper := game.NewSweeper(gameSvc, 0)
 	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, leader.New(o.Redis, "leader:abandon", 3*time.Second), 0)
 
+	// Interval 500 ms gives a leader TTL of max(2s, 3*500ms) = 2s.
+	matcher := matchmaking.NewWorker(matchmaking.WorkerDeps{
+		Queue: queue, Game: gameSvc, Bus: bus, Settings: settingsStore, Redis: o.Redis,
+		Lock: leader.New(o.Redis, "leader:matchmaking", 2*time.Second), Now: o.Now, Log: o.Log,
+	}, 500*time.Millisecond)
+
 	progDeps := progression.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}
 	prog := progression.NewWorker(progDeps, 0)
 	seasons := progression.NewRolloverWorker(progDeps, 0)
@@ -163,8 +171,8 @@ func New(o Options) (*App, error) {
 		Origins:      o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: system.NewController(settingsStore, bus, o.Now), Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
-		workers: []Worker{sweeper, abandon, prog, seasons}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: system.NewController(settingsStore, bus, o.Now), Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons,
+		workers: []Worker{sweeper, abandon, matcher, prog, seasons}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

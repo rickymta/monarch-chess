@@ -13,6 +13,29 @@ INSERT INTO games (
 ON CONFLICT ON CONSTRAINT games_code_key DO NOTHING
 RETURNING *;
 
+-- name: InsertMatchedGame :one
+INSERT INTO games (
+    id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated,
+    status, source, fen, ply, white_ms, black_ms, turn_started_at, deadline_at,
+    white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board,
+    version, created_at, updated_at, started_at
+) VALUES (
+    @id, NULL, @white_id, @white_id, @black_id, @initial_seconds, @increment_seconds, @category, @rated,
+    'active', 'queue', @fen, 0, @white_ms, @black_ms, @now, @deadline_at,
+    @white_pieces3d, @white_pieces2d, @black_pieces3d, @black_pieces2d, @board,
+    1, @now, @now, @now
+)
+RETURNING *;
+
+-- name: RecentColorBalance :one
+SELECT COALESCE(sum(CASE WHEN white_id = @user_id THEN 1 ELSE -1 END), 0)::int AS balance
+FROM (
+    SELECT white_id FROM games
+    WHERE (white_id = @user_id OR black_id = @user_id) AND started_at IS NOT NULL
+    ORDER BY started_at DESC, id DESC
+    LIMIT 10
+) recent;
+
 -- name: GetGameByID :one
 SELECT * FROM games WHERE id = @id;
 

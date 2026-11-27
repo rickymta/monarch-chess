@@ -1,4 +1,4 @@
 // Package matchmaking holds the Redis sorted-set pools per (time control,
-// rated) and MatchmakingService. The pairing worker with its widening Elo
-// window is added separately.
+// rated), MatchmakingService and the leader-only pairing worker, whose Elo
+// window widens with waiting time.
 package matchmaking

@@ -1,0 +1,346 @@
+package matchmaking_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/matchmaking"
+	"monarch/backend/internal/platform/leader"
+	"monarch/backend/internal/settings"
+	"monarch/backend/internal/testenv"
+)
+
+func tick(t *testing.T, api *testenv.API) {
+	t.Helper()
+	if err := api.App.Matchmaker.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func activeGame(t *testing.T, p *testenv.Player) string {
+	t.Helper()
+	res, err := p.Account.GetMe(context.Background(), connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Msg.Me.ActiveGameId
+}
+
+func isMatchFound(ev *monarchv1.ServerEvent) bool { return ev.GetMatchFound() != nil }
+
+func queued(t *testing.T, api *testenv.API, p *testenv.Player) bool {
+	t.Helper()
+	_, _, ok, err := api.App.Queue.Get(context.Background(), p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func abort(t *testing.T, p *testenv.Player, gameID string) {
+	t.Helper()
+	if _, err := p.Game.Abort(context.Background(), connect.NewRequest(&monarchv1.AbortRequest{GameId: gameID})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkerMatchesPair(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	a := api.NewPlayer(t, "Alice", testenv.Verified())
+	b := api.NewPlayer(t, "Bob", testenv.Verified())
+	wa, wb := a.Dial(t), b.Dial(t)
+	if err := join(a, 180, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := join(b, 180, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, api)
+
+	ma := wa.WaitFor(t, isMatchFound).GetMatchFound()
+	mb := wb.WaitFor(t, isMatchFound).GetMatchFound()
+	if ma.GameId == "" || ma.GameId != mb.GameId {
+		t.Fatalf("game ids %q %q", ma.GameId, mb.GameId)
+	}
+	if ma.Color == mb.Color || ma.Color == monarchv1.Color_COLOR_UNSPECIFIED || mb.Color == monarchv1.Color_COLOR_UNSPECIFIED {
+		t.Fatalf("colours %v %v", ma.Color, mb.Color)
+	}
+	res, err := a.Game.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: ma.GameId}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := res.Msg.Game
+	if g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE || !g.Rated || g.Code != "" {
+		t.Fatalf("game = %+v", g)
+	}
+	whiteID := g.White.Id
+	if (ma.Color == monarchv1.Color_COLOR_WHITE) != (whiteID == a.ID.String()) {
+		t.Fatalf("a colour %v but white is %s", ma.Color, whiteID)
+	}
+	for _, p := range []*testenv.Player{a, b} {
+		if n, _ := api.App.Queue.Size(ctx, matchmaking.Pool{TC: tcSettings(180, 0), Rated: true}); n != 0 {
+			t.Fatalf("queue size = %d", n)
+		}
+		if got := activeGame(t, p); got != ma.GameId {
+			t.Fatalf("active game %q, want %q", got, ma.GameId)
+		}
+	}
+}
+
+func TestRematchCooldown(t *testing.T) {
+	api, clk := start(t)
+	a := api.NewPlayer(t, "Alice", testenv.Verified())
+	b := api.NewPlayer(t, "Bob", testenv.Verified())
+	wa := a.Dial(t)
+	b.Dial(t)
+	for _, p := range []*testenv.Player{a, b} {
+		if err := join(p, 180, 0, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick(t, api)
+	gid := wa.WaitFor(t, isMatchFound).GetMatchFound().GameId
+	abort(t, a, gid)
+	for _, p := range []*testenv.Player{a, b} {
+		if err := join(p, 180, 0, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Waited far past the 30 s "any opponent" mark, still blocked for 2 minutes.
+	for _, step := range []time.Duration{time.Second, 40 * time.Second, 78 * time.Second} { // 1s, 41s, 119s
+		clk.Advance(step)
+		tick(t, api)
+		if !queued(t, api, a) || !queued(t, api, b) || activeGame(t, a) != "" {
+			t.Fatalf("rematched during cooldown (+%v)", step)
+		}
+	}
+	clk.Advance(2 * time.Second) // 121 s after the first match
+	tick(t, api)
+	if g := activeGame(t, a); g == "" || g == gid || activeGame(t, b) != g {
+		t.Fatalf("no rematch after cooldown: a=%q b=%q", g, activeGame(t, b))
+	}
+}
+
+func TestMatchSkipsUserWithActiveGame(t *testing.T) {
+	api, clk := start(t)
+	ctx := context.Background()
+	a := api.NewPlayer(t, "Alice")
+	b := api.NewPlayer(t, "Bob")
+	wa := a.Dial(t)
+	b.Dial(t)
+	if err := join(a, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	pool, entryA, ok, err := api.App.Queue.Get(ctx, a.ID)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if _, err := a.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{TimeControl: tcp(300, 0)})); err != nil {
+		t.Fatal(err)
+	}
+	// Slip past the Leave that CreateRoom performs, as a racing JoinQueue could.
+	if ok, err := api.App.Queue.Requeue(ctx, pool, entryA); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	clk.Advance(3 * time.Second)
+	if err := join(b, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	_, entryB, _, _ := api.App.Queue.Get(ctx, b.ID)
+	clk.Advance(time.Second)
+	tick(t, api)
+
+	if activeGame(t, b) != "" {
+		t.Fatal("B was given a game")
+	}
+	_, after, ok, _ := api.App.Queue.Get(ctx, b.ID)
+	if !ok || !after.JoinedAt.Equal(entryB.JoinedAt) {
+		t.Fatalf("B entry after = %+v %v, want joined %v", after, ok, entryB.JoinedAt)
+	}
+	if queued(t, api, a) {
+		t.Fatal("A still queued")
+	}
+	ev := wa.WaitFor(t, func(ev *monarchv1.ServerEvent) bool {
+		qs := ev.GetQueueStatus()
+		return qs != nil && !qs.InQueue
+	})
+	if ev == nil {
+		t.Fatal("A got no QueueStatus{false}")
+	}
+}
+
+func TestOfflineQueuedUserDropped(t *testing.T) {
+	api, clk := start(t)
+	a := api.NewPlayer(t, "Alice") // never dials: offline
+	b := api.NewPlayer(t, "Bob")
+	b.Dial(t)
+	if err := join(a, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := join(b, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(9 * time.Second)
+	tick(t, api)
+	if !queued(t, api, a) || !queued(t, api, b) || activeGame(t, b) != "" {
+		t.Fatal("at 9 s both must still wait and no game may exist")
+	}
+	clk.Advance(time.Second)
+	tick(t, api)
+	if queued(t, api, a) {
+		t.Fatal("offline A still queued at 10 s")
+	}
+	if !queued(t, api, b) || activeGame(t, b) != "" || activeGame(t, a) != "" {
+		t.Fatal("B must still wait, with no game")
+	}
+}
+
+func TestTwoWorkersNoDoubleMatch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	clk := testenv.NewClock(t0)
+	apis := testenv.StartAPIs(t, env, 2, testenv.WithClock(clk.Now))
+	ctx := context.Background()
+	var players []*testenv.Player
+	for _, name := range []string{"Pla1", "Pla2", "Pla3", "Pla4", "Pla5", "Pla6"} {
+		p := apis[0].NewPlayer(t, name)
+		p.Dial(t)
+		if err := join(p, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+		players = append(players, p)
+	}
+	// Distinct lock keys so both workers really run at once and race on Claim.
+	mk := func(a *testenv.API, key string) *matchmaking.Worker {
+		return matchmaking.NewWorker(matchmaking.WorkerDeps{
+			Queue: a.App.Queue, Game: a.App.Game, Bus: a.App.Bus, Settings: a.App.Settings, Redis: env.Redis,
+			Lock: leader.New(env.Redis, key, 2*time.Second), Now: clk.Now,
+		}, 0)
+	}
+	workers := []*matchmaking.Worker{mk(apis[0], "leader:test:a"), mk(apis[1], "leader:test:b")}
+	var wg sync.WaitGroup
+	for _, w := range workers {
+		for range 20 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if err := w.Tick(ctx); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+	}
+	wg.Wait()
+	var total int
+	if err := env.Pool.QueryRow(ctx, `SELECT count(*) FROM games WHERE status = 'active' AND source = 'queue'`).Scan(&total); err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 {
+		t.Fatalf("active games = %d, want 3", total)
+	}
+	for _, p := range players {
+		var n int
+		if err := env.Pool.QueryRow(ctx, `SELECT count(*) FROM games WHERE status = 'active' AND (white_id = $1 OR black_id = $1)`, p.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Fatalf("player %s has %d active games", p.ID, n)
+		}
+	}
+}
+
+func TestOnlyLeaderTicks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	apis := testenv.StartAPIs(t, env, 2)
+	a := apis[0].NewPlayer(t, "Alice")
+	b := apis[0].NewPlayer(t, "Bob")
+	a.Dial(t)
+	b.Dial(t)
+	tick(t, apis[0]) // takes the leader lock
+	for _, p := range []*testenv.Player{a, b} {
+		if err := join(p, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick(t, apis[1])
+	if activeGame(t, a) != "" || !queued(t, apis[0], a) {
+		t.Fatal("a follower matched players")
+	}
+	tick(t, apis[0])
+	if activeGame(t, a) == "" {
+		t.Fatal("the leader did not match")
+	}
+}
+
+func TestColorBalance(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	a := api.NewPlayer(t, "Alice")
+	b := api.NewPlayer(t, "Bob")
+	a.Dial(t)
+	b.Dial(t)
+	for range 3 {
+		res, err := a.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{TimeControl: tcp(180, 0), PreferredColor: monarchv1.Color_COLOR_WHITE}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: res.Msg.Game.Code})); err != nil {
+			t.Fatal(err)
+		}
+		abort(t, b, res.Msg.Game.Id)
+	}
+	for _, p := range []*testenv.Player{a, b} {
+		if err := join(p, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick(t, api)
+	res, err := a.Game.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: activeGame(t, a)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Msg.Game.Black.Id != a.ID.String() || res.Msg.Game.White.Id != b.ID.String() {
+		t.Fatalf("A (3 white games) must take black: white=%s black=%s", res.Msg.Game.White.Id, res.Msg.Game.Black.Id)
+	}
+}
+
+func TestQueueStatusPeriodic(t *testing.T) {
+	api, clk := start(t)
+	a := api.NewPlayer(t, "Alice")
+	wa := a.Dial(t)
+	if err := join(a, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	for range 24 { // 12 s in 500 ms steps
+		tick(t, api)
+		clk.Advance(500 * time.Millisecond)
+	}
+	tick(t, api)
+	var periodic []uint32
+	for _, ev := range wa.Drain(300 * time.Millisecond) {
+		if qs := ev.GetQueueStatus(); qs != nil && qs.InQueue && qs.WaitedSeconds > 0 {
+			if qs.PlayersInPool != 1 || qs.TimeControl.InitialSeconds != 180 || qs.Rated {
+				t.Fatalf("status = %+v", qs)
+			}
+			periodic = append(periodic, qs.WaitedSeconds)
+		}
+	}
+	if len(periodic) != 2 || periodic[0] != 5 || periodic[1] != 10 {
+		t.Fatalf("periodic waited_seconds = %v, want [5 10]", periodic)
+	}
+}
+
+func tcSettings(i, inc uint32) settings.TimeControl {
+	return settings.TimeControl{InitialSeconds: i, IncrementSeconds: inc}
+}

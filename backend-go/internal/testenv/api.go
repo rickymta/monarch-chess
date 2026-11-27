@@ -59,6 +59,23 @@ func WithWorkers() APIOption { return func(c *apiConfig) { c.workers = true } }
 // stops it when the test ends.
 func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 	t.Helper()
+	return StartAPIs(t, env, 1, opts...)[0]
+}
+
+// StartAPIs starts n independent instances that share env (one Postgres and
+// one Redis), like n replicas of the production binary. Each has its own App,
+// workers and leader locks.
+func StartAPIs(t *testing.T, env *Env, n int, opts ...APIOption) []*API {
+	t.Helper()
+	out := make([]*API, n)
+	for i := range out {
+		out[i] = startOne(t, env, opts)
+	}
+	return out
+}
+
+func startOne(t *testing.T, env *Env, opts []APIOption) *API {
+	t.Helper()
 	cfg := apiConfig{now: func() time.Time { return time.Now().UTC() }}
 	for _, o := range opts {
 		o(&cfg)

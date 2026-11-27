@@ -182,8 +182,12 @@ func (s *Service) GetQueueStatus(ctx context.Context, _ *connect.Request[monarch
 
 // publish sends a QueueStatus to the user's topic; failures are logged only.
 func (s *Service) publish(ctx context.Context, id uuid.UUID, qs *monarchv1.QueueStatus) {
+	publishStatus(ctx, s.d.Bus, s.d.Log, id, qs)
+}
+
+func publishStatus(ctx context.Context, bus *realtime.Bus, log *slog.Logger, id uuid.UUID, qs *monarchv1.QueueStatus) {
 	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_QueueStatus{QueueStatus: qs}}
-	if err := s.d.Bus.Publish(context.WithoutCancel(ctx), realtime.UserTopic(id), ev); err != nil {
-		s.d.Log.Error("publish QueueStatus", "err", err, "user", id)
+	if err := bus.Publish(context.WithoutCancel(ctx), realtime.UserTopic(id), ev); err != nil {
+		log.Error("publish QueueStatus", "err", err, "user", id)
 	}
 }
