@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { HALL, LOBBY_ZONES, zoneAt } from "./zones";
+import { HALL, LOBBY_ZONES, validateLobbySearch, zoneAt, zoneHex } from "./zones";
 
 const rect = (z: (typeof LOBBY_ZONES)[number], pad = 0) => ({
   x0: z.center[0] - z.size[0] / 2 - pad,
@@ -41,4 +41,23 @@ it("spawns the player outside every pad", () => {
 it("finds the zone under a point", () => {
   for (const z of LOBBY_ZONES) expect(zoneAt(z.center[0], z.center[1])?.id).toBe(z.id);
   expect(zoneAt(HALL.halfWidth, HALL.halfDepth)).toBeUndefined();
+});
+
+it("gives every zone a unique non-empty short title and an icon", () => {
+  const shorts = LOBBY_ZONES.map((z) => z.shortTitle);
+  for (const s of shorts) expect(s.trim()).not.toBe("");
+  expect(new Set(shorts).size).toBe(shorts.length);
+  for (const z of LOBBY_ZONES) expect(z.icon).toBeTruthy();
+});
+
+it("formats the zone colour as a 6-digit hex", () => {
+  expect(zoneHex({ color: 0x2f6f62 })).toBe("#2f6f62");
+  expect(zoneHex({ color: 0x00ff0a })).toBe("#00ff0a");
+});
+
+it("accepts known zone ids in the lobby search and drops the rest", () => {
+  for (const z of LOBBY_ZONES) expect(validateLobbySearch({ khu: z.id })).toEqual({ khu: z.id });
+  expect(validateLobbySearch({ khu: "nope" })).toEqual({});
+  expect(validateLobbySearch({ khu: 3 })).toEqual({});
+  expect(validateLobbySearch({})).toEqual({});
 });

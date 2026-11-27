@@ -57,7 +57,7 @@ function setup(initial: Status) {
     });
   });
   return {
-    ...renderApp("/", transport),
+    ...renderApp("/?khu=phong-game", transport),
     getSystemStatus,
     setStatus: (next: Status) => {
       status = next;

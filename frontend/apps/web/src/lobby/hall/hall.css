@@ -1,40 +1,7 @@
-/* Layout of the 3D lobby: a full-bleed stage with HTML overlays on top of the canvas. */
-.lobby-hall {
-  --hall-chrome: 3.5rem + var(--mk-banner-h, 0px) + 6rem;
-  position: relative;
-  /* --hall-vw is the viewport width without a classic scrollbar (set by lobby-hall.tsx). */
-  width: var(--hall-vw, 100vw);
-  max-width: var(--hall-vw, 100vw);
-  margin-inline: calc(50% - var(--hall-vw, 100vw) / 2);
-  height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
-  height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
-  overflow: hidden;
-  border-block: 1px solid var(--color-border);
-  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
-  isolation: isolate;
-}
-
-@media (max-width: 767px) {
-  .lobby-hall {
-    height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
-    height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
-  }
-}
-
+/* Overlays of the 3D lobby. The stage box and loading rule live in ../lobby-page.css (eager). */
 .lobby-hall canvas:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
-}
-
-.lobby-hall__loading {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  color: var(--color-muted-foreground);
-  font-size: 0.875rem;
-  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
 }
 
 /* Floating labels and name tag: positioned each frame through `transform`. */
@@ -73,6 +40,9 @@
 }
 
 .lobby-hall__label strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   font-family: var(--font-heading);
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -114,8 +84,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  max-width: min(16rem, calc(100% - 1.5rem));
-  padding: 0.5rem;
+  max-width: min(15rem, calc(100% - 1.5rem));
+  padding: 0.35rem 0.5rem;
   border: 1px solid var(--color-border);
   border-radius: 0.6rem;
   background: rgb(19 13 14 / 0.82);
@@ -127,43 +97,6 @@
   cursor: pointer;
   color: var(--color-foreground);
   text-align: left;
-}
-
-.lobby-hall__hud-toggle {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-family: var(--font-heading);
-  color: var(--color-primary) !important;
-}
-
-.lobby-hall__hud-list {
-  display: grid;
-  gap: 0.15rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lobby-hall__hud-list button {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.25rem 0.4rem;
-  border-radius: 0.4rem;
-}
-
-.lobby-hall__hud-list button:hover,
-.lobby-hall__hud-list button[data-active="true"] {
-  background: rgb(255 255 255 / 0.08);
-}
-
-.lobby-hall__swatch {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 999px;
-  flex: none;
 }
 
 .lobby-hall__hint {
@@ -203,39 +136,6 @@
   animation: lobby-hall-slide-in 0.22s ease-out;
 }
 
-.lobby-hall__panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.9rem 1rem 0.6rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.lobby-hall__panel-head button {
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.4rem;
-  font-size: 1.4rem;
-  line-height: 1;
-  cursor: pointer;
-  color: var(--color-muted-foreground);
-}
-
-.lobby-hall__panel-head button:hover {
-  background: rgb(255 255 255 / 0.08);
-  color: var(--color-foreground);
-}
-
-.lobby-hall__panel-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 1rem;
-}
-
 @media (max-width: 767px) {
   .lobby-hall__panel {
     top: auto;
@@ -258,6 +158,19 @@
 @keyframes lobby-hall-slide-up {
   from {
     transform: translateY(100%);
+  }
+}
+
+/* On phones the controls hint is smaller and more transparent so it covers less of the hall. */
+@media (max-width: 767px) {
+  .lobby-hall__hud {
+    top: 0.5rem;
+    left: 0.5rem;
+    padding: 0.25rem 0.4rem;
+    background: rgb(19 13 14 / 0.6);
+  }
+  .lobby-hall__hint {
+    font-size: 0.65rem;
   }
 }
 

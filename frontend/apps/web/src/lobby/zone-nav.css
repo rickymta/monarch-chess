@@ -1,0 +1,157 @@
+/* Zone menu: pills in the header and tabs in the phone bar, styled like the 3D hall's labels. */
+.zone-nav__item {
+  --zone-border: color-mix(in srgb, var(--zone) 70%, white 20%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--color-foreground);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s,
+    color 0.15s;
+}
+
+.zone-nav__icon {
+  flex: none;
+  color: color-mix(in srgb, var(--zone) 45%, white 55%);
+}
+
+.zone-nav__item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.zone-nav__label--full {
+  display: none;
+}
+
+/* ---- Header bar ---- */
+.zone-nav--bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+  /* Never grow over the header's right cluster. */
+  overflow-x: auto;
+  padding: 3px;
+  scrollbar-width: none;
+}
+
+.zone-nav--bar::-webkit-scrollbar {
+  display: none;
+}
+
+.zone-nav--bar .zone-nav__item {
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--zone-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zone) 30%, #0a1213 70%);
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.zone-nav--bar .zone-nav__item:hover {
+  background: color-mix(in srgb, var(--zone) 45%, #0a1213 55%);
+  border-color: color-mix(in srgb, var(--zone) 80%, white 40%);
+}
+
+.zone-nav--bar .zone-nav__item[data-active="true"] {
+  background: color-mix(in srgb, var(--zone) 60%, #0a1213);
+  border-color: var(--color-primary);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent),
+    0 2px 12px rgb(0 0 0 / 0.5);
+}
+
+/* From md: icon only; from 1200px: icon + short title; from 1440px: icon + full title. */
+.zone-nav--bar .zone-nav__label {
+  display: none;
+}
+
+/* Thresholds leave room for the queue indicator in the header's right cluster. */
+@media (min-width: 1200px) {
+  .zone-nav--bar .zone-nav__label--short {
+    display: inline;
+  }
+}
+
+@media (min-width: 1440px) {
+  .zone-nav--bar .zone-nav__label--short {
+    display: none;
+  }
+  .zone-nav--bar .zone-nav__label--full {
+    display: inline;
+  }
+}
+
+/* ---- Phone tab bar ---- */
+.zone-nav--tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.zone-nav--tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.zone-nav--tabs .zone-nav__item {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.2rem;
+  margin-inline: 1px;
+  padding: 0.5rem 2px;
+  font-size: 0.66rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+  color: var(--color-muted-foreground);
+}
+
+.zone-nav--tabs .zone-nav__item::before {
+  content: "";
+  position: absolute;
+  inset: 0 0.5rem auto;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: transparent;
+}
+
+.zone-nav--tabs .zone-nav__item:hover {
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--zone) 20%, transparent);
+}
+
+.zone-nav--tabs .zone-nav__item[data-active="true"] {
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--zone) 25%, transparent);
+}
+
+.zone-nav--tabs .zone-nav__item[data-active="true"]::before {
+  background: var(--zone);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zone-nav__item {
+    transition: none;
+  }
+}
+
+/* The bar belongs to md and up, the tabs to phones (unlayered, so it beats utility classes). */
+@media (max-width: 767px) {
+  .zone-nav--bar {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .zone-nav--tabs {
+    display: none;
+  }
+}

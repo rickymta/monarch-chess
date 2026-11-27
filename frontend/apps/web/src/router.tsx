@@ -23,6 +23,7 @@ import { VerifyEmailPage } from "@/pages/auth/verify-email";
 import { GamePage } from "@/game/game-page";
 import { JoinRoomPage } from "@/pages/join-room";
 import { HistoryPage } from "@/pages/history";
+import { validateLobbySearch } from "@/lobby/zones";
 import { LobbyPage } from "@/pages/lobby";
 import { ProfilePage } from "@/pages/profile";
 import { PublicProfilePage } from "@/pages/public-profile";
@@ -106,6 +107,13 @@ const leaderboardRoute = createRoute({
   },
 });
 
+const lobbyRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: "/",
+  validateSearch: validateLobbySearch,
+  component: LobbyPage,
+});
+
 const routeTree = rootRoute.addChildren([
   authPage("/dang-nhap", LoginPage),
   authPage("/dang-ky", RegisterPage),
@@ -120,7 +128,7 @@ const routeTree = rootRoute.addChildren([
     leaderboardRoute,
     route(layoutRoute, "/nguoi-choi/$id", PublicProfileRoute),
     authedRoute.addChildren([
-      route(authedRoute, "/", LobbyPage),
+      lobbyRoute,
       route(authedRoute, "/phong/$code", JoinRoomRoute),
       route(authedRoute, "/lich-su", HistoryPage),
       route(authedRoute, "/ho-so", ProfilePage),

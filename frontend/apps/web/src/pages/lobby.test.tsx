@@ -56,7 +56,7 @@ it("creates a rated 3+2 room as white and opens the game page", async () => {
   const createRoom = vi.fn<(req: unknown) => unknown>(() => ({
     game: create(GameSchema, { id: "g1", code: "ABC" }),
   }));
-  const { router } = renderApp("/", transportWith(makeMe(true), { createRoom }));
+  const { router } = renderApp("/?khu=phong-game", transportWith(makeMe(true), { createRoom }));
   fireEvent.click((await createCard()).getByRole("button", { name: "3+2" }));
   fireEvent.click(
     within(screen.getByRole("region", { name: "Tạo phòng" })).getByRole("switch", {
@@ -79,7 +79,7 @@ it("creates a rated 3+2 room as white and opens the game page", async () => {
 
 it("lets an unverified user create a rated room", async () => {
   const createRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g1", code: "ABC" }) }));
-  renderApp("/", transportWith(makeMe(false), { createRoom }));
+  renderApp("/?khu=phong-game", transportWith(makeMe(false), { createRoom }));
   const card = await createCard();
   const sw = card.getByRole("switch", { name: "Tính Elo" });
   expect(sw).toBeEnabled();
@@ -96,7 +96,7 @@ it("lets an unverified user create a rated room", async () => {
 });
 
 it("turns rating off and locks it when choosing unlimited", async () => {
-  renderApp("/", transportWith(makeMe(true)));
+  renderApp("/?khu=phong-game", transportWith(makeMe(true)));
   const sw = (await createCard()).getByRole("switch", { name: "Tính Elo" });
   fireEvent.click(sw);
   expect(sw).toHaveAttribute("aria-checked", "true");
@@ -113,7 +113,7 @@ it("shows the server message when joining a room is refused", async () => {
   const joinRoom = vi.fn(() => {
     throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
   });
-  renderApp("/", transportWith(makeMe(false), { joinRoom }));
+  renderApp("/?khu=phong-game", transportWith(makeMe(false), { joinRoom }));
   fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
   fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
   expect(
@@ -169,7 +169,7 @@ it("lobby join card with an unfinished game links back to it", async () => {
   const joinRoom = vi.fn(() => {
     throw new ConnectError("Bạn đang có một ván chưa kết thúc.", Code.FailedPrecondition);
   });
-  renderApp("/", transportWith(makeMe(true, "g5"), { joinRoom }));
+  renderApp("/?khu=phong-game", transportWith(makeMe(true, "g5"), { joinRoom }));
   fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
   fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
   expect(await screen.findByText(/Bạn đang có một ván chưa kết thúc\./)).toBeInTheDocument();
@@ -199,7 +199,7 @@ it("refreshes me after joining a room from the lobby", async () => {
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
     service(GameService, { joinRoom } as never);
   });
-  renderApp("/", transport);
+  renderApp("/?khu=phong-game", transport);
   fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
   await new Promise((r) => setTimeout(r, 20));
   const before = getMe.mock.calls.length;
@@ -212,22 +212,20 @@ it("shows the Vietnamese fallback when creating a room is refused without a mess
   const createRoom = vi.fn(() => {
     throw new ConnectError("", Code.PermissionDenied);
   });
-  renderApp("/", transportWith(makeMe(true), { createRoom }));
+  renderApp("/?khu=phong-game", transportWith(makeMe(true), { createRoom }));
   fireEvent.click((await createCard()).getByRole("switch", { name: "Tính Elo" }));
   fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
   expect(await screen.findByText("Bạn không có quyền làm việc này")).toBeInTheDocument();
 });
 
-it("shows a section for every zone in the 2D lobby", async () => {
+it("reaches every zone from the menu and opens its panel", async () => {
   renderApp("/", transportWith(makeMe(true)));
   expect(await screen.findByRole("heading", { level: 1, name: "Sảnh chờ" })).toBeInTheDocument();
+  const nav = await screen.findByRole("navigation", { name: "Điều hướng chính" });
   for (const z of LOBBY_ZONES) {
-    expect(screen.getByRole("heading", { level: 2, name: z.title })).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("navigation", { name: "Các khu" })).getByRole("link", {
-        name: z.title,
-      }),
-    ).toHaveAttribute("href", `#khu-${z.id}`);
+    fireEvent.click(within(nav).getByRole("link", { name: z.title }));
+    const region = await screen.findByRole("region", { name: `Bảng khu ${z.title}` });
+    expect(within(region).getByRole("heading", { level: 2, name: z.title })).toBeInTheDocument();
   }
 });
 
@@ -238,7 +236,7 @@ it("shows 2v2 as coming soon and queues Rank as rated", async () => {
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
     service(MatchmakingService, { joinQueue });
   });
-  renderApp("/", transport);
+  renderApp("/?khu=ghep-tran", transport);
   const card = within(await screen.findByRole("region", { name: "Ghép trận" }));
   fireEvent.click(card.getByRole("tab", { name: "Đôi" }));
   expect(card.getByText(/Sắp ra mắt/)).toBeInTheDocument();
@@ -257,7 +255,7 @@ it("shows 2v2 as coming soon and queues Rank as rated", async () => {
 it("saves a wardrobe change for the signed-in user", async () => {
   window.localStorage.clear();
   resetLookCache();
-  renderApp("/", transportWith(makeMe(true)));
+  renderApp("/?khu=phong-thay-do", transportWith(makeMe(true)));
   const group = within(await screen.findByRole("radiogroup", { name: "Nhân vật" }));
   fireEvent.click(group.getByRole("radio", { name: "Nữ" }));
   expect(group.getByRole("radio", { name: "Nữ" })).toHaveAttribute("aria-checked", "true");
