@@ -135,3 +135,19 @@ it("asks for a refetch on game start and end", () => {
     ),
   ).toEqual({ refetch: true });
 });
+
+it("clears an offer when the non-offering side moves, keeps it when the offerer moves", () => {
+  // After this move black is to move, so white just moved.
+  const byBlack = applyGameEvent(
+    makeGame({ drawOffer: Color.BLACK }),
+    moveEvent(4n, BLACK_TO_MOVE),
+  );
+  if (!("game" in byBlack)) throw new Error("expected a game");
+  expect(byBlack.game.drawOffer).toBe(Color.UNSPECIFIED);
+  const byWhite = applyGameEvent(
+    makeGame({ drawOffer: Color.WHITE }),
+    moveEvent(4n, BLACK_TO_MOVE),
+  );
+  if (!("game" in byWhite)) throw new Error("expected a game");
+  expect(byWhite.game.drawOffer).toBe(Color.WHITE);
+});

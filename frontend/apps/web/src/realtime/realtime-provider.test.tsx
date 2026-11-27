@@ -1,7 +1,7 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createRouterTransport } from "@connectrpc/connect";
-import { createConnectQueryKey, createQueryOptions } from "@connectrpc/connect-query";
+import { createQueryOptions, TransportProvider } from "@connectrpc/connect-query";
 import {
   AccountService,
   AnnouncementSchema,
@@ -9,6 +9,7 @@ import {
   GameSchema,
   GameService,
   GetGameResponseSchema,
+  type GetGameResponse,
   HelloSchema,
   MeSchema,
   MoveMadeSchema,
@@ -18,9 +19,12 @@ import {
   TimeControlSchema,
   UserSummarySchema,
   DrawDeclinedSchema,
+  Color,
+  OpponentPresenceSchema,
 } from "@monarch/api";
-import { QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
+import { RealtimeProvider, useOpponentPresence } from "./realtime-provider";
 import { postGameStore } from "./post-game-store";
 import { renderApp } from "@/test/render";
 
@@ -40,18 +44,20 @@ class FakeWebSocket {
 
 const FEN_BLACK = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
 
-function setup() {
-  const getGame = vi.fn(() =>
-    create(GetGameResponseSchema, {
-      game: create(GameSchema, {
-        id: "g1",
-        version: 3n,
-        moves: [create(MoveSchema, { ply: 1 }), create(MoveSchema, { ply: 2 })],
-        timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
-        clock: create(ClockSchema, { whiteMs: 300_000n, blackMs: 300_000n }),
-      }),
+function gameResponse(version = 3n) {
+  return create(GetGameResponseSchema, {
+    game: create(GameSchema, {
+      id: "g1",
+      version,
+      moves: [create(MoveSchema, { ply: 1 }), create(MoveSchema, { ply: 2 })],
+      timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
+      clock: create(ClockSchema, { whiteMs: 300_000n, blackMs: 300_000n }),
     }),
-  );
+  });
+}
+
+function setup(impl: () => unknown = () => gameResponse()) {
+  const getGame = vi.fn(impl as () => ReturnType<typeof gameResponse>);
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, {
       getMe: () => ({
@@ -105,26 +111,15 @@ it("connects with an encoded ticket and applies a MoveMade frame to the cached g
   const { transport, queryClient } = setup();
   const ws = await connect();
   expect(ws.url).toBe(`ws://${location.host}/ws?ticket=t%201`);
-  const key = createConnectQueryKey({
-    schema: GameService.method.getGame,
-    input: { gameId: "g1" },
-    transport,
-    cardinality: "finite",
-  });
-  queryClient.setQueryData(
-    key,
-    create(GetGameResponseSchema, {
-      game: create(GameSchema, {
-        id: "g1",
-        version: 3n,
-        moves: [create(MoveSchema, { ply: 1 }), create(MoveSchema, { ply: 2 })],
-        timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
-        clock: create(ClockSchema, { whiteMs: 300_000n, blackMs: 300_000n }),
-      }),
-    }),
-  );
+  // Keys built the way useQuery builds them, proving the provider's keys line up.
+  const key = createQueryOptions(
+    GameService.method.getGame,
+    { gameId: "g1" },
+    { transport },
+  ).queryKey;
+  queryClient.setQueryData(key, gameResponse());
   ws.emit(moveFrame(1n, 4n));
-  const game = queryClient.getQueryData(key)?.game;
+  const game = queryClient.getQueryData<GetGameResponse>(key)?.game;
   expect(game?.version).toBe(4n);
   expect(game?.moves).toHaveLength(3);
   expect(game?.fen).toBe(FEN_BLACK);
@@ -151,7 +146,8 @@ it("refetches getGame when a topic sequence has a gap", async () => {
   ws.emit(declined(2n));
   expect(getGame).toHaveBeenCalledTimes(1);
   ws.emit(declined(4n));
-  await waitFor(() => expect(getGame).toHaveBeenCalledTimes(2));
+  // The gap refetch may restart once more because the event itself is patched while it runs.
+  await waitFor(() => expect(getGame.mock.calls.length).toBeGreaterThanOrEqual(2));
   unsubscribe();
   expect(ws.send).not.toHaveBeenCalled();
 });
@@ -192,4 +188,95 @@ it("reconnects with a fresh ticket after the socket closes", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+function hello(seq: bigint) {
+  return create(ServerEventSchema, {
+    topic: "user:u1",
+    seq,
+    payload: { case: "hello", value: create(HelloSchema, { serverTime: timestampFromMs(1) }) },
+  });
+}
+
+it("refetches getGame on the very first Hello", async () => {
+  const { transport, queryClient, getGame } = setup();
+  const ws = await connect();
+  const observer = new QueryObserver(
+    queryClient,
+    createQueryOptions(GameService.method.getGame, { gameId: "g1" }, { transport }),
+  );
+  const unsubscribe = observer.subscribe(() => {});
+  await waitFor(() => expect(getGame).toHaveBeenCalledTimes(1));
+  ws.emit(hello(1n));
+  await waitFor(() => expect(getGame).toHaveBeenCalledTimes(2));
+  unsubscribe();
+});
+
+it("does not let an in-flight GetGame response rewind a patched move", async () => {
+  let release: () => void = () => {};
+  let calls = 0;
+  const { transport, queryClient } = setup(() => {
+    calls++;
+    if (calls === 1) {
+      return new Promise((resolve) => {
+        release = () => resolve(gameResponse(3n));
+      });
+    }
+    return gameResponse(4n);
+  });
+  const ws = await connect();
+  const options = createQueryOptions(GameService.method.getGame, { gameId: "g1" }, { transport });
+  queryClient.setQueryData(options.queryKey, gameResponse(3n));
+  const observer = new QueryObserver(queryClient, { ...options, staleTime: 0 });
+  const unsubscribe = observer.subscribe(() => {});
+  await waitFor(() => expect(calls).toBe(1));
+  ws.emit(moveFrame(1n, 4n));
+  release();
+  await waitFor(() => expect(calls).toBe(2));
+  await waitFor(() =>
+    expect(queryClient.getQueryState(options.queryKey)?.fetchStatus).toBe("idle"),
+  );
+  expect(queryClient.getQueryData<GetGameResponse>(options.queryKey)?.game?.version).toBe(4n);
+  unsubscribe();
+});
+
+function Probe({ color }: { color: Color }) {
+  const online = useOpponentPresence("g1", color);
+  return <div data-testid="presence">{String(online)}</div>;
+}
+
+it("tracks presence per colour so my own reconnect does not flip the opponent", async () => {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({ me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }) }),
+    });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+  });
+  const queryClient = new QueryClient();
+  const { render } = await import("@testing-library/react");
+  render(
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={queryClient}>
+        <RealtimeProvider>
+          <Probe color={Color.BLACK} />
+        </RealtimeProvider>
+      </QueryClientProvider>
+    </TransportProvider>,
+  );
+  const ws = await connect();
+  const presence = (color: Color, online: boolean, seq: bigint) =>
+    ws.emit(
+      create(ServerEventSchema, {
+        topic: "game:g1",
+        seq,
+        payload: {
+          case: "opponentPresence",
+          value: create(OpponentPresenceSchema, { gameId: "g1", online, color }),
+        },
+      }),
+    );
+  presence(Color.BLACK, false, 1n);
+  expect(await screen.findByText("false")).toBeInTheDocument();
+  presence(Color.WHITE, true, 2n);
+  expect(screen.getByTestId("presence")).toHaveTextContent("false");
 });

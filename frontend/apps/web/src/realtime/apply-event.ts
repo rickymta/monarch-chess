@@ -47,6 +47,11 @@ export function applyGameEvent(game: Game, ev: ServerEvent): ApplyResult {
         const remaining = mover === Color.WHITE ? m.clock.whiteMs : m.clock.blackMs;
         next.deadlineAt = timestampFromMs(serverMs + Number(remaining));
       }
+      // The backend drops an offer once the other side moves, without a DrawDeclined.
+      const mover = nextMover(m.fen, moves.length) === Color.WHITE ? Color.BLACK : Color.WHITE;
+      if (game.drawOffer !== Color.UNSPECIFIED && game.drawOffer !== mover) {
+        next.drawOffer = Color.UNSPECIFIED;
+      }
       return { game: create(GameSchema, { ...game, ...next }) };
     }
     case "drawOffered":

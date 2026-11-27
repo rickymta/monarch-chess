@@ -4,6 +4,7 @@ import { createClient, type Transport } from "@connectrpc/connect";
 import { createConnectQueryKey, useTransport } from "@connectrpc/connect-query";
 import {
   AccountService,
+  type Color,
   GameService,
   GetGameResponseSchema,
   type GetGameResponse,
@@ -34,13 +35,17 @@ const RealtimeContext = createContext<RealtimeState>({
 });
 
 /** Whether the opponent is online in `gameId`; undefined until the server says. */
-export function useOpponentPresence(gameId: string): boolean | undefined {
-  return useContext(RealtimeContext).presence.get(gameId);
+export function useOpponentPresence(gameId: string, opponentColor: Color): boolean | undefined {
+  return useContext(RealtimeContext).presence.get(presenceKey(gameId, opponentColor));
 }
 
 /** The current site-wide announcement, if any. */
 export function useAnnouncement(): string | undefined {
   return useContext(RealtimeContext).announcement;
+}
+
+function presenceKey(gameId: string, color: Color): string {
+  return `${gameId}:${color}`;
 }
 
 function gameKey(transport: Transport, gameId?: string) {
@@ -113,7 +118,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let ws: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
-    let everConnected = false;
     const client = createClient(RealtimeService, transport);
 
     const invalidateGames = () =>
@@ -152,9 +156,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             attempt = 0;
             if (ev.payload.value.serverTime)
               recordServerTime(timestampMs(ev.payload.value.serverTime));
-            // Events may have been missed while disconnected.
-            if (everConnected) invalidateGames();
-            everConnected = true;
+            // Topics are subscribed only after Hello, so any GetGame that raced
+            // the handshake (or a previous connection) may have missed events.
+            invalidateGames();
             return;
           }
           handleEvent(ev, queryClient, transport, toast.show, setState);
@@ -223,9 +227,15 @@ function handleEvent(
         return;
       }
       const res = applyGameEvent(cached.game, ev);
-      if ("refetch" in res) refetchGame(gameId);
-      else if (res.game !== cached.game) {
+      if ("refetch" in res) {
+        refetchGame(gameId);
+        return;
+      }
+      if (res.game !== cached.game) {
         queryClient.setQueryData(key, create(GetGameResponseSchema, { ...cached, game: res.game }));
+        // An in-flight fetch started before this event would rewind the patch when it lands;
+        // invalidating restarts it so the response reflects the event.
+        if (queryClient.getQueryState(key)?.fetchStatus === "fetching") refetchGame(gameId);
       }
       return;
     }
@@ -261,8 +271,11 @@ function handleEvent(
       toast("Một vật phẩm đã bị thu hồi", "info");
       return;
     case "opponentPresence": {
-      const { gameId, online } = p.value;
-      setState((s) => ({ ...s, presence: new Map(s.presence).set(gameId, online) }));
+      const { gameId, online, color } = p.value;
+      setState((s) => ({
+        ...s,
+        presence: new Map(s.presence).set(presenceKey(gameId, color), online),
+      }));
       return;
     }
     case "announcement": {
