@@ -264,6 +264,13 @@ func TestBanPermanent(t *testing.T) {
 	if n := countRows(t, env, `SELECT count(*) FROM bans WHERE user_id = $1`, victim.ID); n != 2 {
 		t.Fatalf("bans rows after re-ban = %d", n)
 	}
+	// unban lifts every open row, not just the newest
+	if _, err := mod.Staff.User.UnbanUser(context.Background(), connect.NewRequest(&monarchv1.UnbanUserRequest{UserId: victim.ID.String(), Reason: "done"})); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM bans WHERE user_id = $1 AND lifted_at IS NULL`, victim.ID); n != 0 {
+		t.Fatalf("open bans after unban = %d", n)
+	}
 }
 
 func TestRevokeUserSessions(t *testing.T) {
@@ -386,6 +393,9 @@ func TestResetRating(t *testing.T) {
 	}
 	if before == "" || after == "" || before == after {
 		t.Fatalf("audit before/after = %s / %s", before, after)
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM admin_audit_log WHERE action = 'user.reset_rating'`); n != 1 {
+		t.Fatalf("reset audit rows = %d, want 1 (the no-op reset is not audited)", n)
 	}
 	mod := api.NewPlayer(t, "Mod")
 	mod.SetRole(t, "moderator")
@@ -510,4 +520,74 @@ func newLogin(t *testing.T, api *testenv.API, email string) loggedIn {
 		t.Fatalf("login %s: %v", email, err)
 	}
 	return loggedIn{Account: monarchv1connect.NewAccountServiceClient(hc, api.URL)}
+}
+
+func TestUserWriteAuthz(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env)
+	mod := api.NewPlayer(t, "Mod")
+	mod.SetRole(t, "moderator")
+	adm := api.NewPlayer(t, "Adm")
+	adm.SetRole(t, "admin")
+	plain := api.NewPlayer(t, "Plain")
+	guest := &testenv.Player{Staff: api.Guest().Staff}
+	target := api.NewPlayer(t, "Target")
+	id := target.ID.String()
+	ctx := context.Background()
+
+	calls := []struct {
+		name      string
+		adminOnly bool
+		call      func(p *testenv.Player) error
+	}{
+		{"BanUser", false, func(p *testenv.Player) error {
+			_, err := p.Staff.User.BanUser(ctx, connect.NewRequest(&monarchv1.BanUserRequest{UserId: id, Reason: "r", Permanent: true}))
+			return err
+		}},
+		{"UnbanUser", false, func(p *testenv.Player) error {
+			_, err := p.Staff.User.UnbanUser(ctx, connect.NewRequest(&monarchv1.UnbanUserRequest{UserId: id, Reason: "r"}))
+			return err
+		}},
+		{"RevokeUserSessions", false, func(p *testenv.Player) error {
+			_, err := p.Staff.User.RevokeUserSessions(ctx, connect.NewRequest(&monarchv1.RevokeUserSessionsRequest{UserId: id}))
+			return err
+		}},
+		{"AdjustPoints", true, func(p *testenv.Player) error {
+			_, err := p.Staff.User.AdjustPoints(ctx, connect.NewRequest(&monarchv1.AdjustPointsRequest{UserId: id, Delta: 1, Reason: "r"}))
+			return err
+		}},
+		{"ResetRating", true, func(p *testenv.Player) error {
+			_, err := p.Staff.User.ResetRating(ctx, connect.NewRequest(&monarchv1.ResetRatingRequest{UserId: id, Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "r"}))
+			return err
+		}},
+		{"VerifyUserEmail", true, func(p *testenv.Player) error {
+			_, err := p.Staff.User.VerifyUserEmail(ctx, connect.NewRequest(&monarchv1.VerifyUserEmailRequest{UserId: id}))
+			return err
+		}},
+		{"SetUserRole", true, func(p *testenv.Player) error {
+			_, err := p.Staff.User.SetUserRole(ctx, connect.NewRequest(&monarchv1.SetUserRoleRequest{UserId: id, Role: monarchv1.Role_ROLE_PLAYER, Reason: "r"}))
+			return err
+		}},
+	}
+	for _, c := range calls {
+		if got := connect.CodeOf(c.call(guest)); got != connect.CodeUnauthenticated {
+			t.Errorf("%s guest: %v", c.name, got)
+		}
+		if got := connect.CodeOf(c.call(plain)); got != connect.CodePermissionDenied {
+			t.Errorf("%s player: %v", c.name, got)
+		}
+		if c.adminOnly {
+			if got := connect.CodeOf(c.call(mod)); got != connect.CodePermissionDenied {
+				t.Errorf("%s moderator: %v", c.name, got)
+			}
+		} else if got := connect.CodeOf(c.call(mod)); got == connect.CodePermissionDenied || got == connect.CodeUnauthenticated {
+			t.Errorf("%s moderator denied: %v", c.name, got)
+		}
+		if got := connect.CodeOf(c.call(adm)); got == connect.CodePermissionDenied || got == connect.CodeUnauthenticated {
+			t.Errorf("%s admin denied: %v", c.name, got)
+		}
+	}
 }

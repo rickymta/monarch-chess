@@ -192,7 +192,7 @@ func (s *UserService) BanUser(ctx context.Context, req *connect.Request[monarchv
 		}); err != nil {
 			return err
 		}
-		if _, err := q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now)}); err != nil {
+		if _, err := q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now), Now: tsPG(now)}); err != nil {
 			return err
 		}
 		after := banState{BannedUntil: new(string), BanReason: &m.Reason}
@@ -255,7 +255,7 @@ func (s *UserService) UnbanUser(ctx context.Context, req *connect.Request[monarc
 		if err := q.ClearUserBan(ctx, store.ClearUserBanParams{ID: u.ID, Now: tsPG(now)}); err != nil {
 			return err
 		}
-		if _, err := q.LiftLatestBan(ctx, store.LiftLatestBanParams{
+		if _, err := q.LiftOpenBans(ctx, store.LiftOpenBansParams{
 			UserID: u.ID, LiftedBy: pgUUID(p.UserID), LiftReason: pgtype.Text{String: m.Reason, Valid: true}, Now: tsPG(now),
 		}); err != nil {
 			return err
@@ -296,7 +296,7 @@ func (s *UserService) RevokeUserSessions(ctx context.Context, req *connect.Reque
 			return err
 		}
 		target = u.ID.Bytes
-		revoked, err = q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now)})
+		revoked, err = q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now), Now: tsPG(now)})
 		if err != nil {
 			return err
 		}
@@ -392,7 +392,12 @@ func (s *UserService) ResetRating(ctx context.Context, req *connect.Request[mona
 		if err != nil {
 			return err
 		}
-		if err := q.ResetRating(ctx, store.ResetRatingParams{UserID: u.ID, Category: string(cat), Now: tsPG(now)}); err != nil {
+		if before.Rating == rating.Initial && before.Games == 0 {
+			// Nothing to change: no write, no audit.
+			out, err = s.view(ctx, q, u.ID, now)
+			return err
+		}
+		if err := q.ResetRating(ctx, store.ResetRatingParams{UserID: u.ID, Category: string(cat), Rating: rating.Initial, Now: tsPG(now)}); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, q, now, audit.Entry{

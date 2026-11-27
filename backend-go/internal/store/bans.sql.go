@@ -52,25 +52,20 @@ func (q *Queries) InsertBan(ctx context.Context, arg InsertBanParams) error {
 	return err
 }
 
-const liftLatestBan = `-- name: LiftLatestBan :execrows
+const liftOpenBans = `-- name: LiftOpenBans :execrows
 UPDATE bans SET lifted_at = $1, lifted_by = $2, lift_reason = $3
-WHERE id = (
-    SELECT b.id FROM bans b
-    WHERE b.user_id = $4 AND b.lifted_at IS NULL
-    ORDER BY b.created_at DESC, b.id DESC
-    LIMIT 1
-)
+WHERE user_id = $4 AND lifted_at IS NULL
 `
 
-type LiftLatestBanParams struct {
+type LiftOpenBansParams struct {
 	Now        pgtype.Timestamptz
 	LiftedBy   pgtype.UUID
 	LiftReason pgtype.Text
 	UserID     pgtype.UUID
 }
 
-func (q *Queries) LiftLatestBan(ctx context.Context, arg LiftLatestBanParams) (int64, error) {
-	result, err := q.db.Exec(ctx, liftLatestBan,
+func (q *Queries) LiftOpenBans(ctx context.Context, arg LiftOpenBansParams) (int64, error) {
+	result, err := q.db.Exec(ctx, liftOpenBans,
 		arg.Now,
 		arg.LiftedBy,
 		arg.LiftReason,
