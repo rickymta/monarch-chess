@@ -58,6 +58,11 @@ INSERT INTO seasons (id, starts_at, ends_at, status)
 VALUES (@id, @starts_at, @ends_at, 'active')
 ON CONFLICT DO NOTHING;
 
+-- name: InsertNextSeason :exec
+-- Strict insert for the rollover: a conflict must fail the transaction.
+INSERT INTO seasons (id, starts_at, ends_at, status)
+VALUES (@id, @starts_at, @ends_at, 'active');
+
 -- name: ListSeasonRanksForUser :many
 SELECT * FROM season_ranks WHERE season_id = @season_id AND user_id = @user_id;
 

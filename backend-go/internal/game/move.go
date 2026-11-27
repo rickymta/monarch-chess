@@ -76,11 +76,13 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	if board.Turn() != mover {
-		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgNotYourTurn)
-	}
+	// Stale check first: a double-submitted move must read as stale, not as
+	// "not your turn".
 	if int(req.Msg.ExpectedPly) != int(g.Ply) {
 		return nil, apperr.New(connect.CodeAborted, apperr.MsgStalePosition)
+	}
+	if board.Turn() != mover {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgNotYourTurn)
 	}
 
 	res := clock.OnMove(

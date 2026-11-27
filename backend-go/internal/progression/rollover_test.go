@@ -278,3 +278,25 @@ func TestClosedSeasonWithoutActive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRolloverFailsWhenNextSeasonExists(t *testing.T) {
+	f := start(t)
+	a, _, _ := f.rewardItems(t)
+	_ = a
+	p := f.api.NewPlayer(t, "player-p")
+	f.seedRankGames(t, p, "blitz", 950, 10)
+	f.exec(t, `INSERT INTO seasons (id, starts_at, ends_at, status, closed_at) VALUES ('2026-12', '2026-11-30T17:00:00Z', '2026-12-31T17:00:00Z', 'closed', now())`)
+	f.pastNovember()
+	for range 2 { // the failure repeats every tick instead of being swallowed
+		rolled, err := f.api.App.Seasons.Tick(context.Background())
+		if err == nil || rolled {
+			t.Fatalf("Tick = %v, %v; want error", rolled, err)
+		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM seasons WHERE id = '2026-11' AND status = 'active'`); n != 1 {
+		t.Fatalf("old season must stay active")
+	}
+	if n := f.count(t, `SELECT count(*) FROM item_grants WHERE user_id = $1`, p.ID); n != 0 {
+		t.Fatalf("grants committed = %d", n)
+	}
+}

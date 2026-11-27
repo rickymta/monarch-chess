@@ -182,3 +182,29 @@ func TestPresenceEventsOnce(t *testing.T) {
 		t.Fatalf("offline events = %d, want 1", n)
 	}
 }
+
+func TestOfflineBeforeSecondPlyWindowStartsAtPly2(t *testing.T) {
+	api, clk := start(t)
+	w, b, id := startGame(t, api, tc(600, 0), false)
+	ww, bw := w.Dial(t), b.Dial(t)
+	_ = bw
+	wd := api.App.Abandon
+	waitOffline(t, api, w, ww)
+	abandonTick(t, wd)
+	clk.Advance(20 * time.Second) // offline during ply 0-1, within the first-move timeout
+	abandonTick(t, wd)
+	mustMove(t, w, id, "e2e4", 0)
+	mustMove(t, b, id, "e7e5", 1)
+	abandonTick(t, wd) // first observation at ply 2 starts the window
+	if g := get(t, w, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
+		t.Fatalf("forfeited early: %v", g.Status)
+	}
+	clk.Advance(59 * time.Second)
+	abandonTick(t, wd)
+	if g := get(t, w, id).Game; g.Status != monarchv1.GameStatus_GAME_STATUS_ACTIVE {
+		t.Fatalf("forfeited before 60s: %v", g.Status)
+	}
+	clk.Advance(2 * time.Second)
+	abandonTick(t, wd)
+	assertAbandon(t, b, id, monarchv1.GameResult_GAME_RESULT_BLACK_WINS)
+}

@@ -131,11 +131,11 @@ func (s *Service) Resign(ctx context.Context, req *connect.Request[monarchv1.Res
 	if a.g.Ply < 2 {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgUseAbort)
 	}
-	board, moves, err := s.replay(ctx, a)
+	_, moves, err := s.replay(ctx, a)
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	o := lossOutcome(a.side, board.CanMate(a.side.Opponent()), "resign")
+	o := resignOutcome(a.side)
 	g, err := s.endGame(ctx, a, o, snap, moves)
 	if err != nil {
 		return nil, err

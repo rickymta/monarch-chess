@@ -4,7 +4,7 @@ package clock
 
 import "time"
 
-// Control is a time control. A zero Initial means unlimited.
+// Control is a time control. Zero Initial and Increment means unlimited.
 type Control struct {
 	Initial, Increment time.Duration
 }

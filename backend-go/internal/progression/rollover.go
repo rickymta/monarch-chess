@@ -201,7 +201,7 @@ func (w *RolloverWorker) rollOnce(ctx context.Context, snap settings.Snapshot, n
 		return false, false, "", nil, fmt.Errorf("close season: %w", err)
 	}
 	nextID, start, end := SeasonFor(season.EndsAt.Time)
-	if err := q.InsertActiveSeason(ctx, store.InsertActiveSeasonParams{ID: nextID, StartsAt: ts(start), EndsAt: ts(end)}); err != nil {
+	if err := q.InsertNextSeason(ctx, store.InsertNextSeasonParams{ID: nextID, StartsAt: ts(start), EndsAt: ts(end)}); err != nil {
 		return false, false, "", nil, fmt.Errorf("create next season: %w", err)
 	}
 	if err := commit(ctx, tx); err != nil {

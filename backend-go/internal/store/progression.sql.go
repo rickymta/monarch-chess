@@ -255,6 +255,23 @@ func (q *Queries) InsertActiveSeason(ctx context.Context, arg InsertActiveSeason
 	return err
 }
 
+const insertNextSeason = `-- name: InsertNextSeason :exec
+INSERT INTO seasons (id, starts_at, ends_at, status)
+VALUES ($1, $2, $3, 'active')
+`
+
+type InsertNextSeasonParams struct {
+	ID       string
+	StartsAt pgtype.Timestamptz
+	EndsAt   pgtype.Timestamptz
+}
+
+// Strict insert for the rollover: a conflict must fail the transaction.
+func (q *Queries) InsertNextSeason(ctx context.Context, arg InsertNextSeasonParams) error {
+	_, err := q.db.Exec(ctx, insertNextSeason, arg.ID, arg.StartsAt, arg.EndsAt)
+	return err
+}
+
 const insertRankChange = `-- name: InsertRankChange :execrows
 INSERT INTO rank_changes (game_id, user_id, opponent_id, season_id, category, points_before, delta, points_after, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

@@ -108,12 +108,18 @@ func (w *AbandonWatcher) Tick(ctx context.Context) error {
 				w.markOnline(ctx, gid, c)
 				continue
 			}
+			// The abandon window only counts from ply >= 2 (the first-move
+			// timeout covers earlier plies), so no marker and no presence
+			// event is recorded before then.
+			if g.Ply < 2 {
+				continue
+			}
 			since, first, err := w.markOffline(ctx, gid, c, now)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("presence game %s: %w", gid, err))
 				continue
 			}
-			if first || g.Ply < 2 {
+			if first {
 				continue
 			}
 			if !haveSnap {

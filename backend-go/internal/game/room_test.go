@@ -405,3 +405,20 @@ func TestListMyGames(t *testing.T) {
 		t.Fatalf("finished list = %v", r.Games)
 	}
 }
+
+func TestListMyGamesHugePage(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "alice", testenv.Verified())
+	if _, err := create(t, a, tc(180, 2), false, 0); err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.Game.ListMyGames(context.Background(), connect.NewRequest(&monarchv1.ListMyGamesRequest{
+		Page: &monarchv1.PageRequest{Page: 4294967295, PageSize: 50},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Msg.Games) != 0 || res.Msg.Page.Total != 1 {
+		t.Fatalf("resp = %v", res.Msg)
+	}
+}

@@ -242,7 +242,7 @@ func TestConcurrentMoves(t *testing.T) {
 		switch {
 		case err == nil:
 			ok++
-		case connect.CodeOf(err) == connect.CodeAborted || connect.CodeOf(err) == connect.CodeFailedPrecondition:
+		case connect.CodeOf(err) == connect.CodeAborted:
 		default:
 			t.Fatalf("unexpected error: %v", err)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -65,7 +66,10 @@ func CurrentSeason(ctx context.Context, q *store.Queries, now time.Time) (store.
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return store.Season{}, fmt.Errorf("get season: %w", err)
 	}
-	return store.Season{ID: id, StartsAt: ts(start), EndsAt: ts(end), Status: "active"}, nil
+	// Nothing could be created or read: serve a read-only placeholder, never a
+	// fabricated active season.
+	slog.ErrorContext(ctx, "current season missing and could not be created", "season", id)
+	return store.Season{ID: id, StartsAt: ts(start), EndsAt: ts(end), Status: "closed"}, nil
 }
 
 // prevSeasonID returns the id of the month before seasonID ("YYYY-MM").

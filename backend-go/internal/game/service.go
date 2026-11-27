@@ -173,6 +173,7 @@ func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv
 	if page < 1 {
 		page = 1
 	}
+	page = min(page, 1<<20) // keeps the offset inside int32
 	if size < 1 {
 		size = defaultPageSize
 	}

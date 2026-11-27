@@ -352,6 +352,10 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 func (h *Hub) addTopicsLocked(c *conn, topics []string) (ready []chan struct{}, subscribe []string) {
 	for _, t := range topics {
 		if _, dup := c.topics[t]; dup {
+			// Still wait for the topic's subscribe ack (it may be pending).
+			if st := h.topic[t]; st != nil {
+				ready = append(ready, st.ready)
+			}
 			continue
 		}
 		r, sub := h.addTopicLocked(c, t)

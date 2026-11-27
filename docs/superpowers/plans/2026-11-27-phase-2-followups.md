@@ -5,7 +5,6 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
 ## Phải làm trước hoặc ngay đầu giai đoạn 3 (ghép trận, khán giả, BXH)
 - **Realtime hub và presence:**
   - `presMu` là mutex toàn cục và `syncPresence` dùng context của `Run` không có timeout, nên Redis treo sẽ chặn đăng ký kết nối mới. Cần timeout khoảng 2 giây hoặc chia stripe;
-  - `addTopicsLocked` bỏ qua topic trùng mà không thêm kênh `ready`, nên `hello` có thể đến trước SUBSCRIBE khi join và lookup trả cùng một ván (sửa một dòng: append `h.topic[t].ready`);
   - `addConnTopics` khi đang tắt đóng bằng mã 1011, nên là 1001;
   - chưa có assertion cho việc hub làm mới điểm presence (≈ now + `PresenceTTL`).
 - **Phát hiện mất kết nối (abandon watcher):**
@@ -16,10 +15,18 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
   - khối replay lặp 4 lần, cần tách `replayMoves`.
 - **Sweeper:** ván "độc" làm kẹt cả batch quét, cần backoff theo ván.
 - **Proto:** `admin_game.proto` (4 message) và `report.proto` thiếu rule `uuid` cho `game_id` (report cần `IGNORE_IF_ZERO_VALUE`). Làm khi hai service này được hiện thực.
-- **`ListMyGames`:** trang quá lớn gây tràn số và trả `Internal`, cần kẹp `page`.
 - **Lõi cờ (`Board`):** vẫn nhận nước đi sau khi hoà do lặp thế hoặc 50 nước (tầng ván phải tự kiểm trạng thái); nên lưu kết quả cuối ngay trong `Board`.
-- **Mùa (ưu tiên từ review cuối):** chuyển mùa chèn mùa kế tiếp bằng cùng câu `ON CONFLICT DO NOTHING` với `CurrentSeason`, nên một mùa có thể đóng mà không có mùa kế tiếp đang hoạt động mà không báo lỗi. Cần dùng câu chèn nghiêm ngặt (lỗi khi xung đột) cho chuyển mùa.
-- **Mùa (khác):** `CurrentSeason` nhánh dự phòng cuối cùng bịa trạng thái `active`; `Run` của chuyển mùa chờ đủ một chu kỳ mới chạy tick đầu.
+- **Mùa:** `Run` của chuyển mùa chờ đủ một chu kỳ mới chạy tick đầu.
+
+## Từ review cuối giai đoạn 2
+- **Phải làm trước giai đoạn 4 (`AnnulGame`):** chuyển `LockGameByID`, `LockGameByCode`, `LockExpiredGame`, `LockUserRow`, `LockUser` và `LockSeasonUsers` sang `FOR NO KEY UPDATE`. Nếu không, `AnnulGame` (games rồi users) sẽ đua với worker tiến trình (users rồi khoá chìa khoá chia sẻ FK trên games) và gây deadlock.
+- **Trước khi chạy nhiều instance:** abandon watcher cần leader lock (spec nền tảng §6 yêu cầu worker dùng leader lock).
+- **Khoá và giới hạn tốc độ:** người không chơi vẫn lấy được `FOR UPDATE` trên bất kỳ dòng `games` nào trước khi kiểm tra chỗ ngồi; `MakeMove`, `Resign`, `RespondDraw`, `Abort`, `GetGame` chưa có rate rule theo người dùng.
+- **Câu hỏi sản phẩm cho chủ dự án:**
+  - ván xếp hạng còn nằm trong outbox khi mùa đóng sẽ mất điểm rank (spec §5.4 đã chấp nhận);
+  - chiếu hết nhanh (ply < 20) bỏ qua anti-farm cho điểm, XP và rank;
+  - hòa thỏa thuận ngay lập tức vẫn cho mỗi bên 20 XP;
+  - phòng riêng xếp hạng chưa có anti-farm cho Elo.
 
 ## Phải làm trước khi mở public (giai đoạn 5–6)
 - **Dữ liệu và migration:**
@@ -29,7 +36,6 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
   - cận `1<<31` lệch một đơn vị so với `int32`.
 - **Kinh tế và tiến trình:**
   - `UpdateUserLoadout` dùng `now()` của SQL, trái ràng buộc đồng hồ tiêm vào (account cần nhận `now func`);
-  - publish sau `Buy` dùng context của request, nên dùng `WithoutCancel`;
   - `UpsertRewardGrant` khi cấp lại vẫn giữ `granted_at` cũ;
   - `SumPointsSince` và cửa sổ anti-farm không có cận trên;
   - `LockSeasonUsers` khoá `FOR UPDATE` trên diện rộng, cân nhắc `FOR NO KEY UPDATE`, chỉ khoá người đủ điều kiện hoặc chia batch.
@@ -61,7 +67,7 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
   - `rules_test.go` bỏ qua lỗi của `Apply`;
   - `fromFEN` nằm trong file production, nên chuyển sang file test;
   - lặp thế chỉ so băm Zobrist, chưa so đầy đủ khi trùng băm; thư viện bỏ qua quân bị ghim ở en passant nên có thể sót threefold hiếm (cần ghi chú);
-  - comment `Ply()` không chính xác; comment `clock.go:7` ("zero Initial means unlimited") mâu thuẫn với `Unlimited()`.
+  - comment `Ply()` không chính xác.
 - **Test ván và worker còn thiếu:**
   - ván hết giờ: test cờ báo hết giờ thiếu assertion `GameEnded` và không có `MoveMade`; chưa test `MsgGameNotActive`, lapse của lời xin hòa, kết thúc bằng hòa, ratings trong `rating_changes`;
   - sweeper: assertion còn yếu; test đồng thời hiếm khi chạm nhánh SKIP LOCKED, các nhánh hết hạn của `RespondDraw`, `Abort` và đen ở ply 1 chưa có test; RPC của người không chơi trên ván đã hết hạn kết thúc ván (mã lỗi phụ thuộc thời điểm); `Abort` sau hạn chót trả lỗi dù ván đã bị huỷ;

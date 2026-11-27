@@ -142,7 +142,9 @@ func (s *Service) Buy(ctx context.Context, req *connect.Request[monarchv1.BuyReq
 			return nil, s.internal(err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	// Commit on a detached context so a client cancelling mid-commit cannot
+	// leave a persisted purchase unpublished.
+	if err := commitDetached(ctx, tx); err != nil {
 		return nil, s.internal(err)
 	}
 	if item.Price == 0 {
@@ -151,10 +153,16 @@ func (s *Service) Buy(ctx context.Context, req *connect.Request[monarchv1.BuyReq
 	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_PointsChanged{PointsChanged: &monarchv1.PointsChanged{
 		Delta: -int64(item.Price), Balance: balance, Reason: points.ReasonPurchase,
 	}}}
-	if err := s.d.Bus.Publish(ctx, realtime.UserTopic(p.UserID), ev); err != nil {
+	if err := s.d.Bus.Publish(context.WithoutCancel(ctx), realtime.UserTopic(p.UserID), ev); err != nil {
 		s.d.Log.Warn("publish points changed", "err", err, "user", p.UserID)
 	}
 	return connect.NewResponse(&monarchv1.BuyResponse{Item: toProto(item, true), Balance: balance}), nil
+}
+
+func commitDetached(ctx context.Context, tx pgx.Tx) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return tx.Commit(ctx)
 }
 
 // GetPointHistory pages the caller's ledger, newest first.

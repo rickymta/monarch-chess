@@ -55,6 +55,16 @@ func lossOutcome(loser chessrules.Color, winnerCanMate bool, termination string)
 	return o
 }
 
+// resignOutcome is always a loss for the resigner: the insufficient-mating-
+// material draw exception applies only to timeout and abandonment.
+func resignOutcome(resigner chessrules.Color) outcome {
+	o := outcome{Status: "finished", Termination: "resign", Result: "1-0"}
+	if resigner == chessrules.White {
+		o.Result = "0-1"
+	}
+	return o
+}
+
 func uuidOf(id pgtype.UUID) uuid.UUID {
 	if !id.Valid {
 		return uuid.Nil
