@@ -12,7 +12,7 @@ export function VerifyBanner() {
   });
   return (
     <div className="flex flex-wrap items-center justify-center gap-3 border-b border-primary/40 bg-primary/10 px-4 py-2 text-sm">
-      <span>Email chưa xác minh — xác minh để có thể khôi phục mật khẩu khi cần</span>
+      <span>Email chưa xác minh — kiểm tra hộp thư để xác minh địa chỉ email.</span>
       <Button
         size="sm"
         variant="outline"

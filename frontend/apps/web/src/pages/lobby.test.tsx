@@ -103,14 +103,16 @@ it("turns rating off and locks it when choosing unlimited", async () => {
   expect(sw).toBeDisabled();
 });
 
-it("RF5 shows the server message when joining a room is denied", async () => {
+it("shows the server message when joining a room is refused", async () => {
   const joinRoom = vi.fn(() => {
-    throw new ConnectError("Phòng đã đầy.", Code.PermissionDenied);
+    throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
   });
   renderApp("/", transportWith(makeMe(false), { joinRoom }));
   fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
   fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
-  expect(await screen.findByText("Phòng đã đầy.")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Không tìm thấy phòng hoặc phòng đã bắt đầu."),
+  ).toBeInTheDocument();
 });
 
 it("shows an active-game banner with a way back", async () => {
@@ -200,7 +202,7 @@ it("refreshes me after joining a room from the lobby", async () => {
   await waitFor(() => expect(getMe.mock.calls.length).toBeGreaterThan(before));
 });
 
-it("RF5 shows the Vietnamese fallback when a rated room is refused without a message", async () => {
+it("shows the Vietnamese fallback when creating a room is refused without a message", async () => {
   const createRoom = vi.fn(() => {
     throw new ConnectError("", Code.PermissionDenied);
   });

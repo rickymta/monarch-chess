@@ -121,7 +121,7 @@ func TestStartMatchUnavailable(t *testing.T) {
 	if len(got) != 2 || got[0].String() > got[1].String() {
 		t.Fatalf("both: %v", got)
 	}
-	// Nothing was created for the failed attempts: only busy's room and the casual game.
+	// Nothing was created for the failed attempts: only busy's room and the rated game.
 	var n int
 	if err := api.Env.Pool.QueryRow(ctx, `SELECT count(*) FROM games`).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("games = %d, %v", n, err)

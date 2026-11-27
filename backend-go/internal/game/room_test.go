@@ -160,8 +160,8 @@ func TestCreateRoomValidation(t *testing.T) {
 	wantCode(t, err, connect.CodeInvalidArgument, apperr.MsgBadTimeControl)
 	_, err = create(t, a, tc(0, 0), true, 0)
 	wantCode(t, err, connect.CodeInvalidArgument, apperr.MsgUnlimitedCasual)
-	if _, err = create(t, u, tc(180, 2), true, 0); err != nil {
-		t.Fatalf("rated room by unverified: %v", err)
+	if rg, err := create(t, u, tc(180, 2), true, 0); err != nil || !rg.Rated {
+		t.Fatalf("rated room by unverified: rated=%v err=%v", rg.GetRated(), err)
 	}
 
 	g, err := create(t, a, tc(0, 0), false, 0)

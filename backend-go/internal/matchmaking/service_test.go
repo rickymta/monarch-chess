@@ -123,6 +123,9 @@ func TestJoinQueueValidation(t *testing.T) {
 	if err := join(unverified, 300, 0, true); err != nil {
 		t.Fatalf("rated unverified: %v", err)
 	}
+	if st := status(t, unverified); !st.InQueue || !st.Rated {
+		t.Fatalf("unverified rated status = %+v", st)
+	}
 	if _, err := ok.Matchmaking.JoinQueue(ctx, connect.NewRequest(&monarchv1.JoinQueueRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("missing time control: %v", err)
 	}
