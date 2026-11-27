@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { hasWebGL } from "@/board/use-board-mode";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { useMe } from "@/lib/auth";
@@ -40,8 +40,10 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
   const [hudOpen, setHudOpen] = useState(
     () => !(window.matchMedia?.("(max-width: 767px)").matches ?? false),
   );
+  const hudToggleRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useRef(false);
   const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  const headingId = useId();
 
   // Mount the scene once the catalog manifest settled (so the statue can use the player's set).
   useEffect(() => {
@@ -107,6 +109,17 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
     };
   }, [manifestSettled]);
 
+  // Publish the scrollbar-free viewport width so the full-bleed stage never causes a scrollbar.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const publish = () =>
+      host.style.setProperty("--hall-vw", `${document.documentElement.clientWidth}px`);
+    publish();
+    window.addEventListener("resize", publish);
+    return () => window.removeEventListener("resize", publish);
+  }, []);
+
   useEffect(() => {
     handleRef.current?.setLook(look);
   }, [look, ready]);
@@ -145,7 +158,11 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
   const walk = (id: string) => {
     setDismissed(false);
     // On phones the list covers the hall; fold it away once a zone is picked.
-    if (window.matchMedia?.("(max-width: 767px)").matches) setHudOpen(false);
+    if (window.matchMedia?.("(max-width: 767px)").matches) {
+      setHudOpen(false);
+      // The focused button unmounts with the list; keep focus inside the HUD.
+      hudToggleRef.current?.focus();
+    }
     handleRef.current?.walkTo(id);
   };
   const closePanel = () => {
@@ -158,6 +175,25 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
       closePanel();
     }
   };
+  // Escape also closes the panel when focus rests on <body> (e.g. after clicking the canvas
+  // area outside any focusable); keys inside dialogs elsewhere are left alone.
+  const closeRef = useRef(closePanel);
+  closeRef.current = closePanel;
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onWindowKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.target === document.body) closeRef.current();
+    };
+    window.addEventListener("keydown", onWindowKey);
+    return () => window.removeEventListener("keydown", onWindowKey);
+  }, [panelOpen]);
+  useEffect(() => {
+    if (panelOpen && focusHeading.current) {
+      focusHeading.current = false;
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [panelOpen]);
 
   return (
     <div ref={hostRef} className="lobby-hall" onKeyDown={onKeyDown}>
@@ -196,6 +232,7 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
       <div className="lobby-hall__hud">
         <button
           type="button"
+          ref={hudToggleRef}
           className="lobby-hall__hud-toggle"
           aria-expanded={hudOpen}
           onClick={() => setHudOpen((o) => !o)}
@@ -230,7 +267,14 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
           </>
         ) : null}
         {zone && dismissed ? (
-          <button type="button" className="lobby-hall__reopen" onClick={() => setDismissed(false)}>
+          <button
+            type="button"
+            className="lobby-hall__reopen"
+            onClick={() => {
+              focusHeading.current = true;
+              setDismissed(false);
+            }}
+          >
             Mở bảng {zone.title}
           </button>
         ) : null}
@@ -244,14 +288,14 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
         <section
           key={zone.id}
           role="region"
-          aria-labelledby={`${headingId}-${zone.id}`}
+          aria-label={`Bảng khu ${zone.title}`}
           ref={panelRef}
           className="lobby-hall__panel"
           data-hall-ignore-keys
         >
           <header className="lobby-hall__panel-head">
             <div>
-              <h2 id={`${headingId}-${zone.id}`} className="font-heading text-lg">
+              <h2 ref={headingRef} tabIndex={-1} className="font-heading text-lg outline-none">
                 {zone.title}
               </h2>
               <p className="text-sm text-muted-foreground">{zone.summary}</p>

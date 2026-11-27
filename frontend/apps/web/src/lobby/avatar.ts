@@ -55,6 +55,32 @@ export const BOTTOM_COLORS = ["#2b3440", "#f1ede4", "#1a1d24", "#d9c8a3", "#5b46
 export const HAIR_COLORS = ["#1c1714", "#4a2f1d", "#8a5a2b", "#d6b26e", "#b8b2a8", "#7a2f2a"];
 export const SKIN_COLORS = ["#f2d3b3", "#e3b48d", "#c68b5e", "#8d5a3b"];
 
+/** Vietnamese names of the palette colours, for accessible swatch labels. */
+export const COLOR_NAMES: Readonly<Record<string, string>> = {
+  "#3d7a6c": "Xanh ngọc",
+  "#d8553f": "Đỏ cam",
+  "#1f2a3a": "Xanh than",
+  "#6a2c3e": "Đỏ rượu",
+  "#e0b44c": "Vàng",
+  "#4a64b8": "Xanh dương",
+  "#f1ede4": "Trắng ngà",
+  "#2b3440": "Xám than",
+  "#1a1d24": "Đen",
+  "#d9c8a3": "Be",
+  "#5b4636": "Nâu",
+  "#36553f": "Xanh rêu",
+  "#1c1714": "Đen",
+  "#4a2f1d": "Nâu sẫm",
+  "#8a5a2b": "Nâu sáng",
+  "#d6b26e": "Vàng hoe",
+  "#b8b2a8": "Bạc",
+  "#7a2f2a": "Đỏ nâu",
+  "#f2d3b3": "Sáng",
+  "#e3b48d": "Trung bình",
+  "#c68b5e": "Ngăm",
+  "#8d5a3b": "Sẫm",
+};
+
 export const DEFAULT_LOOK: AvatarLook = {
   body: "nam",
   outfit: "thuong-phuc",

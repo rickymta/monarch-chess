@@ -71,7 +71,7 @@ export function LeaderboardPanel() {
   });
   const entries = q.data?.entries ?? [];
   return (
-    <Card role="region" aria-label="Bảng xếp hạng">
+    <Card>
       <Tabs label="Loại bảng xếp hạng" value={kind} options={[...KINDS]} onChange={setKind}>
         <Tabs label="Thể thức" value={control} options={[...CONTROLS]} onChange={setControl}>
           {q.isError ? (

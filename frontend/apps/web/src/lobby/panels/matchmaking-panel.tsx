@@ -1,6 +1,7 @@
 import { RatingCategory } from "@monarch/api";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { RankBadge } from "@/components/rank-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
@@ -92,6 +93,7 @@ export function MatchmakingPanel() {
   }
 
   const elo = me?.ratings.find((r) => r.category === CATEGORY[choice.group])?.rating;
+  const seasonRank = me?.seasonRanks.find((r) => r.category === CATEGORY[choice.group]);
   return (
     <Card role="region" aria-label="Ghép trận">
       <Tabs label="Kiểu ghép trận" value={tab} options={[...TABS]} onChange={setTab}>
@@ -114,6 +116,12 @@ export function MatchmakingPanel() {
                   {elo !== undefined ? `Elo ${choice.group} của bạn: ` : null}
                   {elo !== undefined ? <strong>{elo}</strong> : null}
                   {elo !== undefined ? " · " : null}
+                  {seasonRank ? (
+                    <>
+                      Hạng mùa: <RankBadge rank={seasonRank} />
+                      {" · "}
+                    </>
+                  ) : null}
                   <Link to="/ho-so" className="text-primary">
                     Xem hồ sơ
                   </Link>

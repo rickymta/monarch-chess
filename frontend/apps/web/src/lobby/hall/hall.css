@@ -2,9 +2,10 @@
 .lobby-hall {
   --hall-chrome: 3.5rem + var(--mk-banner-h, 0px) + 6rem;
   position: relative;
-  width: 100vw;
-  max-width: 100vw;
-  margin-inline: calc(50% - 50vw);
+  /* --hall-vw is the viewport width without a classic scrollbar (set by lobby-hall.tsx). */
+  width: var(--hall-vw, 100vw);
+  max-width: var(--hall-vw, 100vw);
+  margin-inline: calc(50% - var(--hall-vw, 100vw) / 2);
   height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
   height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
   overflow: hidden;

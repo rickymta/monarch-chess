@@ -489,13 +489,18 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     kick();
   }
 
+  let visible = true;
+
   // ---- Input --------------------------------------------------------------------------------
   const clearKeys = () => {
     keys.forward = keys.back = keys.left = keys.right = false;
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey) clearKeys();
     const dir = keyToDir(e.code);
     if (!dir || shouldIgnoreKeys(e, host)) return;
+    // Keys aimed at the page body only drive the hall while it is on screen.
+    if (e.target === document.body && (document.hidden || !visible)) return;
     e.preventDefault();
     keys[dir as Dir] = true;
     target = null;
@@ -504,6 +509,8 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     kick();
   };
   const onKeyUp = (e: KeyboardEvent) => {
+    // macOS swallows keyup for keys released while Meta is held.
+    if (e.code === "MetaLeft" || e.code === "MetaRight") clearKeys();
     const dir = keyToDir(e.code);
     if (dir) keys[dir as Dir] = false;
   };
@@ -567,7 +574,6 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   ro?.observe(host);
 
   // ---- Loop ---------------------------------------------------------------------------------
-  let visible = true;
   const io =
     typeof IntersectionObserver !== "undefined"
       ? new IntersectionObserver((entries) => {
@@ -747,6 +753,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
 
   return {
     setLook(look) {
+      if (disposed) return;
       character.setLook(look);
       character.root.traverse((o) => {
         (o as Mesh).castShadow = high && (o as Mesh).castShadow;
@@ -755,6 +762,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       kick();
     },
     walkTo(id) {
+      if (disposed) return;
       const z = opts.zones.find((x) => x.id === id);
       if (z) {
         clearKeys();
@@ -762,6 +770,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       }
     },
     setInset(right, bottom) {
+      if (disposed) return;
       inset.goalX = Math.max(0, right);
       inset.goalY = Math.max(0, bottom);
       needsDraw = true;
@@ -794,7 +803,9 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
       texs.forEach((t) => t.dispose());
+      sun.shadow.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

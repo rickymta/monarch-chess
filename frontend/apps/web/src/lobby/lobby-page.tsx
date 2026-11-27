@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Component, lazy, Suspense, type ReactNode } from "react";
+import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useMe } from "@/lib/auth";
@@ -10,10 +10,16 @@ import { SimpleLobby } from "./simple-lobby";
 const LobbyHall = lazy(() => import("./hall/lobby-hall"));
 
 /** Falls back to the simple lobby when the 3D hall's chunk fails to load or it throws. */
-class HallBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class HallBoundary extends Component<
+  { children: ReactNode; onError(): void },
+  { failed: boolean }
+> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
   }
   render() {
     return this.state.failed ? <SimpleLobby /> : this.props.children;
@@ -24,6 +30,20 @@ export function LobbyPage() {
   const { me } = useMe();
   const maintenance = useMaintenance();
   const { mode, setMode, webgl } = useLobbyMode();
+  // Automatic fallbacks (WebGL failure, context loss, chunk error) are not persisted: only the
+  // user's toggle click writes the stored choice. `attempt` remounts the boundary on retry.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const show3d = mode === "3d" && !failed;
+  const toggle = () => {
+    if (show3d) {
+      setMode("2d");
+      return;
+    }
+    setFailed(false);
+    setAttempt((n) => n + 1);
+    setMode("3d");
+  };
   return (
     <div className="space-y-4">
       {me?.activeGameId ? (
@@ -46,13 +66,13 @@ export function LobbyPage() {
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-heading text-xl text-primary">Sảnh chờ</h1>
         {webgl ? (
-          <Button variant="outline" size="sm" onClick={() => setMode(mode === "3d" ? "2d" : "3d")}>
-            {mode === "3d" ? "Giao diện đơn giản" : "Sảnh 3D"}
+          <Button variant="outline" size="sm" onClick={toggle}>
+            {show3d ? "Giao diện đơn giản" : "Sảnh 3D"}
           </Button>
         ) : null}
       </div>
-      {mode === "3d" ? (
-        <HallBoundary>
+      {show3d ? (
+        <HallBoundary key={attempt} onError={() => setFailed(true)}>
           <Suspense
             fallback={
               <div
@@ -63,7 +83,7 @@ export function LobbyPage() {
               </div>
             }
           >
-            <LobbyHall onFail={() => setMode("2d")} />
+            <LobbyHall onFail={() => setFailed(true)} />
           </Suspense>
         </HallBoundary>
       ) : (

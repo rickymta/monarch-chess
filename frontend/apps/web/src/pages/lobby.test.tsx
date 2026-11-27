@@ -258,6 +258,6 @@ it("saves a wardrobe change for the signed-in user", async () => {
   const group = within(await screen.findByRole("radiogroup", { name: "Nhân vật" }));
   fireEvent.click(group.getByRole("radio", { name: "Nữ" }));
   expect(group.getByRole("radio", { name: "Nữ" })).toHaveAttribute("aria-checked", "true");
-  expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
+  expect(await screen.findByText("Đã lưu: Nữ")).toBeInTheDocument();
   expect(window.localStorage.getItem("monarch.lobbyAvatar.u1")).toContain('"nu"');
 });

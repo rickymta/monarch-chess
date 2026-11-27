@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import {
   BODIES,
   BOTTOM_COLORS,
+  COLOR_NAMES,
   HAIR_COLORS,
   OUTFITS,
   SKIN_COLORS,
@@ -29,17 +30,18 @@ const SWATCHES: { key: ColorKey; label: string; options: readonly string[] }[] =
 export function WardrobePanel() {
   const { me } = useMe();
   const [look, setLook] = useAvatarLook(me?.user?.id ?? "");
-  const [saved, setSaved] = useState(false);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setSaved(true);
-  }, [look]);
+  const [saved, setSaved] = useState<{ n: number; text: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  /** Applies a change and announces it; the counter makes repeated saves re-announce. */
+  const change = (next: AvatarLook, what: string) => {
+    setLook(next);
+    setSaved((s) => ({ n: (s?.n ?? 0) + 1, text: `Đã lưu: ${what}` }));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setSaved(null), 2000);
+  };
   return (
-    <Card role="region" aria-label="Phòng thay đồ" className="space-y-4">
+    <Card className="space-y-4">
       <AvatarPreview look={look} />
       <div role="radiogroup" aria-label="Nhân vật" className="flex flex-wrap gap-2">
         {BODIES.map((b) => (
@@ -49,7 +51,7 @@ export function WardrobePanel() {
             role="radio"
             aria-checked={look.body === b.id}
             className={chip(look.body === b.id)}
-            onClick={() => setLook({ ...look, body: b.id })}
+            onClick={() => change({ ...look, body: b.id }, b.label)}
           >
             {b.label}
           </button>
@@ -63,7 +65,7 @@ export function WardrobePanel() {
             role="radio"
             aria-checked={look.outfit === o.id}
             className={chip(look.outfit === o.id)}
-            onClick={() => setLook(withOutfit(look, o.id))}
+            onClick={() => change(withOutfit(look, o.id), o.label)}
           >
             {o.label}
           </button>
@@ -81,13 +83,18 @@ export function WardrobePanel() {
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  aria-label={hex}
+                  aria-label={COLOR_NAMES[hex] ?? hex}
                   style={{ backgroundColor: hex }}
                   className={cn(
                     "h-7 w-7 rounded-full border",
                     on && "ring-2 ring-primary ring-offset-2 ring-offset-card",
                   )}
-                  onClick={() => setLook({ ...look, colors: { ...look.colors, [key]: hex } })}
+                  onClick={() =>
+                    change(
+                      { ...look, colors: { ...look.colors, [key]: hex } },
+                      `${label.toLowerCase()} ${COLOR_NAMES[hex] ?? hex}`,
+                    )
+                  }
                 />
               );
             })}
@@ -95,7 +102,7 @@ export function WardrobePanel() {
         </div>
       ))}
       <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
-        {saved ? "Đã lưu" : ""}
+        {saved ? <span key={saved.n}>{saved.text}</span> : ""}
       </p>
     </Card>
   );
