@@ -106,7 +106,7 @@ func (s *Service) finish(ctx context.Context, tx pgx.Tx, g store.Game, o outcome
 	}
 
 	if o.Status == "finished" && g.Rated && g.Category.Valid && white != uuid.Nil && black != uuid.Nil {
-		if e.WhiteDelta, e.BlackDelta, err = s.applyElo(ctx, q, g, o.Result, ids, now); err != nil {
+		if e.WhiteDelta, e.BlackDelta, err = s.applyElo(ctx, q, g, o.Result, ids, snap.EloDailyGamesPerOpponent, now); err != nil {
 			return ended{}, err
 		}
 	}
@@ -135,9 +135,22 @@ func (s *Service) finish(ctx context.Context, tx pgx.Tx, g store.Game, o outcome
 }
 
 // applyElo updates both players' ratings for a rated finished game. ids is
-// the ascending list of the two user ids.
-func (s *Service) applyElo(ctx context.Context, q *store.Queries, g store.Game, result string, ids []uuid.UUID, now time.Time) (whiteDelta, blackDelta int32, err error) {
+// the ascending list of the two user ids. dailyCap is the per-pair daily limit
+// of Elo-rated games per category.
+func (s *Service) applyElo(ctx context.Context, q *store.Queries, g store.Game, result string, ids []uuid.UUID, dailyCap int, now time.Time) (whiteDelta, blackDelta int32, err error) {
 	cat := g.Category.String
+	// Anti-farm: a pair that already played dailyCap rated games in this
+	// category today (Vietnam day) earns no further Elo. Counted before any
+	// ratings row is locked.
+	n, err := q.CountPairRatedGamesSince(ctx, store.CountPairRatedGamesSinceParams{
+		UserID: g.WhiteID, OpponentID: g.BlackID, Category: cat, Since: ptz(points.DayStartVN(now)),
+	})
+	if err != nil {
+		return 0, 0, fmt.Errorf("count pair games: %w", err)
+	}
+	if n >= int64(dailyCap) {
+		return 0, 0, nil
+	}
 	for _, id := range ids {
 		if err := q.EnsureRating(ctx, store.EnsureRatingParams{UserID: pg(id), Category: cat, Now: ptz(now)}); err != nil {
 			return 0, 0, fmt.Errorf("ensure rating: %w", err)

@@ -34,6 +34,7 @@ func TestXPForGame(t *testing.T) {
 		{Win, "checkmate", 4, 30}, {Loss, "checkmate", 4, 10}, {Draw, "repetition", 30, 20},
 		{Win, "resign", 19, 0}, {Loss, "resign", 19, 0}, {Win, "resign", 20, 30},
 		{Win, "abandon", 10, 0}, {Win, "timeout", 2, 30},
+		{Draw, "agreement", 10, 0}, {Draw, "agreement", 20, 20}, {Win, "checkmate", 7, 30},
 	}
 	for _, c := range cases {
 		if got := XPForGame(c.r, c.term, c.ply, defParams); got != c.want {

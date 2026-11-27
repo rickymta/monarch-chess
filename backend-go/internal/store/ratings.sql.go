@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPairRatedGamesSince = `-- name: CountPairRatedGamesSince :one
+SELECT count(*) FROM rating_changes rc JOIN games g ON g.id = rc.game_id
+WHERE rc.user_id = $1 AND rc.category = $2 AND rc.created_at >= $3
+  AND (g.white_id = $4 OR g.black_id = $4)
+`
+
+type CountPairRatedGamesSinceParams struct {
+	UserID     pgtype.UUID
+	Category   string
+	Since      pgtype.Timestamptz
+	OpponentID pgtype.UUID
+}
+
+func (q *Queries) CountPairRatedGamesSince(ctx context.Context, arg CountPairRatedGamesSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPairRatedGamesSince,
+		arg.UserID,
+		arg.Category,
+		arg.Since,
+		arg.OpponentID,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const ensureRating = `-- name: EnsureRating :exec
 INSERT INTO ratings (user_id, category, rating, games, updated_at)
 VALUES ($1, $2, 1200, 0, $3)

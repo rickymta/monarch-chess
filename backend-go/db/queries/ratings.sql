@@ -16,3 +16,9 @@ WHERE user_id = @user_id AND category = @category;
 -- name: InsertRatingChange :exec
 INSERT INTO rating_changes (game_id, user_id, category, rating_before, rating_after, delta, created_at)
 VALUES (@game_id, @user_id, @category, @rating_before, @rating_after, @delta, @now);
+
+
+-- name: CountPairRatedGamesSince :one
+SELECT count(*) FROM rating_changes rc JOIN games g ON g.id = rc.game_id
+WHERE rc.user_id = @user_id AND rc.category = @category AND rc.created_at >= @since
+  AND (g.white_id = @opponent_id OR g.black_id = @opponent_id);
