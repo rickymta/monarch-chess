@@ -184,8 +184,14 @@ func (s *Service) GetGame(ctx context.Context, req *connect.Request[monarchv1.Ge
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	outs, err := loadOutcomes(ctx, q, []store.Game{g}, me)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	pgame := toProto(g, white, black, moves, me)
+	pgame.Outcome = outs[uuid.UUID(g.ID.Bytes)]
 	return connect.NewResponse(&monarchv1.GetGameResponse{
-		Game:       toProto(g, white, black, moves, me),
+		Game:       pgame,
 		ServerTime: timestamppb.New(s.d.Now()),
 	}), nil
 }
@@ -226,6 +232,10 @@ func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	outs, err := loadOutcomes(ctx, s.d.Queries, rows, me)
+	if err != nil {
+		return nil, s.internal(err)
+	}
 	cache := map[uuid.UUID]*store.User{}
 	out := make([]*monarchv1.Game, 0, len(rows))
 	for _, g := range rows {
@@ -233,7 +243,9 @@ func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv
 		if err != nil {
 			return nil, s.internal(err)
 		}
-		out = append(out, toProto(g, white, black, nil, me))
+		pgame := toProto(g, white, black, nil, me)
+		pgame.Outcome = outs[uuid.UUID(g.ID.Bytes)]
+		out = append(out, pgame)
 	}
 	return connect.NewResponse(&monarchv1.ListMyGamesResponse{
 		Games: out,

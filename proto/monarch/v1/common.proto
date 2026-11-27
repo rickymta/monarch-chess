@@ -144,6 +144,25 @@ message Game {
   Color draw_offer = 19;
   // category is UNSPECIFIED for unlimited games.
   RatingCategory category = 20;
+  // outcome is set only on finished, non-annulled games.
+  GameOutcome outcome = 21;
+}
+
+// GameOutcome is what a finished game changed. Unset on unfinished,
+// aborted and annulled games.
+message GameOutcome {
+  int32 white_rating_delta = 1;
+  int32 black_rating_delta = 2;
+  // Points credited to the winner (0 for draws, early quits, daily cap).
+  int64 points_awarded = 3;
+  // The caller's own progression; zero when the caller did not play or
+  // progression has not been processed yet (see progression_ready).
+  int64 xp_gained = 4;
+  int32 rank_delta = 5;
+  int32 rank_points = 6;
+  RankTier tier = 7;
+  uint32 division = 8;
+  bool progression_ready = 9;
 }
 
 enum RankTier {
