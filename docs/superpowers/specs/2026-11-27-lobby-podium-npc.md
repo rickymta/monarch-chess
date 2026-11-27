@@ -161,10 +161,23 @@ Session đó dùng `?khu=<id>` để mở khu.
 
 ## File dùng chung bị sửa (để phiên điều phối gỡ xung đột)
 
-- `lobby/zones.ts`: chỉ thêm type `ZoneNpc`/`NpcRole`, trường `npc?` và giá trị `npc` cho từng khu.
+- `lobby/zones.ts`: chỉ thêm `NpcRole`/`ZoneNpc`, trường `npc?`, `scene`, `board?` và giá trị cho từng khu.
+- `lobby/zones.test.ts`: thêm test cho NPC và cảnh.
+- `lobby/zone-panel-frame.tsx`: thêm prop tuỳ chọn `panelStyle`.
 - `lobby/panels/leaderboard-panel.tsx`: thay 2 `useState` bằng `usePodiumBoard()`.
-- `lobby/avatar.ts`: đồng bộ server trong `useAvatarLook` và hàm chuyển đổi proto.
-- `lobby/hall/lobby-hall.tsx`: vài dòng nối `HallExtras` (biển tên bục, bong bóng NPC).
+- `lobby/panels/wardrobe-panel.tsx`: dùng phần tử thứ ba `isError` để hiện toast lỗi.
+- `lobby/avatar.ts`: đồng bộ server (bộ ghi theo user, mỗi lúc một yêu cầu) và hàm chuyển đổi proto.
+- `lobby/hall/lobby-hall.tsx` (+ test):
+  - nối `HallExtras` và `usePodiumFigures`;
+  - thêm state `interior` và `<ZoneInterior>`;
+  - drawer chỉ dùng cho khu `open`.
+- `lobby/hall/world.ts`, `props.ts`, `character.ts`, `hall.css`.
+- `pages/lobby.test.tsx`: mock thêm `setAppearance`.
+- Backend:
+  - `proto/monarch/v1/{common,account,leaderboard}.proto`;
+  - `internal/account`, `internal/leaderboard`, `internal/ratelimit/interceptor.go`;
+  - `db/queries/{users,leaderboard}.sql`;
+  - migration `00010_avatar_appearance.sql`. Nếu trùng số với `00010_session_scope.sql` của nhánh tách phiên thì đổi tên thành `00011`.
 
 ## Kiểm thử
 
