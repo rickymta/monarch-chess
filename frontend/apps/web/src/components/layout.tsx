@@ -58,7 +58,7 @@ function AvatarMenu({ name }: { name: string }) {
     // An already-expired session is as good as logged out.
     onError: async (e) => {
       if (isUnauthenticated(e)) await leave();
-      else toast.show(errorMessage(e), "error");
+      else toast.error(errorMessage(e));
     },
   });
   return (

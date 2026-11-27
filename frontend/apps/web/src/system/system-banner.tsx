@@ -73,7 +73,7 @@ export function SystemEvents() {
     }, SETTINGS_LAG_MS);
     timers.current.add(timer);
     if (message && !cached?.maintenance && message !== cached?.maintenanceMessage) {
-      toast.show(message, "info");
+      toast.info(message);
     }
   });
   return null;

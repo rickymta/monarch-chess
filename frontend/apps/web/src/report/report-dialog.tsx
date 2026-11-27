@@ -38,7 +38,7 @@ function ReportForm({ onClose, target, gameId }: Omit<Props, "open">) {
   const [details, setDetails] = useState("");
   const report = useMutation(ReportService.method.reportPlayer, {
     onSuccess: () => {
-      toast.show("Đã gửi báo cáo. Quản trị viên sẽ xem xét.", "success");
+      toast.success("Đã gửi báo cáo. Quản trị viên sẽ xem xét.");
       onClose();
     },
   });
