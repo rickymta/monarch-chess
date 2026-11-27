@@ -38,7 +38,7 @@ import type { PieceCode } from "@/catalog/types";
 import { buildTemplates, loadModel, type PieceResources } from "@/board/three/pieces";
 import type { AvatarLook } from "../avatar";
 import { HALL, zoneAt, type LobbyZone } from "../zones";
-import { createCharacter } from "./character";
+import { createCharacter } from "../models/character-model";
 import {
   clampToHall,
   isTap,
@@ -439,11 +439,17 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   }
 
   // ---- Character and move marker ------------------------------------------------------------
-  const character = createCharacter(opts.look);
-  character.root.rotation.y = Math.PI;
-  character.root.traverse((o) => {
-    (o as Mesh).castShadow = high && (o as Mesh).castShadow;
+  // The glTF model streams in after this call; `onReady` redraws once it (or the procedural
+  // fallback) is attached. It always fires asynchronously, after `needsDraw` / `kick` exist.
+  // The character sets its own `castShadow` from `quality`.
+  const character = createCharacter(opts.look, {
+    quality: opts.quality,
+    onReady: () => {
+      needsDraw = true;
+      kick();
+    },
   });
+  character.root.rotation.y = Math.PI;
   scene.add(character.root);
 
   const markerMat = mat(
@@ -769,9 +775,6 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     setLook(look) {
       if (disposed) return;
       character.setLook(look);
-      character.root.traverse((o) => {
-        (o as Mesh).castShadow = high && (o as Mesh).castShadow;
-      });
       needsDraw = true;
       kick();
     },

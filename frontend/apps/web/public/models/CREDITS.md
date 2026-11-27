@@ -1,0 +1,14 @@
+# Nguồn và giấy phép mô hình
+
+Các file trong `characters/` được dựng lại bằng `frontend/tools/models` (`pnpm --filter @monarch/model-tools fetch` rồi `build`). Không file nào là mô hình có bản quyền hay nhân vật của game khác.
+
+| Thành phần                                                                                                             | Nguồn                                                                                                                                                                                  | Tác giả       | Giấy phép                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------- |
+| Thân người nam/nữ (Superhero Male/Female), mắt, lông mày, texture da/tóc, khung xương 65 bone                          | [Universal Base Characters — Standard (miễn phí)](https://quaternius.itch.io/universal-base-characters), file `Universal Base Characters[Standard].zip`, SHA-256 `fdbf1804…5f40`       | Quaternius    | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Kiểu tóc SimpleParted, Buzzed, Beard, Long, Buns                                                                       | cùng gói trên (`Hairstyles/Rigged to Head Bone`)                                                                                                                                       | Quaternius    | CC0 1.0                                                       |
+| Clip `idle`, `walk`, `run`, `talk`, `dance`, `interact`, `sit_talk`                                                    | [Universal Animation Library — Standard (miễn phí)](https://quaternius.itch.io/universal-animation-library), file `Universal Animation Library[Standard].zip`, SHA-256 `cc73fc4e…7724` | Quaternius    | CC0 1.0                                                       |
+| Trang phục 4 bộ (áo, quần, váy, áo khoác, áo choàng, vương miện, thắt lưng, giày), texture vải, clip `wave` và `cheer` | dựng bằng script trong `frontend/tools/models/src/build/`                                                                                                                              | dự án Monarch | theo giấy phép của dự án                                      |
+
+Thay đổi so với nguồn: đổi tên mesh/material/clip theo chuẩn, scale 0,97, texture da và tóc chuẩn hoá về màu trung tính để tô màu khi chạy, bỏ thuộc tính đỉnh thừa, giảm texture xuống 1024/512 WebP, nén meshopt, LOD1 bằng meshoptimizer, bỏ track scale/translation thừa trong clip.
+
+CC0 không bắt buộc ghi công; vẫn ghi để truy nguồn. Ủng hộ tác giả: https://www.patreon.com/quaternius
