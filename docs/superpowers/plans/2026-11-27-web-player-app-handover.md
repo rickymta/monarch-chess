@@ -1,6 +1,6 @@
 # Bàn giao: app người chơi `frontend/apps/web`
 
-> Cập nhật: 2026-11-27 — **tạm dừng sau Task 5**. Viết để người khác (hoặc phiên Claude khác) làm tiếp.
+> Cập nhật: 2026-11-27 — **tạm dừng sau Task 6**. Viết để người khác (hoặc phiên Claude khác) làm tiếp.
 
 ## Vị trí làm việc
 - Worktree: `.claude/worktrees/frontend-web-bea8cc`
@@ -21,10 +21,11 @@
     - **Đổi giao diện cho Task 7:** `useOpponentPresence(gameId, opponentColor: Color)`.
     - Ruling: sau nước đi mà tổng số nước < 2 thì gọi lại `GetGame` (hạn đi nước đầu do server cấu hình, `MoveMade` không mang deadline); parse sự kiện với `ignoreUnknownFields: true`.
 11. **Task 5 (bộ điều khiển bàn cờ, hộp phong cấp, bàn 2D) — xong, đã review** (commit `6e34e4e`, sửa `b994825`). `src/board/`: `types.ts` (`BoardViewProps` dùng chung cho 2D/3D), `use-board-controller.ts` (`{ fen, myColor?, canMove, onMove, lastUci? }`; chỉ chọn được quân khi tới lượt mình), `board-2d.tsx` (ARIA grid, phím mũi tên), `promotion-dialog.tsx`, `piece-names.ts`. Đã kiểm với chess.js 1.4: nhập thành `e1g1`, bắt tốt qua đường, phong cấp khi ăn quân. Chưa xem bằng mắt trên trình duyệt.
-12. Kiểm tra sau Task 2: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
+12. **Task 6 (tiện ích ván) — xong, đã review** (commit `dd38adc`). `src/game/`: `clock.ts` (`displayClock`, `formatClock`, `DEFAULT_FIRST_MOVE_MS`), `labels.ts` (`terminationLabel`, `resultFor` — ván bị huỷ kết quả trả `"aborted"`, nên luôn hiện kèm nhãn lý do), `presets.ts` (`PRESETS`, `UNLIMITED`), `permissions.ts` (`myColorIn`, `canAbort`, `canResign`, `canOfferDraw`, `canRespondDraw`). Quy tắc khớp backend `actions.go`: đầu hàng/xin hòa từ nước thứ 2; huỷ ván chờ chỉ người tạo; huỷ ván đang chơi khi mình chưa đi; `JoinRoom` vào phòng của chính mình trả `FailedPrecondition` (cần xử lý ở Task 7).
+13. Kiểm tra sau Task 2: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
 
 ## Chưa làm (theo thứ tự)
-1. Làm tiếp từ **Task 6** (tiện ích đồng hồ, nhãn kết quả, quyền thao tác ván) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
+1. Làm tiếp từ **Task 7** (sảnh, link mời, trang ván — mốc chơi được ván 2D giữa hai trình duyệt) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
 2. Kiểm tra: `pnpm -r build`, `pnpm -r test` (trong `frontend/`), `make test`; chơi tay một ván trọn vẹn giữa hai trình duyệt trên `make dev` (lấy email xác minh ở Mailpit :8025).
 3. Commit trên nhánh này; hỏi chủ dự án trước khi push/merge.
 
@@ -44,6 +45,7 @@
 - Plugin asset import `buildManifest` từ `assets.ts` nên kéo react-query vào cấu hình Vite → tách sang `src/catalog/manifest.ts`; import không đuôi gây cảnh báo `configLoader` của Vite 8 mỗi lần chạy; build chưa kiểm tra đường dẫn là thư mục; kind lạ trong seed bị coi là bàn; thiếu catalog.json khi dev trả 500 trần; middleware chưa có test HTTP tự động.
 - Realtime: vé bị `Unauthenticated` thì thử lại mãi mỗi 15 giây (nên invalidate `getMe`); test reconnect chưa kiểm vé thứ hai/backoff; biến `mover` khai báo hai lần với hai nghĩa trong `apply-event.ts`; test khoảng hụt `seq` nới thành ≥ 2 lần gọi; presence không dọn khi ván xong.
 - Bàn 2D: FEN hỏng thì im lặng (bàn trống); test chưa đi qua nhánh có ảnh quân (manifest giả rỗng); bàn không tương tác chưa có `aria-disabled`; hàng khoá theo index nên lật bàn làm nút remount; chiều cao `100dvh - 10rem` là ước lượng, chỉnh ở Task 7; chưa có dấu hiệu nhìn thấy khi chưa tới lượt.
+- Đồng hồ: ván đang chạy ≥ 2 nước mà thiếu `deadlineAt` sẽ hiện 0:00 thay vì giá trị lưu; thiếu `clock` thành 0; `formatClock(NaN)`; thiếu vài test biên (9950, 59999, 3600000).
 - Test: shim `userEvent` thực chất là `fireEvent`; thiếu test cho mật khẩu nhập lại không khớp, thiếu token, lỗi xác minh, toast gửi lại.
 
 ## Ràng buộc cần nhớ
