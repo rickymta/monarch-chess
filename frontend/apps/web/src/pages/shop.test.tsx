@@ -10,7 +10,7 @@ import {
   ShopService,
   UserSummarySchema,
 } from "@monarch/api";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
@@ -53,6 +53,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+function stubDesktop() {
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("min-width: 1024px"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
 const item = (over: Record<string, unknown>) =>
   create(CatalogItemSchema, { kind: CatalogKind.PIECES_2D, enabled: true, ...over });
 
@@ -94,14 +102,14 @@ function transport(extra: { buy?: unknown; guest?: boolean; setLoadout?: unknown
 
 it("shows reward-only items without a buy button and hides disabled ones", async () => {
   renderApp("/cua-hang", transport());
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   await screen.findByText("Bộ Vàng");
   const card = screen.getByText("Bộ Vàng").closest("li") as HTMLElement;
   expect(within(card).getByText("Chỉ nhận qua phần thưởng")).toBeInTheDocument();
   expect(within(card).queryByRole("button", { name: "Mua" })).toBeNull();
   expect(screen.queryByText("Bộ Ẩn")).toBeNull();
   const owned = screen.getByText("Bộ Mặc định").closest("li") as HTMLElement;
-  expect(within(owned).getByText("Đang dùng")).toBeInTheDocument();
+  expect(within(owned).getByTestId("card-action")).toHaveTextContent("Đang dùng");
   const pricey = screen.getByText("Bộ Đắt").closest("li") as HTMLElement;
   expect(within(pricey).getByRole("button", { name: "Không đủ điểm" })).toBeDisabled();
 });
@@ -109,7 +117,7 @@ it("shows reward-only items without a buy button and hides disabled ones", async
 it("buys an item after confirming and reports success", async () => {
   const buy = vi.fn(() => ({ item: items[0], balance: 110n }));
   renderApp("/cua-hang", transport({ buy }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   const card = (await screen.findByText("Bộ Gỗ")).closest("li") as HTMLElement;
   fireEvent.click(within(card).getByRole("button", { name: "Mua" }));
   expect(screen.getByText("Mua Bộ Gỗ với 10 điểm?")).toBeInTheDocument();
@@ -125,7 +133,7 @@ it("shows the server error when buying fails", async () => {
     throw new ConnectError("Bạn đã sở hữu vật phẩm này.", Code.AlreadyExists);
   });
   renderApp("/cua-hang", transport({ buy }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   const card = (await screen.findByText("Bộ Gỗ")).closest("li") as HTMLElement;
   fireEvent.click(within(card).getByRole("button", { name: "Mua" }));
   fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
@@ -134,7 +142,7 @@ it("shows the server error when buying fails", async () => {
 
 it("sends a guest to the login page when buying", async () => {
   const { router } = renderApp("/cua-hang", transport({ guest: true }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   const card = (await screen.findByText("Bộ Gỗ")).closest("li") as HTMLElement;
   fireEvent.click(within(card).getByRole("button", { name: "Mua" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/dang-nhap"));
@@ -143,9 +151,9 @@ it("sends a guest to the login page when buying", async () => {
 
 it("switches tabs by kind", async () => {
   renderApp("/cua-hang", transport());
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   await screen.findByText("Bộ Gỗ");
-  fireEvent.click(screen.getByRole("tab", { name: "Bàn" }));
+  fireEvent.click(screen.getByRole("tab", { name: /^Bàn/ }));
   expect(screen.queryByText("Bộ Gỗ")).toBeNull();
 });
 
@@ -157,9 +165,9 @@ it("shows Đang dùng for the equipped item and Dùng for other owned ones", asy
     }),
   }));
   renderApp("/cua-hang", transport({ setLoadout }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   const equipped = (await screen.findByText("Bộ Mặc định")).closest("li") as HTMLElement;
-  expect(within(equipped).getByText("Đang dùng")).toBeInTheDocument();
+  expect(within(equipped).getByTestId("card-action")).toHaveTextContent("Đang dùng");
   const other = screen.getByText("Bộ Đã Mua").closest("li") as HTMLElement;
   fireEvent.click(within(other).getByRole("button", { name: "Dùng" }));
   await waitFor(() =>
@@ -171,14 +179,16 @@ it("shows Đang dùng for the equipped item and Dùng for other owned ones", asy
     ),
   );
   expect(await screen.findByText("Đã đổi bộ đang dùng")).toBeInTheDocument();
-  await waitFor(() => expect(within(other).getByText("Đang dùng")).toBeInTheDocument());
-  expect(within(other).getByText("Đang dùng")).toHaveFocus();
+  await waitFor(() =>
+    expect(within(other).getByTestId("card-action")).toHaveTextContent("Đang dùng"),
+  );
+  expect(within(within(other).getByTestId("card-action")).getByText("Đang dùng")).toHaveFocus();
 });
 
 it("shows free items as Miễn phí and confirms with Nhận", async () => {
   const buy = vi.fn(() => ({ item: items[6], balance: 120n }));
   renderApp("/cua-hang", transport({ buy }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   const card = (await screen.findByText("Bộ Tặng")).closest("li") as HTMLElement;
   expect(within(card).getByText("Miễn phí")).toBeInTheDocument();
   fireEvent.click(within(card).getByRole("button", { name: "Nhận" }));
@@ -192,7 +202,7 @@ it("shows free items as Miễn phí and confirms with Nhận", async () => {
 
 it("previews a 2D item in a dialog with its buy action", async () => {
   renderApp("/cua-hang", transport());
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Xem trước Bộ Gỗ" }));
   const dialog = await screen.findByRole("dialog", { name: "Xem trước Bộ Gỗ" });
   expect(await within(dialog).findByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
@@ -212,7 +222,7 @@ it("says 3D is unsupported when previewing a 3D item without WebGL", async () =>
 it("buys from the preview: closes it and confirms in the buy dialog", async () => {
   const buy = vi.fn(() => ({ item: items[0], balance: 110n }));
   renderApp("/cua-hang", transport({ buy }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Xem trước Bộ Gỗ" }));
   const preview = await screen.findByRole("dialog", { name: "Xem trước Bộ Gỗ" });
   fireEvent.click(within(preview).getByRole("button", { name: "Mua" }));
@@ -227,8 +237,88 @@ it("buys from the preview: closes it and confirms in the buy dialog", async () =
 
 it("shows Mặc định, not a free grant, for default items to guests", async () => {
   renderApp("/cua-hang", transport({ guest: true }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
   const card = (await screen.findByText("Bộ Mặc định")).closest("li") as HTMLElement;
-  expect(within(card).getByText("Mặc định")).toBeInTheDocument();
+  expect(within(card).getByTestId("card-action")).toHaveTextContent("Mặc định");
   expect(within(card).queryByRole("button", { name: "Nhận" })).toBeNull();
+});
+
+it("desktop: shows a stage for the item in use and changes it when a card is picked", async () => {
+  stubDesktop();
+  renderApp("/cua-hang", transport());
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
+  expect(await screen.findByRole("heading", { name: "Bộ Mặc định" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Xem trước Bộ Gỗ" }));
+  expect(screen.getByRole("heading", { name: "Bộ Gỗ" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Xem trước Bộ Gỗ" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("shows item counts in the tabs", async () => {
+  renderApp("/cua-hang", transport());
+  expect(await screen.findByRole("tab", { name: "Quân 3D (2)" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Quân 2D (6)" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Bàn (0)" })).toBeInTheDocument();
+});
+
+it("filters by owned and missing items, and hides the filter from guests", async () => {
+  renderApp("/cua-hang", transport());
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
+  await screen.findByText("Bộ Gỗ");
+  fireEvent.click(screen.getByRole("button", { name: "Đã có" }));
+  expect(screen.getByText("Bộ Đã Mua")).toBeInTheDocument();
+  expect(screen.queryByText("Bộ Gỗ")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Chưa có" }));
+  expect(screen.getByText("Bộ Gỗ")).toBeInTheDocument();
+  expect(screen.queryByText("Bộ Đã Mua")).toBeNull();
+});
+
+it("hides the owned filter for guests and invites them to log in", async () => {
+  renderApp("/cua-hang", transport({ guest: true }));
+  expect(await screen.findByText(/để mua và trang bị/)).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Lọc vật phẩm" })).toBeNull();
+});
+
+it("mobile: card buttons announce a dialog and carry their state in the label", async () => {
+  renderApp("/cua-hang", transport());
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
+  const owned = await screen.findByRole("button", { name: "Xem trước Bộ Đã Mua, đã có" });
+  expect(owned).toHaveAttribute("aria-haspopup", "dialog");
+  expect(owned).not.toHaveAttribute("aria-pressed");
+  expect(screen.getByRole("button", { name: "Xem trước Bộ Mặc định, đang dùng" })).toBeVisible();
+});
+
+it("does not reopen the dialog after a resize to desktop and back", async () => {
+  let wide = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    get matches() {
+      return wide && q.includes("min-width: 1024px");
+    },
+    addEventListener: (_: string, cb: () => void) => listeners.add(cb),
+    removeEventListener: (_: string, cb: () => void) => listeners.delete(cb),
+  }));
+  renderApp("/cua-hang", transport());
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Xem trước Bộ Gỗ" }));
+  await screen.findByRole("dialog", { name: "Xem trước Bộ Gỗ" });
+  wide = true;
+  act(() => listeners.forEach((l) => l()));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Bộ Gỗ" })).toBeInTheDocument();
+  wide = false;
+  act(() => listeners.forEach((l) => l()));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("does not print the price in the stage header", async () => {
+  stubDesktop();
+  renderApp("/cua-hang", transport());
+  fireEvent.click(await screen.findByRole("tab", { name: /^Quân 2D/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Xem trước Bộ Gỗ" }));
+  const stage = screen.getByRole("region", { name: "Sân khấu Bộ Gỗ" });
+  expect(within(stage).getAllByText("10 điểm")).toHaveLength(1);
 });
