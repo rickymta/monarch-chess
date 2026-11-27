@@ -224,3 +224,29 @@ it("unbans with the typed reason", async () => {
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]!.reason).toBe("Nhầm lẫn");
 });
+
+it("preselects the current role after a role change", async () => {
+  let current = player;
+  const t = createTestTransport({
+    role: Role.ADMIN,
+    routes: ({ service }) => {
+      service(AdminUserService, {
+        getUser: () => create(GetUserResponseSchema, { user: current }),
+        setUserRole: (req) => {
+          current = adminUser(player.user!.id, "Alice", req.role);
+          return { user: current };
+        },
+      });
+      service(AdminGameService, { listGames: () => create(ListGamesResponseSchema, {}) });
+    },
+  });
+  renderAdmin("/admin/users/" + player.user!.id, t);
+  fireEvent.click(await screen.findByRole("button", { name: "Đổi vai trò" }));
+  fireEvent.change(screen.getByLabelText("Vai trò mới"), { target: { value: String(Role.MODERATOR) } });
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Thăng chức" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Đổi vai trò" }).at(-1)!);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await screen.findByText(/Kiểm duyệt viên/);
+  fireEvent.click(screen.getByRole("button", { name: "Đổi vai trò" }));
+  expect(screen.getByLabelText("Vai trò mới")).toHaveValue(String(Role.MODERATOR));
+});

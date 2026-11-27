@@ -48,7 +48,6 @@ export function UserActions({ user }: { user: AdminUser }) {
     setOpen(undefined);
     setDelta("");
     setCategory(RatingCategory.BLITZ);
-    setNewRole(user.user?.role ?? Role.PLAYER);
   };
   /** Runs the mutation, then refreshes the profile and confirms with a toast. */
   const done = (text: string, run: (reason: string) => Promise<unknown>) => async (reason: string) => {
@@ -88,7 +87,13 @@ export function UserActions({ user }: { user: AdminUser }) {
               Xác minh email
             </Button>
           )}
-          <Button variant="outline" onClick={() => setOpen("role")}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setNewRole(user.user?.role ?? Role.PLAYER);
+              setOpen("role");
+            }}
+          >
             Đổi vai trò
           </Button>
         </>

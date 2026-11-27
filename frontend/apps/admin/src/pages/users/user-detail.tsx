@@ -109,15 +109,14 @@ function Games({ userId }: { userId: string }) {
     { header: "Đen", cell: ({ row }) => row.original.black?.displayName },
     { header: "Tạo lúc", cell: ({ row }) => formatDateTime(row.original.createdAt) },
   ];
-  if (games.error) {
-    return (
-      <p role="alert" className="text-destructive">
-        {errorMessage(games.error)}
-      </p>
-    );
-  }
   return (
-    <DataTable
+    <>
+      {games.error && (
+        <p role="alert" className="mb-3 text-destructive">
+          {errorMessage(games.error)}
+        </p>
+      )}
+      <DataTable
       columns={columns}
       data={games.data?.games ?? []}
       page={page}
@@ -128,6 +127,7 @@ function Games({ userId }: { userId: string }) {
       empty="Chưa có ván nào"
       onRowClick={(g) => void navigate({ to: "/games/$id", params: { id: g.id } })}
     />
+    </>
   );
 }
 
