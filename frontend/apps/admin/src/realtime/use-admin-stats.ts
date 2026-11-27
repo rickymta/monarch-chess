@@ -8,7 +8,11 @@ import { connectAdminSocket } from "./admin-socket";
  * Live dashboard numbers: loaded once through GetDashboard, then replaced by every
  * AdminStats frame. `live` is false while the socket is down (numbers may be stale).
  */
-export function useAdminStats(): { stats: AdminStats | undefined; live: boolean; error: Error | null } {
+export function useAdminStats(): {
+  stats: AdminStats | undefined;
+  live: boolean;
+  error: Error | null;
+} {
   const transport = useTransport();
   const query = useQuery(AdminStatsService.method.getDashboard, {});
   const [pushed, setPushed] = useState<AdminStats>();

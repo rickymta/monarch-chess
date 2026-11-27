@@ -8,7 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { errorMessage } from "@/lib/errors";
 import { SalesChart } from "./sales-chart";
 
@@ -21,7 +28,8 @@ const KINDS: readonly [CatalogKind, string][] = [
   [CatalogKind.BOARD, "Bàn cờ"],
 ];
 
-const wholeInRange = (s: string, max: number) => s.trim() !== "" && Number.isInteger(Number(s)) && Number(s) >= 0 && Number(s) <= max;
+const wholeInRange = (s: string, max: number) =>
+  s.trim() !== "" && Number.isInteger(Number(s)) && Number(s) >= 0 && Number(s) <= max;
 
 /** One editable catalog row; saved on its own through updateItem. */
 function ItemRow({ item }: { item: CatalogItem }) {
@@ -36,8 +44,16 @@ function ItemRow({ item }: { item: CatalogItem }) {
   const update = useMutation(AdminCatalogService.method.updateItem);
 
   const trimmed = name.trim();
-  const valid = trimmed.length >= 1 && trimmed.length <= 64 && wholeInRange(price, MAX_PRICE) && wholeInRange(sort, MAX_SORT);
-  const dirty = name !== item.name || price !== String(item.price) || sort !== String(item.sortOrder) || enabled !== item.enabled;
+  const valid =
+    trimmed.length >= 1 &&
+    trimmed.length <= 64 &&
+    wholeInRange(price, MAX_PRICE) &&
+    wholeInRange(sort, MAX_SORT);
+  const dirty =
+    name !== item.name ||
+    price !== String(item.price) ||
+    sort !== String(item.sortOrder) ||
+    enabled !== item.enabled;
 
   const save = async () => {
     setError(undefined);
@@ -51,7 +67,10 @@ function ItemRow({ item }: { item: CatalogItem }) {
         reason: reason.trim(),
       });
       await queryClient.invalidateQueries({
-        queryKey: createConnectQueryKey({ schema: AdminCatalogService.method.listItems, cardinality: undefined }),
+        queryKey: createConnectQueryKey({
+          schema: AdminCatalogService.method.listItems,
+          cardinality: undefined,
+        }),
       });
       toast.show("Đã lưu vật phẩm", "success");
     } catch (err) {
@@ -62,7 +81,12 @@ function ItemRow({ item }: { item: CatalogItem }) {
   return (
     <TableRow>
       <TableCell>
-        <Input aria-label="Tên" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+        <Input
+          aria-label="Tên"
+          value={name}
+          maxLength={64}
+          onChange={(e) => setName(e.target.value)}
+        />
         <div className="mt-1 flex gap-1">
           {item.isDefault && <Badge tone="primary">Mặc định</Badge>}
           {item.rewardOnly && <Badge>Chỉ phần thưởng</Badge>}
@@ -82,10 +106,20 @@ function ItemRow({ item }: { item: CatalogItem }) {
         )}
       </TableCell>
       <TableCell className="w-32">
-        <Input aria-label="Giá" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
+        <Input
+          aria-label="Giá"
+          inputMode="numeric"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+        />
       </TableCell>
       <TableCell className="w-28">
-        <Input aria-label="Thứ tự" inputMode="numeric" value={sort} onChange={(e) => setSort(e.target.value)} />
+        <Input
+          aria-label="Thứ tự"
+          inputMode="numeric"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        />
       </TableCell>
       <TableCell>
         <input
@@ -93,7 +127,9 @@ function ItemRow({ item }: { item: CatalogItem }) {
           aria-label="Bật bán"
           disabled={item.isDefault && item.enabled}
           title={item.isDefault ? "Vật phẩm mặc định luôn được bật" : undefined}
-          checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+        />
       </TableCell>
       <TableCell>
         <Button size="sm" disabled={!dirty || !valid || update.isPending} onClick={save}>
@@ -119,7 +155,9 @@ export function ShopPage() {
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
           {list.isLoading && <p className="text-sm text-muted-foreground">Đang tải…</p>}
-          {list.data && items.length === 0 && <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào</p>}
+          {list.data && items.length === 0 && (
+            <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào</p>
+          )}
           {KINDS.map(([kind, label]) => {
             const group = items.filter((i) => i.kind === kind);
             if (group.length === 0) return null;

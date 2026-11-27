@@ -8,7 +8,8 @@ export function errorMessage(err: unknown): string {
   if (err instanceof ConnectError) {
     // Transport failures carry browser English ("Failed to fetch"); only the server's
     // Vietnamese text is fit to show.
-    if (TRANSPORT_CODES.includes(err.code) && !/[^\x00-\x7f]/.test(err.rawMessage)) return FALLBACK;
+    if (TRANSPORT_CODES.includes(err.code) && !/[^\p{ASCII}]/u.test(err.rawMessage))
+      return FALLBACK;
     return err.rawMessage || FALLBACK;
   }
   return FALLBACK;

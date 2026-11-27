@@ -15,11 +15,11 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
  * session) refreshes getMe so the route guard redirects to /login promptly.
  */
 export function createQueryClient(): QueryClient {
-  let client: QueryClient;
   const onUnauth = (error: unknown) => {
-    if (isUnauthenticated(error)) void client.invalidateQueries({ predicate: (q) => isGetMeKey(q.queryKey) });
+    if (isUnauthenticated(error))
+      void client.invalidateQueries({ predicate: (q) => isGetMeKey(q.queryKey) });
   };
-  client = new QueryClient({
+  const client: QueryClient = new QueryClient({
     defaultOptions: { queries: { retry: shouldRetry } },
     queryCache: new QueryCache({
       // getMe failing as unauthenticated is the expected guest state, not a trigger.

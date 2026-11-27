@@ -1,9 +1,4 @@
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from "@tanstack/react-table";
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -66,7 +61,9 @@ export function DataTable<T>({
           {table.getRowModel().rows.map((row) => (
             <TableRow
               key={row.id}
-              className={onRowClick ? "cursor-pointer hover:bg-white/5 focus-visible:bg-white/5" : undefined}
+              className={
+                onRowClick ? "cursor-pointer hover:bg-white/5 focus-visible:bg-white/5" : undefined
+              }
               tabIndex={onRowClick ? 0 : undefined}
               onClick={
                 onRowClick
@@ -87,13 +84,18 @@ export function DataTable<T>({
               }
             >
               {row.getVisibleCells().map((c) => (
-                <TableCell key={c.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>
+                <TableCell key={c.id}>
+                  {flexRender(c.column.columnDef.cell, c.getContext())}
+                </TableCell>
               ))}
             </TableRow>
           ))}
           {data.length === 0 && (
             <TableRow>
-              <TableCell colSpan={columns.length} className="py-8 text-center text-muted-foreground">
+              <TableCell
+                colSpan={columns.length}
+                className="py-8 text-center text-muted-foreground"
+              >
                 {loading ? "Đang tải…" : empty}
               </TableCell>
             </TableRow>
@@ -101,27 +103,27 @@ export function DataTable<T>({
         </TableBody>
       </Table>
       {!hidePager && (
-      <div className="mt-3 flex items-center justify-end gap-3 text-sm">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
-        >
-          Trang trước
-        </Button>
-        <span>
-          Trang {page} / {pages}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page >= pages}
-          onClick={() => onPageChange(page + 1)}
-        >
-          Trang sau
-        </Button>
-      </div>
+        <div className="mt-3 flex items-center justify-end gap-3 text-sm">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+          >
+            Trang trước
+          </Button>
+          <span>
+            Trang {page} / {pages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= pages}
+            onClick={() => onPageChange(page + 1)}
+          >
+            Trang sau
+          </Button>
+        </div>
       )}
     </div>
   );

@@ -43,7 +43,8 @@ const startOfDayVn = (v: string) => (v ? new Date(`${v}T00:00:00+07:00`) : undef
 const endOfDayVn = (v: string) => (v ? new Date(`${v}T23:59:59.999+07:00`) : undefined);
 const valid = (d: Date | undefined) => (d && !Number.isNaN(d.getTime()) ? d : undefined);
 
-const pretty = (v: AuditEntry["before"]) => (v ? JSON.stringify(toJson(ValueSchema, v), null, 2) : "—");
+const pretty = (v: AuditEntry["before"]) =>
+  v ? JSON.stringify(toJson(ValueSchema, v), null, 2) : "—";
 
 const makeColumns = (filterActor: (id: string) => void): ColumnDef<AuditEntry>[] => [
   { header: "Thời điểm", cell: ({ row }) => formatDateTime(row.original.createdAt) },
@@ -52,7 +53,11 @@ const makeColumns = (filterActor: (id: string) => void): ColumnDef<AuditEntry>[]
     cell: ({ row }) => {
       const actor = row.original.actor;
       return actor ? (
-        <button type="button" className="text-primary underline" onClick={() => filterActor(actor.id)}>
+        <button
+          type="button"
+          className="text-primary underline"
+          onClick={() => filterActor(actor.id)}
+        >
           {actor.displayName || actor.id}
         </button>
       ) : (
@@ -61,7 +66,10 @@ const makeColumns = (filterActor: (id: string) => void): ColumnDef<AuditEntry>[]
     },
   },
   { header: "Action", cell: ({ row }) => row.original.action },
-  { header: "Đối tượng", cell: ({ row }) => `${row.original.targetType} ${row.original.targetId}`.trim() },
+  {
+    header: "Đối tượng",
+    cell: ({ row }) => `${row.original.targetType} ${row.original.targetId}`.trim(),
+  },
   { header: "Lý do", cell: ({ row }) => row.original.reason || "—" },
   { header: "IP", cell: ({ row }) => row.original.ip || "—" },
 ];
@@ -208,7 +216,12 @@ export function AuditPage() {
         empty="Không có bản ghi nào"
         onRowClick={setSelected}
       />
-      <Dialog open={!!selected} size="lg" title="Chi tiết thay đổi" onClose={() => setSelected(undefined)}>
+      <Dialog
+        open={!!selected}
+        size="lg"
+        title="Chi tiết thay đổi"
+        onClose={() => setSelected(undefined)}
+      >
         {selected && (
           <div>
             <p className="mb-2 text-sm text-muted-foreground">
@@ -217,11 +230,15 @@ export function AuditPage() {
             <div className="grid gap-3 md:grid-cols-2">
               <section>
                 <h3 className="mb-1 text-sm font-medium">Trước</h3>
-                <pre className="max-h-80 overflow-auto rounded bg-black/30 p-2 text-xs">{pretty(selected.before)}</pre>
+                <pre className="max-h-80 overflow-auto rounded bg-black/30 p-2 text-xs">
+                  {pretty(selected.before)}
+                </pre>
               </section>
               <section>
                 <h3 className="mb-1 text-sm font-medium">Sau</h3>
-                <pre className="max-h-80 overflow-auto rounded bg-black/30 p-2 text-xs">{pretty(selected.after)}</pre>
+                <pre className="max-h-80 overflow-auto rounded bg-black/30 p-2 text-xs">
+                  {pretty(selected.after)}
+                </pre>
               </section>
             </div>
             <div className="mt-4 flex justify-end">

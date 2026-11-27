@@ -13,7 +13,11 @@ const axis = { stroke: MUTED, fontSize: 12 };
 /** Points spent per item (bar chart). */
 export function SalesChart() {
   const stats = useQuery(AdminCatalogService.method.getSalesStats, {});
-  const data = (stats.data?.items ?? []).map((i) => ({ name: i.name || i.itemId, points: Number(i.pointsSpent), purchases: i.purchases }));
+  const data = (stats.data?.items ?? []).map((i) => ({
+    name: i.name || i.itemId,
+    points: Number(i.pointsSpent),
+    purchases: i.purchases,
+  }));
   return (
     <Card className="self-start">
       <CardTitle>Doanh số theo điểm</CardTitle>
@@ -29,11 +33,19 @@ export function SalesChart() {
             <BarChart data={data}>
               <CartesianGrid stroke="#ffffff14" vertical={false} />
               <XAxis dataKey="name" {...axis} />
-              <YAxis allowDecimals={false} tickFormatter={(v: number) => formatNumber(v)} {...axis} />
+              <YAxis
+                allowDecimals={false}
+                tickFormatter={(v: number) => formatNumber(v)}
+                {...axis}
+              />
               <Tooltip
                 cursor={barCursor}
                 {...chartTooltipProps}
-                formatter={(v: unknown, _n: unknown, item: { payload?: { purchases?: number } }) => [
+                formatter={(
+                  v: unknown,
+                  _n: unknown,
+                  item: { payload?: { purchases?: number } },
+                ) => [
                   `${formatNumber(Number(v))} (${formatNumber(item.payload?.purchases ?? 0)} lượt mua)`,
                   "Điểm đã tiêu",
                 ]}

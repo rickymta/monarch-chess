@@ -25,7 +25,8 @@ export function SettingsPage() {
   const settings = useQuery(AdminSettingsService.method.getSettings, {});
 
   const values: Record<string, JsonValue> = {};
-  for (const s of settings.data?.settings ?? []) if (s.value) values[s.key] = toJson(ValueSchema, s.value);
+  for (const s of settings.data?.settings ?? [])
+    if (s.value) values[s.key] = toJson(ValueSchema, s.value);
 
   let body;
   if (tab === "system") body = <SystemTab />;

@@ -47,7 +47,12 @@ describe("settings codec", () => {
     ).toMatch(/trùng/);
     expect(timeControlsError([{ minutes: "1.001", increment: "0" }])).toBeDefined();
     expect(timeControlsError([])).toBeDefined();
-    expect(timeControlsError([{ minutes: "3", increment: "2" }, { minutes: "5", increment: "0" }])).toBeUndefined();
+    expect(
+      timeControlsError([
+        { minutes: "3", increment: "2" },
+        { minutes: "5", increment: "0" },
+      ]),
+    ).toBeUndefined();
   });
 
   it("round-trips integers and validates the bound", () => {

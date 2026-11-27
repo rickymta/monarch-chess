@@ -10,10 +10,16 @@ export function useInvalidateUsers() {
     () =>
       Promise.all([
         queryClient.invalidateQueries({
-          queryKey: createConnectQueryKey({ schema: AdminUserService.method.getUser, cardinality: undefined }),
+          queryKey: createConnectQueryKey({
+            schema: AdminUserService.method.getUser,
+            cardinality: undefined,
+          }),
         }),
         queryClient.invalidateQueries({
-          queryKey: createConnectQueryKey({ schema: AdminUserService.method.listUsers, cardinality: undefined }),
+          queryKey: createConnectQueryKey({
+            schema: AdminUserService.method.listUsers,
+            cardinality: undefined,
+          }),
         }),
       ]),
     [queryClient],

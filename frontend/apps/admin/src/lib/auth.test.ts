@@ -21,7 +21,11 @@ it("still resolves when the in-flight getMe is cancelled (observer remount)", as
   const ctx = setup(slowMe);
   const guard = requireAuth(ctx);
   await new Promise((r) => setTimeout(r, 10));
-  const { queryKey } = createQueryOptions(AccountService.method.getMe, {}, { transport: ctx.transport });
+  const { queryKey } = createQueryOptions(
+    AccountService.method.getMe,
+    {},
+    { transport: ctx.transport },
+  );
   await ctx.queryClient.cancelQueries({ queryKey });
   await expect(guard).resolves.toBeUndefined();
 });

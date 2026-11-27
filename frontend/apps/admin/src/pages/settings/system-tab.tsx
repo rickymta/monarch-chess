@@ -1,4 +1,9 @@
-import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import {
+  createConnectQueryKey,
+  useMutation,
+  useQuery,
+  useTransport,
+} from "@connectrpc/connect-query";
 import { AdminSettingsService, SystemService, type GetSystemStatusResponse } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -23,13 +28,22 @@ function useRefreshStatus() {
   return async (status?: GetSystemStatusResponse) => {
     if (status) {
       queryClient.setQueryData(
-        createConnectQueryKey({ schema: SystemService.method.getSystemStatus, input: {}, cardinality: "finite", transport }),
+        createConnectQueryKey({
+          schema: SystemService.method.getSystemStatus,
+          input: {},
+          cardinality: "finite",
+          transport,
+        }),
         status,
       );
       return;
     }
     await queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({ schema: SystemService.method.getSystemStatus, cardinality: undefined, transport }),
+      queryKey: createConnectQueryKey({
+        schema: SystemService.method.getSystemStatus,
+        cardinality: undefined,
+        transport,
+      }),
     });
   };
 }
@@ -79,7 +93,11 @@ function MaintenanceCard({ status }: { status: GetSystemStatusResponse }) {
         onClose={() => setConfirming(false)}
         onConfirm={async (reason) => {
           // Turning off sends no message so the server keeps the previous one.
-          const res = await setMaintenance.mutateAsync({ enabled: turningOn, message: turningOn ? message : "", reason });
+          const res = await setMaintenance.mutateAsync({
+            enabled: turningOn,
+            message: turningOn ? message : "",
+            reason,
+          });
           await refresh(res.status);
           toast.show(turningOn ? "Đã bật bảo trì" : "Đã tắt bảo trì", "success");
         }}

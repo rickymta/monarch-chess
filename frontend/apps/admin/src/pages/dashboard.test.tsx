@@ -47,7 +47,10 @@ const spanDays = (r: GetTimeSeriesRequest) =>
   Math.round((timestampDate(r.to!).getTime() - timestampDate(r.from!).getTime()) / DAY_MS) + 1;
 
 it("shows the live counters from GetDashboard", async () => {
-  renderAdmin("/admin/", setup(() => {}));
+  renderAdmin(
+    "/admin/",
+    setup(() => {}),
+  );
   const online = await screen.findByTestId("stat-online");
   await waitFor(() => expect(within(online).getByText("12")).toBeInTheDocument());
   expect(within(online).getByText("Đang online")).toBeInTheDocument();
@@ -58,7 +61,10 @@ it("shows the live counters from GetDashboard", async () => {
 
 it("loads the four series for 30 days and refetches for 7", async () => {
   const calls: GetTimeSeriesRequest[] = [];
-  renderAdmin("/admin/", setup((r) => calls.push(r)));
+  renderAdmin(
+    "/admin/",
+    setup((r) => calls.push(r)),
+  );
   await waitFor(() => expect(calls).toHaveLength(4));
   expect(calls.map((c) => c.metric).sort()).toEqual([
     StatsMetric.SIGNUPS,
@@ -106,7 +112,10 @@ it("shows an error on the stat cards when GetDashboard fails", async () => {
 it("marks the cards Live once the socket opens and follows pushed frames", async () => {
   FakeSocket.last = undefined;
   vi.stubGlobal("WebSocket", FakeSocket);
-  renderAdmin("/admin/", setup(() => {}));
+  renderAdmin(
+    "/admin/",
+    setup(() => {}),
+  );
   const online = await screen.findByTestId("stat-online");
   await waitFor(() => expect(within(online).getByText("12")).toBeInTheDocument());
   expect(within(online).queryByText("Live")).not.toBeInTheDocument();
@@ -119,9 +128,14 @@ it("marks the cards Live once the socket opens and follows pushed frames", async
   const frame = create(ServerEventSchema, {
     topic: "admin",
     seq: 1n,
-    payload: { case: "adminStats", value: create(AdminStatsSchema, { onlineUsers: 1234, activeGames: 1, queueLength: 0 }) },
+    payload: {
+      case: "adminStats",
+      value: create(AdminStatsSchema, { onlineUsers: 1234, activeGames: 1, queueLength: 0 }),
+    },
   });
-  act(() => socket.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, frame)) } as MessageEvent));
+  act(() =>
+    socket.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, frame)) } as MessageEvent),
+  );
   expect(within(online).getByText("1.234")).toBeInTheDocument();
 });
 
@@ -144,6 +158,10 @@ it("merges issued and spent by day, not by index", () => {
 });
 
 it("computes the VN day start", () => {
-  expect(new Date(vnDayStart(Date.parse("2026-11-27T10:00:00Z"))).toISOString()).toBe("2026-11-26T17:00:00.000Z");
-  expect(new Date(vnDayStart(Date.parse("2026-11-26T16:59:00Z"))).toISOString()).toBe("2026-11-25T17:00:00.000Z");
+  expect(new Date(vnDayStart(Date.parse("2026-11-27T10:00:00Z"))).toISOString()).toBe(
+    "2026-11-26T17:00:00.000Z",
+  );
+  expect(new Date(vnDayStart(Date.parse("2026-11-26T16:59:00Z"))).toISOString()).toBe(
+    "2026-11-25T17:00:00.000Z",
+  );
 });

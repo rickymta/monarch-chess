@@ -61,7 +61,10 @@ export function ReportsPage() {
 
   const refresh = () =>
     queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({ schema: AdminReportService.method.listReports, cardinality: undefined }),
+      queryKey: createConnectQueryKey({
+        schema: AdminReportService.method.listReports,
+        cardinality: undefined,
+      }),
     });
 
   const confirm = async (note: string) => {
@@ -79,7 +82,11 @@ export function ReportsPage() {
       header: "Người bị báo cáo",
       cell: ({ row }) =>
         row.original.target ? (
-          <Link to="/users/$id" params={{ id: row.original.target.id }} className="text-primary underline">
+          <Link
+            to="/users/$id"
+            params={{ id: row.original.target.id }}
+            className="text-primary underline"
+          >
             {row.original.target.displayName || row.original.target.id}
           </Link>
         ) : (
@@ -92,7 +99,11 @@ export function ReportsPage() {
       header: "Ván",
       cell: ({ row }) =>
         row.original.gameId ? (
-          <Link to="/games/$id" params={{ id: row.original.gameId }} className="text-primary underline">
+          <Link
+            to="/games/$id"
+            params={{ id: row.original.gameId }}
+            className="text-primary underline"
+          >
             Xem ván
           </Link>
         ) : (
@@ -106,24 +117,41 @@ export function ReportsPage() {
             header: "Thao tác",
             cell: ({ row }) => (
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => setAction({ kind: "resolve", report: row.original })}>
+                <Button
+                  size="sm"
+                  onClick={() => setAction({ kind: "resolve", report: row.original })}
+                >
                   Đã xử lý
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setAction({ kind: "dismiss", report: row.original })}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setAction({ kind: "dismiss", report: row.original })}
+                >
                   Bỏ qua
                 </Button>
                 {row.original.target &&
-                  canActOn(role, me?.user?.id, { id: row.original.target.id, role: row.original.target.role }) && (
-                  <Button size="sm" variant="destructive" onClick={() => setBanning(row.original)}>
-                    Khoá người này
-                  </Button>
-                )}
+                  canActOn(role, me?.user?.id, {
+                    id: row.original.target.id,
+                    role: row.original.target.role,
+                  }) && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => setBanning(row.original)}
+                    >
+                      Khoá người này
+                    </Button>
+                  )}
               </div>
             ),
           } satisfies ColumnDef<Report>,
         ]
       : [
-          { header: "Ghi chú", cell: ({ row }) => row.original.note || "—" } satisfies ColumnDef<Report>,
+          {
+            header: "Ghi chú",
+            cell: ({ row }) => row.original.note || "—",
+          } satisfies ColumnDef<Report>,
           {
             header: "Xử lý bởi",
             cell: ({ row }) => row.original.handledBy?.displayName ?? "—",
@@ -164,7 +192,9 @@ export function ReportsPage() {
       <ReasonDialog
         open={!!action}
         title={resolving ? "Đánh dấu đã xử lý" : "Bỏ qua báo cáo"}
-        description={action ? `Báo cáo về ${action.report.target?.displayName ?? "người chơi"}` : undefined}
+        description={
+          action ? `Báo cáo về ${action.report.target?.displayName ?? "người chơi"}` : undefined
+        }
         confirmLabel={resolving ? "Xác nhận đã xử lý" : "Xác nhận bỏ qua"}
         requireReason={false}
         label="Ghi chú"

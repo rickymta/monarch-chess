@@ -35,7 +35,10 @@ export function UserActions({ user }: { user: AdminUser }) {
   const setRole = useMutation(AdminUserService.method.setUserRole);
 
   const isAdmin = hasRole(role, Role.ADMIN);
-  const actOn = canActOn(role, me?.user?.id, { id: user.user?.id ?? "", role: user.user?.role ?? Role.UNSPECIFIED });
+  const actOn = canActOn(role, me?.user?.id, {
+    id: user.user?.id ?? "",
+    role: user.user?.role ?? Role.UNSPECIFIED,
+  });
   // An admin may change any other account's role (demote first, then ban); the rest needs a lower role.
   const canSetRole = isAdmin && !!user.user?.id && user.user.id !== me?.user?.id;
   if (!actOn && !canSetRole) return null;
@@ -46,11 +49,12 @@ export function UserActions({ user }: { user: AdminUser }) {
     setCategory(RatingCategory.BLITZ);
   };
   /** Runs the mutation, then refreshes the profile and confirms with a toast. */
-  const done = (text: string, run: (reason: string) => Promise<unknown>) => async (reason: string) => {
-    await run(reason);
-    await invalidate();
-    toast.show(text, "success");
-  };
+  const done =
+    (text: string, run: (reason: string) => Promise<unknown>) => async (reason: string) => {
+      await run(reason);
+      await invalidate();
+      toast.show(text, "success");
+    };
 
   const deltaNum = /^-?\d+$/.test(delta.trim()) ? Number(delta.trim()) : NaN;
   const deltaInvalid = !(deltaNum !== 0 && Math.abs(deltaNum) <= MAX_DELTA);
@@ -101,7 +105,11 @@ export function UserActions({ user }: { user: AdminUser }) {
         </Button>
       )}
 
-      <BanDialog user={{ id: userId, displayName: name }} open={open === "ban"} onOpenChange={(o) => !o && close()} />
+      <BanDialog
+        user={{ id: userId, displayName: name }}
+        open={open === "ban"}
+        onOpenChange={(o) => !o && close()}
+      />
       <ReasonDialog
         open={open === "unban"}
         title={`Mở khoá ${name}`}
@@ -117,7 +125,9 @@ export function UserActions({ user }: { user: AdminUser }) {
         confirmLabel="Đăng xuất"
         requireReason={false}
         onClose={close}
-        onConfirm={done("Đã đăng xuất mọi phiên", (reason) => revoke.mutateAsync({ userId, reason }))}
+        onConfirm={done("Đã đăng xuất mọi phiên", (reason) =>
+          revoke.mutateAsync({ userId, reason }),
+        )}
       />
       <ReasonDialog
         open={open === "points"}
@@ -167,7 +177,9 @@ export function UserActions({ user }: { user: AdminUser }) {
             </Select>
           </div>
         }
-        onConfirm={done("Đã reset Elo", (reason) => reset.mutateAsync({ userId, category, reason }))}
+        onConfirm={done("Đã reset Elo", (reason) =>
+          reset.mutateAsync({ userId, category, reason }),
+        )}
       />
       <ReasonDialog
         open={open === "verify"}
@@ -187,7 +199,11 @@ export function UserActions({ user }: { user: AdminUser }) {
         extra={
           <div>
             <Label htmlFor="new-role">Vai trò mới</Label>
-            <Select id="new-role" value={newRole} onChange={(e) => setNewRole(Number(e.target.value) as Role)}>
+            <Select
+              id="new-role"
+              value={newRole}
+              onChange={(e) => setNewRole(Number(e.target.value) as Role)}
+            >
               {[Role.PLAYER, Role.MODERATOR, Role.ADMIN].map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
@@ -196,7 +212,9 @@ export function UserActions({ user }: { user: AdminUser }) {
             </Select>
           </div>
         }
-        onConfirm={done("Đã đổi vai trò", (reason) => setRole.mutateAsync({ userId, role: newRole, reason }))}
+        onConfirm={done("Đã đổi vai trò", (reason) =>
+          setRole.mutateAsync({ userId, role: newRole, reason }),
+        )}
       />
     </div>
   );

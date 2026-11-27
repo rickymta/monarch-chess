@@ -7,7 +7,10 @@ import { useState } from "react";
 export type IntField = { key: string; label: string; min: number };
 export type IntState = Record<string, string>;
 
-export function initialInts(fields: readonly IntField[], values: Record<string, JsonValue>): IntState {
+export function initialInts(
+  fields: readonly IntField[],
+  values: Record<string, JsonValue>,
+): IntState {
   return Object.fromEntries(fields.map((f) => [f.key, decodeInt(values[f.key])]));
 }
 
@@ -24,7 +27,10 @@ export function intsError(fields: readonly IntField[], state: IntState): string 
   return undefined;
 }
 
-export function intsEntries(fields: readonly IntField[], state: IntState): Record<string, JsonValue> {
+export function intsEntries(
+  fields: readonly IntField[],
+  state: IntState,
+): Record<string, JsonValue> {
   return Object.fromEntries(fields.map((f) => [f.key, encodeInt(state[f.key] ?? "")]));
 }
 

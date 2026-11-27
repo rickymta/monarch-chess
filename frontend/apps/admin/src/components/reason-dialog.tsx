@@ -76,7 +76,8 @@ export function ReasonDialog({
       {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
       {extra && <div className="mb-3">{extra}</div>}
       <label className="mb-1 block text-sm" htmlFor={inputId}>
-        {label}{requireReason ? "" : " (không bắt buộc)"}
+        {label}
+        {requireReason ? "" : " (không bắt buộc)"}
       </label>
       <Textarea
         id={inputId}

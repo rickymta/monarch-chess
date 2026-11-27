@@ -96,7 +96,10 @@ function Rows<T>({ columns, data, empty }: { columns: ColumnDef<T>[]; data: T[];
 function Games({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
-  const games = useQuery(AdminGameService.method.listGames, { userId, page: { page, pageSize: 10 } });
+  const games = useQuery(AdminGameService.method.listGames, {
+    userId,
+    page: { page, pageSize: 10 },
+  });
   const columns: ColumnDef<NonNullable<typeof games.data>["games"][number]>[] = [
     {
       header: "Mã phòng",
@@ -118,16 +121,16 @@ function Games({ userId }: { userId: string }) {
         </p>
       )}
       <DataTable
-      columns={columns}
-      data={games.data?.games ?? []}
-      page={page}
-      pageSize={10}
-      total={games.data?.page?.total ?? 0}
-      onPageChange={setPage}
-      loading={games.isLoading}
-      empty="Chưa có ván nào"
-      onRowClick={(g) => void navigate({ to: "/games/$id", params: { id: g.id } })}
-    />
+        columns={columns}
+        data={games.data?.games ?? []}
+        page={page}
+        pageSize={10}
+        total={games.data?.page?.total ?? 0}
+        onPageChange={setPage}
+        loading={games.isLoading}
+        empty="Chưa có ván nào"
+        onRowClick={(g) => void navigate({ to: "/games/$id", params: { id: g.id } })}
+      />
     </>
   );
 }
@@ -157,7 +160,10 @@ function Panel({ tab, data }: { tab: string; data: GetUserResponse }) {
             { header: "IP", cell: ({ row }) => row.original.ip },
             { header: "Trình duyệt", cell: ({ row }) => row.original.userAgent },
             { header: "Bắt đầu", cell: ({ row }) => formatDateTime(row.original.createdAt) },
-            { header: "Hoạt động cuối", cell: ({ row }) => formatDateTime(row.original.lastSeenAt) },
+            {
+              header: "Hoạt động cuối",
+              cell: ({ row }) => formatDateTime(row.original.lastSeenAt),
+            },
             {
               header: "Trạng thái",
               cell: ({ row }) => (row.original.revokedAt ? "Đã thu hồi" : "Còn hiệu lực"),
@@ -190,7 +196,8 @@ function Panel({ tab, data }: { tab: string; data: GetUserResponse }) {
             { header: "Lý do", cell: ({ row }) => row.original.reason },
             {
               header: "Đến",
-              cell: ({ row }) => (row.original.permanent ? "Vĩnh viễn" : formatDateTime(row.original.until)),
+              cell: ({ row }) =>
+                row.original.permanent ? "Vĩnh viễn" : formatDateTime(row.original.until),
             },
             {
               header: "Mở khoá",
@@ -226,14 +233,21 @@ export function UserDetailPage() {
   if (!user || !query.data) return <p className="text-muted-foreground">Đang tải…</p>;
   return (
     <div>
-      <PageHeader title={user.user?.displayName ?? "Người dùng"} actions={<BanBadge user={user} />} />
+      <PageHeader
+        title={user.user?.displayName ?? "Người dùng"}
+        actions={<BanBadge user={user} />}
+      />
       <p className="mb-4 text-sm text-muted-foreground">
         {user.email} · {ROLE_LABEL[user.user?.role ?? 0]}
       </p>
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <UserActions user={user} />
         {hasRole(role, Role.ADMIN) && (
-          <Link to="/audit" search={{ actor: user.user?.id }} className="text-sm text-primary underline">
+          <Link
+            to="/audit"
+            search={{ actor: user.user?.id }}
+            className="text-sm text-primary underline"
+          >
             Xem audit log
           </Link>
         )}

@@ -51,7 +51,10 @@ export function ProgressionPage() {
     if (!retrying) return;
     await retry.mutateAsync({ gameId: retrying.gameId, kind: retrying.kind, reason });
     await queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({ schema: AdminProgressionService.method.listOutbox, cardinality: undefined }),
+      queryKey: createConnectQueryKey({
+        schema: AdminProgressionService.method.listOutbox,
+        cardinality: undefined,
+      }),
     });
     toast.show("Đã đưa dòng vào hàng đợi thử lại", "success");
   };
@@ -60,7 +63,11 @@ export function ProgressionPage() {
     {
       header: "Ván",
       cell: ({ row }) => (
-        <Link to="/games/$id" params={{ id: row.original.gameId }} className="text-primary underline">
+        <Link
+          to="/games/$id"
+          params={{ id: row.original.gameId }}
+          className="text-primary underline"
+        >
           {row.original.gameId}
         </Link>
       ),

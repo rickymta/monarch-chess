@@ -16,9 +16,27 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createTestTransport, renderAdmin } from "@/test/render";
 
 const items = [
-  create(CatalogItemSchema, { id: "r1", kind: CatalogKind.PIECES_3D, name: "Quân thưởng", rewardOnly: true, enabled: true }),
-  create(CatalogItemSchema, { id: "r2", kind: CatalogKind.BOARD, name: "Bàn thưởng", rewardOnly: true, enabled: false }),
-  create(CatalogItemSchema, { id: "s1", kind: CatalogKind.BOARD, name: "Bàn bán", price: 100n, enabled: true }),
+  create(CatalogItemSchema, {
+    id: "r1",
+    kind: CatalogKind.PIECES_3D,
+    name: "Quân thưởng",
+    rewardOnly: true,
+    enabled: true,
+  }),
+  create(CatalogItemSchema, {
+    id: "r2",
+    kind: CatalogKind.BOARD,
+    name: "Bàn thưởng",
+    rewardOnly: true,
+    enabled: false,
+  }),
+  create(CatalogItemSchema, {
+    id: "s1",
+    kind: CatalogKind.BOARD,
+    name: "Bàn bán",
+    price: 100n,
+    enabled: true,
+  }),
 ];
 
 const baseSettings: Record<string, JsonValue> = {
@@ -57,11 +75,23 @@ function setup(
         },
         setMaintenance: (req) => {
           opts.onMaintenance?.(req);
-          return { status: { maintenance: req.enabled, maintenanceMessage: req.message || "Đang nâng cấp", banner: "Chào mùa mới" } };
+          return {
+            status: {
+              maintenance: req.enabled,
+              maintenanceMessage: req.message || "Đang nâng cấp",
+              banner: "Chào mùa mới",
+            },
+          };
         },
         setBanner: (req) => {
           opts.onBanner?.(req);
-          return { status: { maintenance: opts.maintenance ?? false, maintenanceMessage: "Đang nâng cấp", banner: req.banner } };
+          return {
+            status: {
+              maintenance: opts.maintenance ?? false,
+              maintenanceMessage: "Đang nâng cấp",
+              banner: req.banner,
+            },
+          };
         },
       });
       service(AdminCatalogService, { listItems: () => ({ items }) });
@@ -89,7 +119,9 @@ describe("admin settings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Thêm dòng" }));
     fireEvent.change(screen.getByLabelText("Level 1"), { target: { value: "5" } });
     const select = screen.getByLabelText("Vật phẩm level 1");
-    await waitFor(() => expect(within(select).getByRole("option", { name: "Quân thưởng" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(select).getByRole("option", { name: "Quân thưởng" })).toBeInTheDocument(),
+    );
     expect(within(select).queryByRole("option", { name: "Bàn bán" })).toBeNull();
     fireEvent.change(select, { target: { value: "r1" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
@@ -119,7 +151,9 @@ describe("admin settings", () => {
     fireEvent.click(add);
     fireEvent.click(add);
     const select1 = screen.getByLabelText("Vật phẩm level 1");
-    await waitFor(() => expect(within(select1).getByRole("option", { name: "Quân thưởng" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(select1).getByRole("option", { name: "Quân thưởng" })).toBeInTheDocument(),
+    );
     for (const i of [1, 2]) {
       fireEvent.change(screen.getByLabelText(`Level ${i}`), { target: { value: "5" } });
       fireEvent.change(screen.getByLabelText(`Vật phẩm level ${i}`), { target: { value: "r1" } });
@@ -138,7 +172,9 @@ describe("admin settings", () => {
       fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu" }));
       await waitFor(() => expect(calls).toHaveLength(1));
-      expect(valueOf(calls[0]!, "time_controls")).toEqual([{ initial_seconds: 246, increment_seconds: 0 }]);
+      expect(valueOf(calls[0]!, "time_controls")).toEqual([
+        { initial_seconds: 246, increment_seconds: 0 },
+      ]);
     } finally {
       baseSettings.time_controls = [{ initial_seconds: 180, increment_seconds: 0 }];
     }
@@ -148,10 +184,14 @@ describe("admin settings", () => {
     renderAdmin("/admin/settings", setup());
     fireEvent.click(await screen.findByRole("button", { name: "Thêm thể thức" }));
     fireEvent.change(screen.getByLabelText("Phút thể thức 2"), { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText("Giây cộng thêm thể thức 2"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Giây cộng thêm thể thức 2"), {
+      target: { value: "0" },
+    });
     expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Có thể thức trùng nhau.");
-    fireEvent.change(screen.getByLabelText("Giây cộng thêm thể thức 2"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Giây cộng thêm thể thức 2"), {
+      target: { value: "2" },
+    });
     expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled();
   });
 
@@ -170,7 +210,9 @@ describe("admin settings", () => {
       "time_controls",
     ]);
     expect(valueOf(calls[0]!, "first_move_timeout_seconds")).toBe(45);
-    expect(valueOf(calls[0]!, "time_controls")).toEqual([{ initial_seconds: 180, increment_seconds: 0 }]);
+    expect(valueOf(calls[0]!, "time_controls")).toEqual([
+      { initial_seconds: 180, increment_seconds: 0 },
+    ]);
   });
 
   it("saves season rewards, omitting tiers set to none", async () => {
@@ -178,7 +220,9 @@ describe("admin settings", () => {
     renderAdmin("/admin/settings", setup({ onUpdate: (r) => calls.push(r) }));
     fireEvent.click(await screen.findByRole("tab", { name: "Thưởng mùa" }));
     const vua = await screen.findByLabelText("Bậc Vua");
-    await waitFor(() => expect(within(vua).getByRole("option", { name: "Bàn thưởng" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(vua).getByRole("option", { name: "Bàn thưởng" })).toBeInTheDocument(),
+    );
     expect(within(vua).getByRole("option", { name: "Không có" })).toBeInTheDocument();
     fireEvent.change(vua, { target: { value: "r2" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
@@ -190,7 +234,9 @@ describe("admin settings", () => {
   it("shows the backend error and keeps the dialog open when saving fails", async () => {
     renderAdmin("/admin/settings", setup({ updateError: 'Cài đặt "win_points" không hợp lệ.' }));
     fireEvent.click(await screen.findByRole("tab", { name: "Điểm và Elo" }));
-    fireEvent.change(await screen.findByLabelText("Điểm mỗi ván thắng"), { target: { value: "12" } });
+    fireEvent.change(await screen.findByLabelText("Điểm mỗi ván thắng"), {
+      target: { value: "12" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu" }));
     expect(await screen.findByText('Cài đặt "win_points" không hợp lệ.')).toBeInTheDocument();
@@ -201,7 +247,9 @@ describe("admin settings", () => {
     renderAdmin("/admin/settings", setup({ onMaintenance: (r) => calls.push(r) }));
     fireEvent.click(await screen.findByRole("tab", { name: "Hệ thống" }));
     expect(await screen.findByText("Bảo trì đang tắt")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Thông điệp bảo trì"), { target: { value: "Bảo trì 1 giờ" } });
+    fireEvent.change(screen.getByLabelText("Thông điệp bảo trì"), {
+      target: { value: "Bảo trì 1 giờ" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Bật bảo trì" }));
     expect(calls).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận bật bảo trì" }));
@@ -212,11 +260,15 @@ describe("admin settings", () => {
   it("keeps the maintenance draft when the banner is saved", async () => {
     renderAdmin("/admin/settings", setup());
     fireEvent.click(await screen.findByRole("tab", { name: "Hệ thống" }));
-    fireEvent.change(await screen.findByLabelText("Thông điệp bảo trì"), { target: { value: "Nháp bảo trì" } });
+    fireEvent.change(await screen.findByLabelText("Thông điệp bảo trì"), {
+      target: { value: "Nháp bảo trì" },
+    });
     fireEvent.change(screen.getByLabelText("Banner thông báo"), { target: { value: "Mới" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu banner" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu banner" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Xác nhận lưu banner" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Xác nhận lưu banner" })).toBeNull(),
+    );
     expect(screen.getByLabelText("Thông điệp bảo trì")).toHaveValue("Nháp bảo trì");
   });
 
@@ -228,7 +280,10 @@ describe("admin settings", () => {
 
   it("turns maintenance off after confirmation and shows current state", async () => {
     const calls: SetMaintenanceRequest[] = [];
-    renderAdmin("/admin/settings", setup({ maintenance: true, onMaintenance: (r) => calls.push(r) }));
+    renderAdmin(
+      "/admin/settings",
+      setup({ maintenance: true, onMaintenance: (r) => calls.push(r) }),
+    );
     fireEvent.click(await screen.findByRole("tab", { name: "Hệ thống" }));
     expect(await screen.findByText("Bảo trì đang bật")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tắt bảo trì" }));

@@ -78,7 +78,11 @@ export function BanDialog({ user, open, onOpenChange, onBanned }: Props) {
         <div className="space-y-3">
           <div>
             <Label htmlFor="ban-duration">Thời hạn</Label>
-            <Select id="ban-duration" value={duration} onChange={(e) => setDuration(e.target.value)}>
+            <Select
+              id="ban-duration"
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+            >
               {DURATIONS.map((d) => (
                 <option key={d.value} value={d.value}>
                   {d.label}

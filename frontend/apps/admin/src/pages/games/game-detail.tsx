@@ -52,7 +52,10 @@ export function GameDetailPage() {
     AdminGameService.method.getGame,
     { gameId: id },
     // Follow an in-progress game live.
-    { refetchInterval: (q) => (q.state.data?.game?.status === GameStatus.ACTIVE ? LIVE_REFRESH_MS : false) },
+    {
+      refetchInterval: (q) =>
+        q.state.data?.game?.status === GameStatus.ACTIVE ? LIVE_REFRESH_MS : false,
+    },
   );
   const abort = useMutation(AdminGameService.method.abortGame);
   const annul = useMutation(AdminGameService.method.annulGame);
@@ -63,10 +66,16 @@ export function GameDetailPage() {
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({
-        queryKey: createConnectQueryKey({ schema: AdminGameService.method.getGame, cardinality: undefined }),
+        queryKey: createConnectQueryKey({
+          schema: AdminGameService.method.getGame,
+          cardinality: undefined,
+        }),
       }),
       queryClient.invalidateQueries({
-        queryKey: createConnectQueryKey({ schema: AdminGameService.method.listGames, cardinality: undefined }),
+        queryKey: createConnectQueryKey({
+          schema: AdminGameService.method.listGames,
+          cardinality: undefined,
+        }),
       }),
     ]);
 

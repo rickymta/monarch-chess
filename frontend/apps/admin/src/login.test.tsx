@@ -22,7 +22,11 @@ function loginTransport(accept: boolean) {
         if (!signedIn) throw new ConnectError("Bạn cần đăng nhập", Code.Unauthenticated);
         return create(GetMeResponseSchema, {
           me: create(MeSchema, {
-            user: create(UserSummarySchema, { id: "u1", displayName: "Quản trị", role: Role.ADMIN }),
+            user: create(UserSummarySchema, {
+              id: "u1",
+              displayName: "Quản trị",
+              role: Role.ADMIN,
+            }),
           }),
         });
       },
@@ -30,7 +34,8 @@ function loginTransport(accept: boolean) {
     service(AuthService, {
       login: (req) => {
         logins.push({ email: req.email, password: req.password });
-        if (!accept) throw new ConnectError("Email hoặc mật khẩu không đúng.", Code.Unauthenticated);
+        if (!accept)
+          throw new ConnectError("Email hoặc mật khẩu không đúng.", Code.Unauthenticated);
         signedIn = true;
         return create(LoginResponseSchema, {});
       },

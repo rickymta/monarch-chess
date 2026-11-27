@@ -35,7 +35,8 @@ function setup(opts: {
         },
         retryOutbox: (req) => {
           opts.onRetry?.(req);
-          if (opts.retryError) throw new ConnectError("Dòng đã xử lý xong", Code.FailedPrecondition);
+          if (opts.retryError)
+            throw new ConnectError("Dòng đã xử lý xong", Code.FailedPrecondition);
           return { row: rows[0] };
         },
       });
@@ -59,7 +60,10 @@ describe("progression outbox", () => {
     renderAdmin("/admin/progression", setup({}));
     const failed = (await screen.findByText("boom")).closest("tr") as HTMLElement;
     const pending = screen.getByText("tạm lỗi").closest("tr") as HTMLElement;
-    expect(within(failed).getByRole("link", { name: G1 })).toHaveAttribute("href", `/admin/games/${G1}`);
+    expect(within(failed).getByRole("link", { name: G1 })).toHaveAttribute(
+      "href",
+      `/admin/games/${G1}`,
+    );
     expect(within(failed).getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
     expect(within(pending).queryByRole("button", { name: "Thử lại" })).not.toBeInTheDocument();
   });

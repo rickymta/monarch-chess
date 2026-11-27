@@ -20,16 +20,17 @@ const REPORT_ID = "44444444-4444-4444-8444-444444444444";
 const TARGET_ID = "55555555-5555-4555-8555-555555555555";
 const GAME_ID = "66666666-6666-4666-8666-666666666666";
 
-const mkReport = (extra: MessageInitShape<typeof ReportSchema> = {}) => create(ReportSchema, {
-  id: REPORT_ID,
-  reporter: create(UserSummarySchema, { id: "r1", displayName: "Alice" }),
-  target: create(UserSummarySchema, { id: TARGET_ID, displayName: "Bob", role: Role.PLAYER }),
-  gameId: GAME_ID,
-  reason: ReportReason.CHEATING,
-  details: "Dùng engine",
-  status: ReportStatus.OPEN,
-  ...extra,
-});
+const mkReport = (extra: MessageInitShape<typeof ReportSchema> = {}) =>
+  create(ReportSchema, {
+    id: REPORT_ID,
+    reporter: create(UserSummarySchema, { id: "r1", displayName: "Alice" }),
+    target: create(UserSummarySchema, { id: TARGET_ID, displayName: "Bob", role: Role.PLAYER }),
+    gameId: GAME_ID,
+    reason: ReportReason.CHEATING,
+    details: "Dùng engine",
+    status: ReportStatus.OPEN,
+    ...extra,
+  });
 const report = mkReport();
 
 function setup(opts: {
@@ -49,13 +50,17 @@ function setup(opts: {
           opts.onList?.(req);
           if (opts.reports) {
             const r = opts.reports(req);
-            return { reports: r.reports, page: { page: req.page?.page ?? 1, pageSize: 20, total: r.total } };
+            return {
+              reports: r.reports,
+              page: { page: req.page?.page ?? 1, pageSize: 20, total: r.total },
+            };
           }
           return { reports: [report], page: { page: 1, pageSize: 20, total: 1 } };
         },
         resolveReport: (req) => {
           opts.onResolve?.(req);
-          if (opts.resolveError) throw new ConnectError("Báo cáo đã được xử lý", Code.FailedPrecondition);
+          if (opts.resolveError)
+            throw new ConnectError("Báo cáo đã được xử lý", Code.FailedPrecondition);
           return { report };
         },
         dismissReport: (req) => {
@@ -79,8 +84,14 @@ describe("reports queue", () => {
     renderAdmin("/admin/reports", setup({ onList: (r) => lists.push(r) }));
     const row = (await screen.findByText("Dùng engine")).closest("tr") as HTMLElement;
     expect(lists[0]).toMatchObject({ status: ReportStatus.OPEN });
-    expect(within(row).getByRole("link", { name: "Bob" })).toHaveAttribute("href", `/admin/users/${TARGET_ID}`);
-    expect(within(row).getByRole("link", { name: "Xem ván" })).toHaveAttribute("href", `/admin/games/${GAME_ID}`);
+    expect(within(row).getByRole("link", { name: "Bob" })).toHaveAttribute(
+      "href",
+      `/admin/users/${TARGET_ID}`,
+    );
+    expect(within(row).getByRole("link", { name: "Xem ván" })).toHaveAttribute(
+      "href",
+      `/admin/games/${GAME_ID}`,
+    );
     expect(within(row).getByText("Alice")).toBeInTheDocument();
   });
 
@@ -99,7 +110,9 @@ describe("reports queue", () => {
     const calls: ResolveReportRequest[] = [];
     renderAdmin("/admin/reports", setup({ onResolve: (r) => calls.push(r) }));
     fireEvent.click(await screen.findByRole("button", { name: "Đã xử lý" }));
-    fireEvent.change(screen.getByLabelText("Ghi chú (không bắt buộc)"), { target: { value: "Đã cảnh cáo" } });
+    fireEvent.change(screen.getByLabelText("Ghi chú (không bắt buộc)"), {
+      target: { value: "Đã cảnh cáo" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận đã xử lý" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ reportId: REPORT_ID, note: "Đã cảnh cáo" });
@@ -145,7 +158,13 @@ describe("reports queue", () => {
   });
 
   it("hides the ban button when the staff cannot act on the target", async () => {
-    const peer = mkReport({ target: create(UserSummarySchema, { id: TARGET_ID, displayName: "Bob", role: Role.MODERATOR }) });
+    const peer = mkReport({
+      target: create(UserSummarySchema, {
+        id: TARGET_ID,
+        displayName: "Bob",
+        role: Role.MODERATOR,
+      }),
+    });
     renderAdmin("/admin/reports", setup({ reports: () => ({ reports: [peer], total: 1 }) }));
     await screen.findByText("Dùng engine");
     expect(screen.getByRole("button", { name: "Bỏ qua" })).toBeInTheDocument();
@@ -175,8 +194,11 @@ describe("reports queue", () => {
         onList: (r) => lists.push(r),
         reports: (req) => {
           const p = req.page?.page ?? 1;
-          if (handled) return p === 1 ? { reports: [report], total: 20 } : { reports: [], total: 20 };
-          return p === 1 ? { reports: [report], total: 21 } : { reports: [mkReport({ details: "Trang hai" })], total: 21 };
+          if (handled)
+            return p === 1 ? { reports: [report], total: 20 } : { reports: [], total: 20 };
+          return p === 1
+            ? { reports: [report], total: 21 }
+            : { reports: [mkReport({ details: "Trang hai" })], total: 21 };
         },
         onResolve: () => {
           handled = true;

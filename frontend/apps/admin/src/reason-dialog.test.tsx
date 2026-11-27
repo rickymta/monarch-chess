@@ -36,7 +36,13 @@ it("focuses the reason field, traps Tab, and restores focus on close", async () 
     return (
       <>
         <button onClick={() => setOpen(true)}>Mở</button>
-        <ReasonDialog {...props} open={open} requireReason onClose={() => setOpen(false)} onConfirm={() => {}} />
+        <ReasonDialog
+          {...props}
+          open={open}
+          requireReason
+          onClose={() => setOpen(false)}
+          onConfirm={() => {}}
+        />
       </>
     );
   }
@@ -76,7 +82,9 @@ it("does not close when a drag that started inside ends on the backdrop", () => 
 });
 
 it("refocuses the reason field after a failed confirm", async () => {
-  render(<ReasonDialog {...props} requireReason onConfirm={() => Promise.reject(new Error("x"))} />);
+  render(
+    <ReasonDialog {...props} requireReason onConfirm={() => Promise.reject(new Error("x"))} />,
+  );
   const field = screen.getByLabelText("Lý do");
   fireEvent.change(field, { target: { value: "a" } });
   const confirm = screen.getByRole("button", { name: "Khoá" });

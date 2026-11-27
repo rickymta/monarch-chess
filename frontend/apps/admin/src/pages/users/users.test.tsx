@@ -78,7 +78,10 @@ const boss = adminUser("22222222-2222-4222-8222-222222222222", "Boss", Role.ADMI
 
 it("sends the typed search text to listUsers", async () => {
   const queries: string[] = [];
-  renderAdmin("/admin/users", setup({ target: player, role: Role.ADMIN, onList: (r) => queries.push(r.query) }));
+  renderAdmin(
+    "/admin/users",
+    setup({ target: player, role: Role.ADMIN, onList: (r) => queries.push(r.query) }),
+  );
   await screen.findByText("Alice");
   fireEvent.change(screen.getByLabelText("Tìm người dùng"), { target: { value: "ali" } });
   await waitFor(() => expect(queries).toContain("ali"));
@@ -174,14 +177,20 @@ it("opens a profile with the keyboard", async () => {
 });
 
 it("shows the error when the games tab fails to load", async () => {
-  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN, gamesError: true }));
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: player, role: Role.ADMIN, gamesError: true }),
+  );
   fireEvent.click(await screen.findByRole("tab", { name: "Ván gần đây" }));
   expect(await screen.findByText("Không tải được ván")).toBeInTheDocument();
 });
 
 it("sends a permanent ban without a deadline", async () => {
   const sent: BanUserRequest[] = [];
-  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN, onBan: (r) => sent.push(r) }));
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: player, role: Role.ADMIN, onBan: (r) => sent.push(r) }),
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Khoá" }));
   fireEvent.change(screen.getByLabelText("Thời hạn"), { target: { value: "permanent" } });
   fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Gian lận" } });
@@ -193,7 +202,10 @@ it("sends a permanent ban without a deadline", async () => {
 
 it("reads a custom ban date as Vietnam time", async () => {
   const sent: BanUserRequest[] = [];
-  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN, onBan: (r) => sent.push(r) }));
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: player, role: Role.ADMIN, onBan: (r) => sent.push(r) }),
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Khoá" }));
   fireEvent.change(screen.getByLabelText("Thời hạn"), { target: { value: "custom" } });
   fireEvent.change(screen.getByLabelText(/Khoá đến/), { target: { value: "2099-01-01T10:00" } });
@@ -217,14 +229,22 @@ it("keeps role change disabled until the role differs", async () => {
   fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "x" } });
   const confirm = screen.getAllByRole("button", { name: "Đổi vai trò" }).at(-1)!;
   expect(confirm).toBeDisabled();
-  fireEvent.change(screen.getByLabelText("Vai trò mới"), { target: { value: String(Role.MODERATOR) } });
+  fireEvent.change(screen.getByLabelText("Vai trò mới"), {
+    target: { value: String(Role.MODERATOR) },
+  });
   expect(confirm).toBeEnabled();
 });
 
 it("unbans with the typed reason", async () => {
-  const banned = create(AdminUserSchema, { ...player, bannedUntil: timestampFromDate(new Date(Date.now() + HOUR)) });
+  const banned = create(AdminUserSchema, {
+    ...player,
+    bannedUntil: timestampFromDate(new Date(Date.now() + HOUR)),
+  });
   const sent: UnbanUserRequest[] = [];
-  renderAdmin("/admin/users/" + player.user!.id, setup({ target: banned, role: Role.MODERATOR, onUnban: (r) => sent.push(r) }));
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: banned, role: Role.MODERATOR, onUnban: (r) => sent.push(r) }),
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Mở khoá" }));
   fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Nhầm lẫn" } });
   fireEvent.click(screen.getAllByRole("button", { name: "Mở khoá" }).at(-1)!);
@@ -249,7 +269,9 @@ it("preselects the current role after a role change", async () => {
   });
   renderAdmin("/admin/users/" + player.user!.id, t);
   fireEvent.click(await screen.findByRole("button", { name: "Đổi vai trò" }));
-  fireEvent.change(screen.getByLabelText("Vai trò mới"), { target: { value: String(Role.MODERATOR) } });
+  fireEvent.change(screen.getByLabelText("Vai trò mới"), {
+    target: { value: String(Role.MODERATOR) },
+  });
   fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Thăng chức" } });
   fireEvent.click(screen.getAllByRole("button", { name: "Đổi vai trò" }).at(-1)!);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -259,7 +281,10 @@ it("preselects the current role after a role change", async () => {
 });
 
 it("shows an audit log link to admins only", async () => {
-  const { unmount } = renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN }));
+  const { unmount } = renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: player, role: Role.ADMIN }),
+  );
   const link = await screen.findByRole("link", { name: "Xem audit log" });
   expect(link).toHaveAttribute("href", `/admin/audit?actor=${player.user!.id}`);
   unmount();

@@ -11,9 +11,32 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createTestTransport, renderAdmin } from "@/test/render";
 
 const items = [
-  create(CatalogItemSchema, { id: "p1", kind: CatalogKind.PIECES_3D, name: "Quân vàng", price: 500n, enabled: true, sortOrder: 2, isDefault: true }),
-  create(CatalogItemSchema, { id: "p2", kind: CatalogKind.PIECES_3D, name: "Quân thưởng", price: 0n, enabled: true, sortOrder: 3, rewardOnly: true }),
-  create(CatalogItemSchema, { id: "b1", kind: CatalogKind.BOARD, name: "Bàn gỗ", price: 200n, enabled: false, sortOrder: 1 }),
+  create(CatalogItemSchema, {
+    id: "p1",
+    kind: CatalogKind.PIECES_3D,
+    name: "Quân vàng",
+    price: 500n,
+    enabled: true,
+    sortOrder: 2,
+    isDefault: true,
+  }),
+  create(CatalogItemSchema, {
+    id: "p2",
+    kind: CatalogKind.PIECES_3D,
+    name: "Quân thưởng",
+    price: 0n,
+    enabled: true,
+    sortOrder: 3,
+    rewardOnly: true,
+  }),
+  create(CatalogItemSchema, {
+    id: "b1",
+    kind: CatalogKind.BOARD,
+    name: "Bàn gỗ",
+    price: 200n,
+    enabled: false,
+    sortOrder: 1,
+  }),
 ];
 
 function setup(opts: { onUpdate?: (r: UpdateItemRequest) => void; updateError?: string } = {}) {
@@ -26,7 +49,16 @@ function setup(opts: { onUpdate?: (r: UpdateItemRequest) => void; updateError?: 
           if (opts.updateError) throw new ConnectError(opts.updateError, Code.FailedPrecondition);
           return { item: items[0] };
         },
-        getSalesStats: () => ({ items: [create(ItemSalesSchema, { itemId: "p1", name: "Quân vàng", purchases: 3, pointsSpent: 1500n })] }),
+        getSalesStats: () => ({
+          items: [
+            create(ItemSalesSchema, {
+              itemId: "p1",
+              name: "Quân vàng",
+              purchases: 3,
+              pointsSpent: 1500n,
+            }),
+          ],
+        }),
       });
     },
   });
@@ -49,10 +81,19 @@ describe("admin shop", () => {
     expect(within(row).getByRole("button", { name: "Lưu" })).toBeDisabled();
     fireEvent.change(within(row).getByLabelText("Giá"), { target: { value: "250" } });
     fireEvent.click(within(row).getByLabelText("Bật bán"));
-    fireEvent.change(within(row).getByLabelText("Lý do (không bắt buộc)"), { target: { value: "Giảm giá" } });
+    fireEvent.change(within(row).getByLabelText("Lý do (không bắt buộc)"), {
+      target: { value: "Giảm giá" },
+    });
     fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toMatchObject({ itemId: "b1", name: "Bàn gỗ", price: 250n, enabled: true, sortOrder: 1, reason: "Giảm giá" });
+    expect(calls[0]).toMatchObject({
+      itemId: "b1",
+      name: "Bàn gỗ",
+      price: 250n,
+      enabled: true,
+      sortOrder: 1,
+      reason: "Giảm giá",
+    });
   });
 
   it("blocks invalid values client-side", async () => {
@@ -72,7 +113,16 @@ describe("admin shop", () => {
   });
 
   it("shows an empty state when there are no items", async () => {
-    renderAdmin("/admin/shop", createTestTransport({ routes: ({ service }) => service(AdminCatalogService, { listItems: () => ({ items: [] }), getSalesStats: () => ({ items: [] }) }) }));
+    renderAdmin(
+      "/admin/shop",
+      createTestTransport({
+        routes: ({ service }) =>
+          service(AdminCatalogService, {
+            listItems: () => ({ items: [] }),
+            getSalesStats: () => ({ items: [] }),
+          }),
+      }),
+    );
     expect(await screen.findByText("Chưa có vật phẩm nào")).toBeInTheDocument();
   });
 

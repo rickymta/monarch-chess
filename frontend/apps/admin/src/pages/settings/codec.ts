@@ -40,7 +40,7 @@ export function decodeTimeControls(v: JsonValue | undefined): TimeControlRow[] {
   return asArray(v).map((e) => {
     const o = asObject(e);
     return {
-      minutes: String(((typeof o.initial_seconds === "number" ? o.initial_seconds : 0) / 60)),
+      minutes: String((typeof o.initial_seconds === "number" ? o.initial_seconds : 0) / 60),
       increment: decodeInt(o.increment_seconds) || "0",
     };
   });
@@ -51,7 +51,10 @@ const seconds = (minutes: string) => Math.round(Number(minutes) * 60);
 const wholeSeconds = (minutes: number) => Math.abs(minutes * 60 - Math.round(minutes * 60)) < 1e-6;
 
 export function encodeTimeControls(rows: TimeControlRow[]): JsonValue {
-  return rows.map((r) => ({ initial_seconds: seconds(r.minutes), increment_seconds: Number(r.increment) }));
+  return rows.map((r) => ({
+    initial_seconds: seconds(r.minutes),
+    increment_seconds: Number(r.increment),
+  }));
 }
 
 /** Mirrors the backend: non-empty, no 0+0, no duplicates, whole seconds. */
@@ -60,11 +63,18 @@ export function timeControlsError(rows: TimeControlRow[]): string | undefined {
   const seen = new Set<string>();
   for (const r of rows) {
     const m = Number(r.minutes);
-    if (r.minutes.trim() === "" || !Number.isFinite(m) || m < 0 || !wholeSeconds(m) || m * 60 > MAX_INT) {
+    if (
+      r.minutes.trim() === "" ||
+      !Number.isFinite(m) ||
+      m < 0 ||
+      !wholeSeconds(m) ||
+      m * 60 > MAX_INT
+    ) {
       return "Số phút phải là số không âm, chính xác đến từng giây.";
     }
     if (intError(r.increment, 0)) return "Giây cộng thêm phải là số nguyên không âm.";
-    if (seconds(r.minutes) === 0 && Number(r.increment) === 0) return "Thể thức không thể là 0 phút + 0 giây.";
+    if (seconds(r.minutes) === 0 && Number(r.increment) === 0)
+      return "Thể thức không thể là 0 phút + 0 giây.";
     const key = `${seconds(r.minutes)}+${Number(r.increment)}`;
     if (seen.has(key)) return "Có thể thức trùng nhau.";
     seen.add(key);

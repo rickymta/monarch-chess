@@ -127,7 +127,10 @@ describe("game detail", () => {
     renderAdmin(
       `/admin/games/${GAME_ID}`,
       setup({
-        game: game(GameStatus.FINISHED, { result: GameResult.WHITE_WINS, termination: Termination.CHECKMATE }),
+        game: game(GameStatus.FINISHED, {
+          result: GameResult.WHITE_WINS,
+          termination: Termination.CHECKMATE,
+        }),
         onAnnul: (r) => calls.push(r),
       }),
     );
@@ -175,7 +178,10 @@ describe("game detail", () => {
     const revoke = vi.fn();
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    renderAdmin(`/admin/games/${GAME_ID}`, setup({ game: game(GameStatus.FINISHED), onPgn: () => exported++ }));
+    renderAdmin(
+      `/admin/games/${GAME_ID}`,
+      setup({ game: game(GameStatus.FINISHED), onPgn: () => exported++ }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Tải PGN" }));
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(exported).toBe(1);

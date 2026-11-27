@@ -29,7 +29,15 @@ function useRewardItems() {
   return { items, error: list.error, loaded: !!list.data };
 }
 
-function ItemOptions({ items, current, loaded }: { items: CatalogItem[]; current: string; loaded: boolean }) {
+function ItemOptions({
+  items,
+  current,
+  loaded,
+}: {
+  items: CatalogItem[];
+  current: string;
+  loaded: boolean;
+}) {
   // Keep a saved id that is no longer listed visible instead of silently dropping it.
   const missing = loaded && current && !items.some((i) => i.id === current);
   return (
@@ -45,18 +53,20 @@ function ItemOptions({ items, current, loaded }: { items: CatalogItem[]; current
 }
 
 export function LevelRewardsTab({ values }: { values: Values }) {
-  const [rows, setRows] = useState<LevelRewardRow[]>(() => decodeLevelRewards(values.level_rewards));
+  const [rows, setRows] = useState<LevelRewardRow[]>(() =>
+    decodeLevelRewards(values.level_rewards),
+  );
   const { items, error, loaded } = useRewardItems();
   const setRow = (i: number, patch: Partial<LevelRewardRow>) =>
     setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
     <div>
-      {error && (
-        <p className="mb-3 text-sm text-destructive">{errorMessage(error)}</p>
-      )}
+      {error && <p className="mb-3 text-sm text-destructive">{errorMessage(error)}</p>}
       <div className="max-w-xl space-y-2">
-        {rows.length === 0 && <p className="text-sm text-muted-foreground">Chưa có phần thưởng level nào.</p>}
+        {rows.length === 0 && (
+          <p className="text-sm text-muted-foreground">Chưa có phần thưởng level nào.</p>
+        )}
         {rows.map((r, i) => (
           <div key={i} className="flex items-center gap-2">
             <Input
@@ -87,24 +97,31 @@ export function LevelRewardsTab({ values }: { values: Values }) {
             </Button>
           </div>
         ))}
-        <Button variant="outline" size="sm" onClick={() => setRows([...rows, { level: "", itemId: "" }])}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setRows([...rows, { level: "", itemId: "" }])}
+        >
           Thêm dòng
         </Button>
       </div>
-      <SaveBar entries={{ level_rewards: encodeLevelRewards(rows) }} error={levelRewardsError(rows)} />
+      <SaveBar
+        entries={{ level_rewards: encodeLevelRewards(rows) }}
+        error={levelRewardsError(rows)}
+      />
     </div>
   );
 }
 
 export function SeasonRewardsTab({ values }: { values: Values }) {
-  const [rewards, setRewards] = useState<SeasonRewards>(() => decodeSeasonRewards(values.season_rewards));
+  const [rewards, setRewards] = useState<SeasonRewards>(() =>
+    decodeSeasonRewards(values.season_rewards),
+  );
   const { items, error, loaded } = useRewardItems();
 
   return (
     <div>
-      {error && (
-        <p className="mb-3 text-sm text-destructive">{errorMessage(error)}</p>
-      )}
+      {error && <p className="mb-3 text-sm text-destructive">{errorMessage(error)}</p>}
       <div className="grid max-w-xl gap-4">
         {SEASON_TIERS.map(([tier, label]) => (
           <div key={tier}>

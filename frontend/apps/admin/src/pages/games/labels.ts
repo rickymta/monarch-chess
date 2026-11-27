@@ -28,7 +28,9 @@ export const TERMINATION_LABEL: Record<number, string> = {
 };
 
 /** "5+3" style label; unlimited when both fields are zero. */
-export function formatTimeControl(tc: { initialSeconds: number; incrementSeconds: number } | undefined): string {
+export function formatTimeControl(
+  tc: { initialSeconds: number; incrementSeconds: number } | undefined,
+): string {
   if (!tc || (tc.initialSeconds === 0 && tc.incrementSeconds === 0)) return "Không giới hạn";
   const minutes = tc.initialSeconds / 60;
   const base = Number.isInteger(minutes) ? `${minutes}` : `${tc.initialSeconds}s`;

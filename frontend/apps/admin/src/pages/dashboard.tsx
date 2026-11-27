@@ -135,7 +135,15 @@ const axis = { stroke: MUTED, fontSize: 12 };
 const tick = (v: number) => formatNumber(v);
 const tip = (v: unknown) => formatNumber(Number(v));
 
-function BarCard({ title, label, query }: { title: string; label: string; query: ReturnType<typeof useSeries> }) {
+function BarCard({
+  title,
+  label,
+  query,
+}: {
+  title: string;
+  label: string;
+  query: ReturnType<typeof useSeries>;
+}) {
   const data = toRows(query.data?.points);
   return (
     <ChartCard title={title} loading={query.isPending} error={query.error}>
@@ -183,9 +191,27 @@ export function DashboardPage() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard id="stat-online" label="Đang online" value={stats?.onlineUsers} live={live} error={statsMsg} />
-        <StatCard id="stat-games" label="Ván đang chơi" value={stats?.activeGames} live={live} error={statsMsg} />
-        <StatCard id="stat-queue" label="Đang chờ ghép" value={stats?.queueLength} live={live} error={statsMsg} />
+        <StatCard
+          id="stat-online"
+          label="Đang online"
+          value={stats?.onlineUsers}
+          live={live}
+          error={statsMsg}
+        />
+        <StatCard
+          id="stat-games"
+          label="Ván đang chơi"
+          value={stats?.activeGames}
+          live={live}
+          error={statsMsg}
+        />
+        <StatCard
+          id="stat-queue"
+          label="Đang chờ ghép"
+          value={stats?.queueLength}
+          live={live}
+          error={statsMsg}
+        />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <BarCard title="Đăng ký mới mỗi ngày" label="Đăng ký" query={signups} />
@@ -202,7 +228,13 @@ export function DashboardPage() {
               <YAxis allowDecimals={false} tickFormatter={tick} {...axis} />
               <Tooltip formatter={tip} {...chartTooltipProps} />
               <Legend />
-              <Line type="monotone" dataKey="issued" name="Điểm phát ra" stroke={GOLD} dot={false} />
+              <Line
+                type="monotone"
+                dataKey="issued"
+                name="Điểm phát ra"
+                stroke={GOLD}
+                dot={false}
+              />
               <Line type="monotone" dataKey="spent" name="Điểm tiêu đi" stroke={TEAL} dot={false} />
             </LineChart>
           </ChartCard>

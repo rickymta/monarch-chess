@@ -49,7 +49,11 @@ it("goes to login when the session expires while signed in", async () => {
         if (expired) throw new ConnectError("Bạn cần đăng nhập", Code.Unauthenticated);
         return create(GetMeResponseSchema, {
           me: create(MeSchema, {
-            user: create(UserSummarySchema, { id: "u1", displayName: "Quản trị", role: Role.ADMIN }),
+            user: create(UserSummarySchema, {
+              id: "u1",
+              displayName: "Quản trị",
+              role: Role.ADMIN,
+            }),
           }),
         });
       },

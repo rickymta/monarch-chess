@@ -37,7 +37,13 @@ function buildPositions(moves: string[]): { boards: Board[]; failedPly?: number 
 }
 
 /** 2D replay board built from a SAN move list, with button and keyboard stepping. */
-export function ReplayBoard({ moves, followLatest = false }: { moves: string[]; followLatest?: boolean }) {
+export function ReplayBoard({
+  moves,
+  followLatest = false,
+}: {
+  moves: string[];
+  followLatest?: boolean;
+}) {
   const { boards, failedPly } = useMemo(() => buildPositions(moves), [moves]);
   const last = boards.length - 1;
   // Replay starts at the initial position unless `followLatest`; null (also reached by stepping
@@ -54,9 +60,15 @@ export function ReplayBoard({ moves, followLatest = false }: { moves: string[]; 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const el = e.target instanceof HTMLElement ? e.target : null;
-      if (el?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      if (el?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"))
+        return;
       if (document.querySelector("[role=dialog]")) return;
-      const target: Record<string, number> = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last };
+      const target: Record<string, number> = {
+        ArrowLeft: index - 1,
+        ArrowRight: index + 1,
+        Home: 0,
+        End: last,
+      };
       const to = target[e.key];
       if (to === undefined) return;
       e.preventDefault();
@@ -68,11 +80,7 @@ export function ReplayBoard({ moves, followLatest = false }: { moves: string[]; 
 
   const board = boards[index] ?? [];
   return (
-    <div
-      role="group"
-      aria-label="Bàn cờ xem lại"
-      className="flex flex-wrap gap-6"
-    >
+    <div role="group" aria-label="Bàn cờ xem lại" className="flex flex-wrap gap-6">
       <div>
         <div className="grid w-80 grid-cols-8 border" data-testid="replay-grid">
           {board.flatMap((rank, r) =>
@@ -98,19 +106,43 @@ export function ReplayBoard({ moves, followLatest = false }: { moves: string[]; 
           )}
         </div>
         <div className="mt-3 flex items-center justify-center gap-2">
-          <Button variant="outline" size="sm" aria-label="Về đầu" disabled={index === 0} onClick={() => go(0)}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Về đầu"
+            disabled={index === 0}
+            onClick={() => go(0)}
+          >
             <ChevronFirst className="size-4" />
           </Button>
-          <Button variant="outline" size="sm" aria-label="Lùi một nước" disabled={index === 0} onClick={() => go(index - 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Lùi một nước"
+            disabled={index === 0}
+            onClick={() => go(index - 1)}
+          >
             <ChevronLeft className="size-4" />
           </Button>
           <span className="min-w-16 text-center text-sm">
             {index} / {last}
           </span>
-          <Button variant="outline" size="sm" aria-label="Tới một nước" disabled={index === last} onClick={() => go(index + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Tới một nước"
+            disabled={index === last}
+            onClick={() => go(index + 1)}
+          >
             <ChevronRight className="size-4" />
           </Button>
-          <Button variant="outline" size="sm" aria-label="Đến cuối" disabled={index === last} onClick={() => go(last)}>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Đến cuối"
+            disabled={index === last}
+            onClick={() => go(last)}
+          >
             <ChevronLast className="size-4" />
           </Button>
         </div>

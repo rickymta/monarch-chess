@@ -29,7 +29,10 @@ import { UsersPage } from "@/pages/users/users-page";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
 
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet, errorComponent: RouteError });
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: Outlet,
+  errorComponent: RouteError,
+});
 
 const layoutRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -49,11 +52,7 @@ const page = (path: string, min: Role, element: ReactNode) =>
   createRoute({
     getParentRoute: () => layoutRoute,
     path,
-    component: () => (
-      <RoleGate min={min}>
-        {element}
-      </RoleGate>
-    ),
+    component: () => <RoleGate min={min}>{element}</RoleGate>,
   });
 
 const routeTree = rootRoute.addChildren([
@@ -91,10 +90,7 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 /** The router owns the query client and transport so guards and hooks share one cache. */
-export function createAppRouter(
-  history?: RouterHistory,
-  deps: Partial<RouterContext> = {},
-) {
+export function createAppRouter(history?: RouterHistory, deps: Partial<RouterContext> = {}) {
   return createRouter({
     routeTree,
     basepath: "/admin",

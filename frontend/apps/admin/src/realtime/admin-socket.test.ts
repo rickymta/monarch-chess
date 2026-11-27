@@ -50,7 +50,11 @@ it("opens with a ticket and reports adminStats frames", async () => {
   });
   socket.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, frame)) } as MessageEvent);
   expect(onStats).toHaveBeenCalledTimes(1);
-  expect(onStats.mock.calls[0]![0]).toMatchObject({ onlineUsers: 7, activeGames: 3, queueLength: 2 });
+  expect(onStats.mock.calls[0]![0]).toMatchObject({
+    onlineUsers: 7,
+    activeGames: 3,
+    queueLength: 2,
+  });
   close();
   expect(socket.closed).toBe(true);
 });
@@ -79,7 +83,11 @@ it("reconnects after one second when the socket drops", async () => {
 });
 
 it("does not reconnect after being closed", async () => {
-  const close = connectAdminSocket(transport, () => {}, () => {});
+  const close = connectAdminSocket(
+    transport,
+    () => {},
+    () => {},
+  );
   await vi.advanceTimersByTimeAsync(0);
   const socket = FakeSocket.all[0]!;
   close();
@@ -98,7 +106,11 @@ it("stops retrying when the ticket is refused as Unauthenticated", async () => {
       },
     });
   });
-  connectAdminSocket(denied, () => {}, () => {});
+  connectAdminSocket(
+    denied,
+    () => {},
+    () => {},
+  );
   await vi.advanceTimersByTimeAsync(30_000);
   expect(calls).toBe(1);
   expect(FakeSocket.all).toHaveLength(0);

@@ -16,9 +16,19 @@ describe("query client", () => {
   it("invalidates getMe when a query or mutation fails as unauthenticated", () => {
     const client = createQueryClient();
     const spy = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
-    client.getQueryCache().config.onError?.(new ConnectError("x", Code.Unauthenticated), {} as never);
+    client
+      .getQueryCache()
+      .config.onError?.(new ConnectError("x", Code.Unauthenticated), {} as never);
     expect(spy).toHaveBeenCalledTimes(1);
-    client.getMutationCache().config.onError?.(new ConnectError("x", Code.Unauthenticated), undefined, undefined, {} as never, {} as never);
+    client
+      .getMutationCache()
+      .config.onError?.(
+        new ConnectError("x", Code.Unauthenticated),
+        undefined,
+        undefined,
+        {} as never,
+        {} as never,
+      );
     expect(spy).toHaveBeenCalledTimes(2);
     client.getQueryCache().config.onError?.(new ConnectError("x", Code.NotFound), {} as never);
     expect(spy).toHaveBeenCalledTimes(2);

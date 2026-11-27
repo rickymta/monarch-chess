@@ -33,7 +33,8 @@ afterEach(() => vi.unstubAllGlobals());
 it("loads the dashboard, then follows pushed frames and the socket state", async () => {
   const transport = createRouterTransport(({ service }) => {
     service(AdminStatsService, {
-      getDashboard: () => create(GetDashboardResponseSchema, { onlineUsers: 4, activeGames: 2, queueLength: 1 }),
+      getDashboard: () =>
+        create(GetDashboardResponseSchema, { onlineUsers: 4, activeGames: 2, queueLength: 1 }),
     });
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
   });
@@ -54,9 +55,14 @@ it("loads the dashboard, then follows pushed frames and the socket state", async
   const frame = create(ServerEventSchema, {
     topic: "admin",
     seq: 1n,
-    payload: { case: "adminStats", value: create(AdminStatsSchema, { onlineUsers: 9, activeGames: 5, queueLength: 3 }) },
+    payload: {
+      case: "adminStats",
+      value: create(AdminStatsSchema, { onlineUsers: 9, activeGames: 5, queueLength: 3 }),
+    },
   });
-  act(() => socket.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, frame)) } as MessageEvent));
+  act(() =>
+    socket.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, frame)) } as MessageEvent),
+  );
   expect(result.current.stats).toMatchObject({ onlineUsers: 9, activeGames: 5, queueLength: 3 });
 
   act(() => socket.onclose?.());

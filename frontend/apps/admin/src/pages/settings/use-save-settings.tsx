@@ -30,7 +30,10 @@ export function SaveBar({ entries, error }: Props) {
       reason,
     });
     await queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({ schema: AdminSettingsService.method.getSettings, cardinality: undefined }),
+      queryKey: createConnectQueryKey({
+        schema: AdminSettingsService.method.getSettings,
+        cardinality: undefined,
+      }),
     });
     toast.show("Đã lưu cài đặt", "success");
   };

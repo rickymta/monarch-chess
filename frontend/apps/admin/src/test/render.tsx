@@ -1,5 +1,11 @@
 import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError, createRouterTransport, type ConnectRouter, type Transport } from "@connectrpc/connect";
+import {
+  Code,
+  ConnectError,
+  createRouterTransport,
+  type ConnectRouter,
+  type Transport,
+} from "@connectrpc/connect";
 import {
   AccountService,
   AdminStatsService,
