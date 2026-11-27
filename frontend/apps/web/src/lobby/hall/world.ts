@@ -1,0 +1,801 @@
+import {
+  AmbientLight,
+  BoxGeometry,
+  Box3,
+  CanvasTexture,
+  CircleGeometry,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DirectionalLight,
+  Fog,
+  Group,
+  HemisphereLight,
+  MOUSE,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PCFShadowMap,
+  PerspectiveCamera,
+  Plane,
+  PlaneGeometry,
+  PointLight,
+  Raycaster,
+  RepeatWrapping,
+  RingGeometry,
+  Scene,
+  SRGBColorSpace,
+  TOUCH,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  type BufferGeometry,
+  type Material,
+  type Texture,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { PieceCode } from "@/catalog/types";
+import { buildTemplates, loadModel, type PieceResources } from "@/board/three/pieces";
+import type { AvatarLook } from "../avatar";
+import { HALL, zoneAt, type LobbyZone } from "../zones";
+import { createCharacter } from "./character";
+import {
+  clampToHall,
+  isTap,
+  keyToDir,
+  moveVector,
+  resolveObstacles,
+  steerAround,
+  angleDelta,
+  zoneViewYaw,
+  stepToward,
+  type Dir,
+  type Keys,
+  type Obstacle,
+  type PointerSample,
+} from "./controls";
+import { buildProp, PAD_HEIGHT } from "./props";
+
+export interface HallOptions {
+  zones: readonly LobbyZone[];
+  look: AvatarLook;
+  playerName: string;
+  /** Optional catalog piece model for the centre statue (king). */
+  statue?: { url: string; nodes: Record<PieceCode, string> };
+  quality: "low" | "high";
+  onZoneChange(id: string | null): void;
+  /** Each drawn frame: CSS-pixel positions (relative to host) of zone labels and the player's name tag; null when off-screen or behind the camera. */
+  onOverlay(frame: {
+    zones: Record<string, { x: number; y: number } | null>;
+    player: { x: number; y: number } | null;
+  }): void;
+  /** The GPU dropped the WebGL context (the hall stops drawing). */
+  onContextLost?(): void;
+}
+
+export interface HallHandle {
+  setLook(look: AvatarLook): void;
+  walkTo(zoneId: string): void;
+  /**
+   * CSS pixels of the hall covered by an overlay on the right (desktop drawer) and bottom
+   * (mobile sheet). The view slides so the player stays centred in the uncovered part.
+   */
+  setInset(right: number, bottom: number): void;
+  focus(): void;
+  dispose(): void;
+}
+
+/** Units: 1 = 1 metre-ish; the character is 1.75 tall. Everything below is in those units. */
+const SPEED = 4.2;
+const PLAYER_RADIUS = 0.45;
+const STATUE = { x: 0, z: -4, plinthRadius: 1.0 } as const;
+const CAMERA = {
+  fov: 45,
+  start: 13,
+  startPolar: 0.82,
+  min: 6,
+  max: 20,
+  minPolar: 0.45,
+  maxPolar: 1.2,
+} as const;
+const TARGET_HEIGHT = 1.2;
+const IDLE_FRAME_MS = 66;
+const LABEL_Y = 3.4;
+const HEAD_Y = 2.2;
+const ARIA_LABEL =
+  "Đại sảnh 3D. Dùng phím W A S D hoặc mũi tên để đi, bấm lên sàn để đi tới, kéo chuột phải để xoay camera.";
+
+const floorPlane = new Plane(new Vector3(0, 1, 0), 0);
+
+function lighten(hex: number, k: number): number {
+  return new Color(hex).lerp(new Color(0xffffff), k).getHex();
+}
+
+function floorTexture(): CanvasTexture {
+  const size = 512;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  if (g) {
+    const half = size / 2;
+    for (let y = 0; y < 2; y++) {
+      for (let x = 0; x < 2; x++) {
+        g.fillStyle = (x + y) % 2 === 0 ? "#16282a" : "#112022";
+        g.fillRect(x * half, y * half, half, half);
+      }
+    }
+    g.strokeStyle = "#23403f";
+    g.lineWidth = 3;
+    g.strokeRect(1.5, 1.5, half - 3, half - 3);
+    g.strokeRect(half + 1.5, half + 1.5, half - 3, half - 3);
+    g.strokeStyle = "#1c3535";
+    g.lineWidth = 2;
+    g.strokeRect(half + 1.5, 1.5, half - 3, half - 3);
+    g.strokeRect(1.5, half + 1.5, half - 3, half - 3);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set((HALL.halfWidth * 2) / 4, (HALL.halfDepth * 2) / 4);
+  t.anisotropy = 4;
+  return t;
+}
+
+function shouldIgnoreKeys(e: KeyboardEvent, host: HTMLElement): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return true;
+  const t = e.target;
+  if (!(t instanceof HTMLElement)) return !(t === document || t === window);
+  if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return true;
+  if (t.closest("[data-hall-ignore-keys]")) return true;
+  return !(t === document.body || host.contains(t));
+}
+
+export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<HallHandle> {
+  const high = opts.quality === "high";
+  const renderer = new WebGLRenderer({
+    antialias: high,
+    powerPreference: "high-performance",
+  });
+  const canvas = renderer.domElement;
+  const maxPixelRatio = high ? 2 : 1.5;
+
+  // Everything created below is registered here and freed in dispose().
+  const geos: BufferGeometry[] = [];
+  const mats: Material[] = [];
+  const texs: Texture[] = [];
+  const geo = <G extends BufferGeometry>(g: G) => (geos.push(g), g);
+  const mat = <M extends Material>(m: M) => (mats.push(m), m);
+
+  const scene = new Scene();
+  scene.background = new Color(0x0a1213);
+  scene.fog = new Fog(0x0a1213, 28, 75);
+
+  const camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 140);
+  const controls = new OrbitControls(camera, canvas);
+  controls.mouseButtons = { LEFT: null, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
+  controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_ROTATE };
+  controls.enablePan = false;
+  controls.enableDamping = false;
+  controls.rotateSpeed = 0.6;
+  controls.minDistance = CAMERA.min;
+  controls.maxDistance = CAMERA.max;
+  controls.minPolarAngle = CAMERA.minPolar;
+  controls.maxPolarAngle = CAMERA.maxPolar;
+  controls.target.set(0, TARGET_HEIGHT, 0);
+  camera.position.set(
+    0,
+    TARGET_HEIGHT + CAMERA.start * Math.cos(CAMERA.startPolar),
+    CAMERA.start * Math.sin(CAMERA.startPolar),
+  );
+  controls.update();
+
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label", ARIA_LABEL);
+  canvas.setAttribute("role", "application");
+  canvas.style.cssText = "display:block;width:100%;height:100%;outline:none;touch-action:none";
+  host.prepend(canvas);
+
+  if (high) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+  }
+
+  // ---- Lights -------------------------------------------------------------------------------
+  scene.add(new HemisphereLight(0xcfe8e4, 0x182321, 1.05));
+  scene.add(new AmbientLight(0x6f8f8c, 0.25));
+  const sun = new DirectionalLight(0xffefd2, 2.1);
+  sun.position.set(8, 16, 6);
+  if (high) {
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    const s = 13;
+    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 50 });
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
+  }
+  scene.add(sun, sun.target);
+  const statueLight = new PointLight(0xffd9a3, 15, 12, 1.6);
+  statueLight.position.set(STATUE.x, 4.5, STATUE.z);
+  const portalLight = new PointLight(0x5fd6b8, 14, 12, 1.8);
+  portalLight.position.set(0, 4.2, -9);
+  scene.add(statueLight, portalLight);
+
+  // ---- Floor, rail, columns -----------------------------------------------------------------
+  const floorTex = floorTexture();
+  texs.push(floorTex);
+  const floor = new Mesh(
+    geo(new PlaneGeometry(HALL.halfWidth * 2, HALL.halfDepth * 2)),
+    mat(new MeshStandardMaterial({ map: floorTex, roughness: 0.55, metalness: 0.12 })),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = high;
+  scene.add(floor);
+
+  const inlay = mat(new MeshBasicMaterial({ color: 0xb8924a, transparent: true, opacity: 0.55 }));
+  const ring = new Mesh(geo(new RingGeometry(3.3, 3.45, 64)), inlay);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(STATUE.x, 0.015, STATUE.z);
+  scene.add(ring);
+  const borderLong = geo(new PlaneGeometry(HALL.halfWidth * 2 - 2, 0.12));
+  const borderShort = geo(new PlaneGeometry(0.12, HALL.halfDepth * 2 - 2));
+  for (const [g, x, z] of [
+    [borderLong, 0, -(HALL.halfDepth - 1)],
+    [borderLong, 0, HALL.halfDepth - 1],
+    [borderShort, -(HALL.halfWidth - 1), 0],
+    [borderShort, HALL.halfWidth - 1, 0],
+  ] as const) {
+    const m = new Mesh(g, inlay);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.015, z);
+    scene.add(m);
+  }
+
+  const obstacles: Obstacle[] = [];
+  const railMat = mat(new MeshStandardMaterial({ color: 0x1b2c2d, roughness: 0.8 }));
+  const railCap = mat(new MeshBasicMaterial({ color: 0xb8924a }));
+  const railX = geo(new BoxGeometry(0.3, 0.7, HALL.halfDepth * 2 + 0.6));
+  const railZ = geo(new BoxGeometry(HALL.halfWidth * 2 + 0.6, 0.7, 0.3));
+  const capX = geo(new BoxGeometry(0.32, 0.05, HALL.halfDepth * 2 + 0.6));
+  const capZ = geo(new BoxGeometry(HALL.halfWidth * 2 + 0.6, 0.05, 0.32));
+  for (const s of [-1, 1]) {
+    const rx = new Mesh(railX, railMat);
+    rx.position.set(s * (HALL.halfWidth + 0.15), 0.35, 0);
+    const cx = new Mesh(capX, railCap);
+    cx.position.set(s * (HALL.halfWidth + 0.15), 0.72, 0);
+    const rz = new Mesh(railZ, railMat);
+    rz.position.set(0, 0.35, s * (HALL.halfDepth + 0.15));
+    const cz = new Mesh(capZ, railCap);
+    cz.position.set(0, 0.72, s * (HALL.halfDepth + 0.15));
+    scene.add(rx, cx, rz, cz);
+  }
+
+  const colMat = mat(
+    new MeshStandardMaterial({ color: 0x2a3b3c, roughness: 0.7, flatShading: true }),
+  );
+  const colShaft = geo(new CylinderGeometry(0.42, 0.5, 5.2, 10));
+  const colBase = geo(new BoxGeometry(1.5, 0.35, 1.5));
+  const colTop = geo(new BoxGeometry(1.4, 0.3, 1.4));
+  const colSpots: [number, number][] = [
+    ...[-12, 0, 12].flatMap((z): [number, number][] => [
+      [-17.8, z],
+      [17.8, z],
+    ]),
+    ...[-7, 7].flatMap((x): [number, number][] => [
+      [x, -13.8],
+      [x, 13.8],
+    ]),
+  ];
+  for (const [x, z] of colSpots) {
+    const g = new Group();
+    const shaft = new Mesh(colShaft, colMat);
+    shaft.position.y = 2.95;
+    const base = new Mesh(colBase, colMat);
+    base.position.y = 0.175;
+    const top = new Mesh(colTop, colMat);
+    top.position.y = 5.7;
+    shaft.castShadow = high;
+    g.add(shaft, base, top);
+    g.position.set(x, 0, z);
+    scene.add(g);
+    obstacles.push({ x, z, r: 0.75 });
+  }
+
+  // ---- Zones --------------------------------------------------------------------------------
+  const props: { dispose(): void }[] = [];
+  const centreDisc = geo(new CircleGeometry(1.05, 28));
+  for (const zone of opts.zones) {
+    const [cx, cz] = zone.center;
+    const [w, d] = zone.size;
+    const pad = new Mesh(
+      geo(new BoxGeometry(w, PAD_HEIGHT, d)),
+      mat(new MeshStandardMaterial({ color: zone.color, roughness: 0.6, metalness: 0.08 })),
+    );
+    pad.position.set(cx, PAD_HEIGHT / 2, cz);
+    pad.receiveShadow = high;
+    scene.add(pad);
+    const edge = mat(new MeshBasicMaterial({ color: lighten(zone.color, 0.45) }));
+    const strips: [number, number, number, number][] = [
+      [w, 0.14, cx, cz - d / 2 + 0.07],
+      [w, 0.14, cx, cz + d / 2 - 0.07],
+      [0.14, d, cx - w / 2 + 0.07, cz],
+      [0.14, d, cx + w / 2 - 0.07, cz],
+    ];
+    for (const [sw, sd, x, z] of strips) {
+      const s = new Mesh(geo(new PlaneGeometry(sw, sd)), edge);
+      s.rotation.x = -Math.PI / 2;
+      s.position.set(x, PAD_HEIGHT + 0.01, z);
+      scene.add(s);
+    }
+    const disc = new Mesh(
+      centreDisc,
+      mat(
+        new MeshBasicMaterial({
+          color: lighten(zone.color, 0.5),
+          transparent: true,
+          opacity: 0.28,
+        }),
+      ),
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(cx, PAD_HEIGHT + 0.012, cz);
+    scene.add(disc);
+
+    const prop = buildProp(zone.prop, zone);
+    prop.group.traverse((o) => {
+      (o as Mesh).castShadow = high && (o as Mesh).castShadow;
+    });
+    scene.add(prop.group);
+    obstacles.push(...prop.obstacles);
+    props.push(prop);
+  }
+
+  // ---- Centre statue ------------------------------------------------------------------------
+  const plinthMat = mat(
+    new MeshStandardMaterial({ color: 0x2c3a3b, roughness: 0.5, metalness: 0.2 }),
+  );
+  const plinth = new Mesh(geo(new CylinderGeometry(1.0, 1.2, 0.7, 20)), plinthMat);
+  plinth.position.set(STATUE.x, 0.35, STATUE.z);
+  plinth.castShadow = high;
+  plinth.receiveShadow = high;
+  const plinthTop = new Mesh(
+    geo(new CylinderGeometry(1.05, 1.05, 0.08, 20)),
+    mat(new MeshStandardMaterial({ color: 0xb8924a, roughness: 0.35, metalness: 0.6 })),
+  );
+  plinthTop.position.set(STATUE.x, 0.74, STATUE.z);
+  scene.add(plinth, plinthTop);
+  obstacles.push({ x: STATUE.x, z: STATUE.z, r: 1.25 });
+
+  const statueHolder = new Group();
+  statueHolder.position.set(STATUE.x, 0.78, STATUE.z);
+  scene.add(statueHolder);
+  let statueResources: PieceResources | undefined;
+  let disposed = false;
+
+  function addObelisk() {
+    const gold = mat(
+      new MeshStandardMaterial({
+        color: 0xe0b44c,
+        roughness: 0.3,
+        metalness: 0.7,
+        flatShading: true,
+      }),
+    );
+    const stone = mat(
+      new MeshStandardMaterial({ color: 0x3a4c4d, roughness: 0.6, flatShading: true }),
+    );
+    const shaft = new Mesh(geo(new CylinderGeometry(0.3, 0.55, 2.2, 4)), stone);
+    shaft.position.y = 1.1;
+    shaft.rotation.y = Math.PI / 4;
+    const band = new Mesh(geo(new CylinderGeometry(0.34, 0.34, 0.14, 12)), gold);
+    band.position.y = 2.28;
+    statueHolder.add(shaft, band);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new Mesh(geo(new ConeGeometry(0.07, 0.34, 4)), gold);
+      spike.position.set(Math.sin(a) * 0.26, 2.52, Math.cos(a) * 0.26);
+      statueHolder.add(spike);
+    }
+  }
+
+  if (opts.statue) {
+    const { url, nodes } = opts.statue;
+    // Never blocks startup: the statue is added when (and if) the model arrives.
+    loadModel(url)
+      .then((src) => {
+        if (disposed) return;
+        const set = buildTemplates(src, nodes, ["wk"]);
+        const king = set.templates.wk;
+        if (!king) {
+          addObelisk();
+          return;
+        }
+        statueResources = set.resources;
+        const inst = king.clone(true);
+        const box = new Box3().setFromObject(inst);
+        const h = box.max.y - box.min.y;
+        const k = h > 0 ? 3.1 / h : 3;
+        inst.scale.multiplyScalar(k);
+        inst.traverse((o) => {
+          (o as Mesh).castShadow = high;
+        });
+        statueHolder.add(inst);
+        needsDraw = true;
+        kick();
+      })
+      .catch(() => {
+        if (!disposed) {
+          addObelisk();
+          needsDraw = true;
+          kick();
+        }
+      });
+  } else {
+    addObelisk();
+  }
+
+  // ---- Character and move marker ------------------------------------------------------------
+  const character = createCharacter(opts.look);
+  character.root.rotation.y = Math.PI;
+  character.root.traverse((o) => {
+    (o as Mesh).castShadow = high && (o as Mesh).castShadow;
+  });
+  scene.add(character.root);
+
+  const markerMat = mat(
+    new MeshBasicMaterial({ color: 0xf1d79a, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  const marker = new Mesh(geo(new RingGeometry(0.28, 0.4, 24)), markerMat);
+  marker.rotation.x = -Math.PI / 2;
+  marker.visible = false;
+  marker.renderOrder = 2;
+  scene.add(marker);
+
+  // ---- State --------------------------------------------------------------------------------
+  const pos = { x: 0, z: 0 };
+  let facing = Math.PI;
+  let target: { x: number; z: number } | null = null;
+  let markerAge = 1;
+  let markerFade = 0;
+  let stuck = 0;
+  let speedNow = 0;
+  let zoneId: string | null = null;
+  const keys: Keys = { forward: false, back: false, left: false, right: false };
+
+  let needsDraw = true;
+  let interacting = false;
+  /** Yaw the camera is turning to after a click/zone walk; null when the player steers it. */
+  let camGoal: number | null = null;
+  let width = 1;
+  let height = 1;
+  const inset = { x: 0, y: 0, goalX: 0, goalY: 0 };
+  const applyInset = () => {
+    if (inset.x === 0 && inset.y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(width, height, inset.x / 2, inset.y / 2, width, height);
+  };
+
+  const camYaw = () =>
+    Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+
+  function setTarget(x: number, z: number) {
+    const c = clampToHall(x, z, PLAYER_RADIUS);
+    const p = resolveObstacles(c.x, c.z, PLAYER_RADIUS, obstacles);
+    target = p;
+    stuck = 0;
+    markerAge = 0;
+    markerFade = 1;
+    marker.position.set(p.x, 0.03, p.z);
+    marker.visible = true;
+    needsDraw = true;
+    kick();
+  }
+
+  // ---- Input --------------------------------------------------------------------------------
+  const clearKeys = () => {
+    keys.forward = keys.back = keys.left = keys.right = false;
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const dir = keyToDir(e.code);
+    if (!dir || shouldIgnoreKeys(e, host)) return;
+    e.preventDefault();
+    keys[dir as Dir] = true;
+    target = null;
+    camGoal = null;
+    needsDraw = true;
+    kick();
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    const dir = keyToDir(e.code);
+    if (dir) keys[dir as Dir] = false;
+  };
+  const onVisibility = () => {
+    if (document.hidden) clearKeys();
+    updateRunning();
+  };
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", clearKeys);
+  document.addEventListener("visibilitychange", onVisibility);
+
+  const raycaster = new Raycaster();
+  const ndc = new Vector2();
+  const hit = new Vector3();
+  let down: (PointerSample & { button: number; id: number }) | null = null;
+  const onPointerDown = (e: PointerEvent) => {
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, id: e.pointerId };
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    const d = down;
+    down = null;
+    if (!d || d.id !== e.pointerId || d.button !== 0) return;
+    if (!isTap(d, { x: e.clientX, y: e.clientY, t: performance.now() })) return;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    if (raycaster.ray.intersectPlane(floorPlane, hit)) setTarget(hit.x, hit.z);
+  };
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", () => (down = null));
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    opts.onContextLost?.();
+  };
+  canvas.addEventListener("webglcontextlost", onContextLost);
+
+  controls.addEventListener("change", () => (needsDraw = true));
+  controls.addEventListener("start", () => {
+    interacting = true;
+    camGoal = null;
+    kick();
+  });
+  controls.addEventListener("end", () => (interacting = false));
+
+  // ---- Size ---------------------------------------------------------------------------------
+  const resize = () => {
+    width = Math.max(1, host.clientWidth);
+    height = Math.max(1, host.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    applyInset();
+    camera.updateProjectionMatrix();
+    needsDraw = true;
+    kick();
+  };
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : undefined;
+  ro?.observe(host);
+
+  // ---- Loop ---------------------------------------------------------------------------------
+  let visible = true;
+  const io =
+    typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((entries) => {
+          visible = entries[entries.length - 1]?.isIntersecting ?? true;
+          updateRunning();
+        })
+      : undefined;
+  io?.observe(host);
+
+  let raf = 0;
+  let running = true;
+  let last = performance.now();
+  let lastDraw = 0;
+  let acc = 0;
+  const v3 = new Vector3();
+
+  function kick() {
+    if (running && !raf && !disposed) raf = requestAnimationFrame(frame);
+  }
+  function updateRunning() {
+    running = !document.hidden && visible;
+    if (!running) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else if (!raf) {
+      last = performance.now();
+      needsDraw = true;
+      kick();
+    }
+  }
+
+  function project(x: number, y: number, z: number) {
+    v3.set(x, y, z).project(camera);
+    if (v3.z > 1) return null;
+    const px = (v3.x * 0.5 + 0.5) * width;
+    const py = (-v3.y * 0.5 + 0.5) * height;
+    if (px < -80 || px > width + 80 || py < -80 || py > height + 80) return null;
+    return { x: px, y: py };
+  }
+
+  function frame(now: number) {
+    raf = 0;
+    if (disposed || !running) return;
+    // Capped so a stalled tab does not teleport the player; 0.1 keeps slow phones at full speed.
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    acc += dt;
+
+    // Movement.
+    const dir = moveVector(keys, camYaw());
+    let dx = 0;
+    let dz = 0;
+    let want = false;
+    if (dir.x !== 0 || dir.z !== 0) {
+      dx = dir.x;
+      dz = dir.z;
+      want = true;
+    } else if (target) {
+      // Bend the path around the statue, columns and props instead of walking into them.
+      const goal = steerAround(pos, target, PLAYER_RADIUS, obstacles);
+      const s = stepToward(pos, goal, SPEED * dt);
+      const len = Math.hypot(s.dx, s.dz);
+      if (len > 1e-6) {
+        dx = s.dx / len;
+        dz = s.dz / len;
+        want = true;
+      }
+      if (s.arrived && goal === target) target = null;
+    }
+    let moved = 0;
+    if (want && dt > 0) {
+      const toTarget = target ? Math.hypot(target.x - pos.x, target.z - pos.z) : Infinity;
+      const step = Math.min(SPEED * dt, toTarget);
+      const c = clampToHall(pos.x + dx * step, pos.z + dz * step, PLAYER_RADIUS);
+      const p = resolveObstacles(c.x, c.z, PLAYER_RADIUS, obstacles);
+      const q = clampToHall(p.x, p.z, PLAYER_RADIUS);
+      moved = Math.hypot(q.x - pos.x, q.z - pos.z);
+      pos.x = q.x;
+      pos.z = q.z;
+      facing = Math.atan2(dx, dz);
+      // Give up on a click target the player keeps pushing against.
+      if (target && moved < step * 0.3) {
+        stuck += dt;
+        if (stuck > 0.35) target = null;
+      } else stuck = 0;
+    }
+    speedNow = dt > 0 ? moved / dt : 0;
+    character.root.position.set(pos.x, 0, pos.z);
+
+    const id = zoneAt(pos.x, pos.z, opts.zones)?.id ?? null;
+    if (id !== zoneId) {
+      zoneId = id;
+      opts.onZoneChange(id);
+      // Walking in by click: swing the camera round to face the zone's props. Never while the
+      // keys steer, since they move relative to the camera.
+      const zone = id && target ? opts.zones.find((z) => z.id === id) : undefined;
+      if (zone) camGoal = zoneViewYaw(zone.center);
+    }
+
+    // Camera follows the character, keeping its offset.
+    const k = 1 - Math.exp(-9 * dt);
+    const fx = (pos.x - controls.target.x) * k;
+    const fy = (TARGET_HEIGHT - controls.target.y) * k;
+    const fz = (pos.z - controls.target.z) * k;
+    const following = Math.abs(fx) + Math.abs(fz) > 1e-4;
+    if (following) {
+      controls.target.x += fx;
+      controls.target.y += fy;
+      controls.target.z += fz;
+      camera.position.x += fx;
+      camera.position.y += fy;
+      camera.position.z += fz;
+    }
+    let turning = false;
+    if (camGoal !== null) {
+      const d = angleDelta(camYaw(), camGoal);
+      if (Math.abs(d) < 0.004) camGoal = null;
+      else {
+        const step = d * (1 - Math.exp(-3.2 * dt));
+        const ox = camera.position.x - controls.target.x;
+        const oz = camera.position.z - controls.target.z;
+        const cos = Math.cos(step);
+        const sin = Math.sin(step);
+        camera.position.x = controls.target.x + ox * cos + oz * sin;
+        camera.position.z = controls.target.z + oz * cos - ox * sin;
+        turning = true;
+      }
+    }
+    if (inset.x !== inset.goalX || inset.y !== inset.goalY) {
+      const ki = 1 - Math.exp(-8 * dt);
+      inset.x += (inset.goalX - inset.x) * ki;
+      inset.y += (inset.goalY - inset.y) * ki;
+      if (Math.abs(inset.goalX - inset.x) < 0.5) inset.x = inset.goalX;
+      if (Math.abs(inset.goalY - inset.y) < 0.5) inset.y = inset.goalY;
+      applyInset();
+      camera.updateProjectionMatrix();
+      turning = true;
+    }
+    controls.update();
+
+    // Marker: pulses while walking to a click target, fades out after arrival.
+    if (marker.visible) {
+      markerAge += dt;
+      markerFade = target ? 1 : Math.max(0, markerFade - dt * 2.5);
+      markerMat.opacity = 0.9 * markerFade;
+      marker.scale.setScalar(1 + 0.12 * Math.sin(markerAge * 8));
+      if (markerFade <= 0) marker.visible = false;
+    }
+    const markerActive = marker.visible;
+
+    const active =
+      want || moved > 0 || following || turning || interacting || markerActive || needsDraw;
+    if (!active && now - lastDraw < IDLE_FRAME_MS) {
+      kick();
+      return;
+    }
+
+    character.faceToward(facing, acc);
+    character.update(acc, speedNow);
+    acc = 0;
+    lastDraw = now;
+    needsDraw = false;
+
+    if (high) {
+      sun.target.position.set(pos.x, 0, pos.z);
+      sun.position.set(pos.x + 8, 16, pos.z + 6);
+    }
+    renderer.render(scene, camera);
+
+    const zonesOut: Record<string, { x: number; y: number } | null> = {};
+    for (const z of opts.zones) zonesOut[z.id] = project(z.center[0], LABEL_Y, z.center[1]);
+    opts.onOverlay({ zones: zonesOut, player: project(pos.x, HEAD_Y, pos.z) });
+    kick();
+  }
+  resize();
+  kick();
+
+  return {
+    setLook(look) {
+      character.setLook(look);
+      character.root.traverse((o) => {
+        (o as Mesh).castShadow = high && (o as Mesh).castShadow;
+      });
+      needsDraw = true;
+      kick();
+    },
+    walkTo(id) {
+      const z = opts.zones.find((x) => x.id === id);
+      if (z) {
+        clearKeys();
+        setTarget(z.center[0], z.center[1]);
+      }
+    },
+    setInset(right, bottom) {
+      inset.goalX = Math.max(0, right);
+      inset.goalY = Math.max(0, bottom);
+      needsDraw = true;
+      kick();
+    },
+    focus() {
+      canvas.focus({ preventScroll: true });
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", clearKeys);
+      document.removeEventListener("visibilitychange", onVisibility);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      ro?.disconnect();
+      io?.disconnect();
+      controls.dispose();
+      character.dispose();
+      props.forEach((p) => p.dispose());
+      if (statueResources) {
+        statueResources.materials.forEach((m) => m.dispose());
+        statueResources.geometries.forEach((g) => g.dispose());
+        statueResources.textures.forEach((t) => t.dispose());
+      }
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+      texs.forEach((t) => t.dispose());
+      renderer.dispose();
+      canvas.remove();
+    },
+  };
+}

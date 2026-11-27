@@ -5,12 +5,15 @@ import {
   Color,
   GameSchema,
   GameService,
+  MatchmakingService,
   MeSchema,
   RealtimeService,
   UserSummarySchema,
 } from "@monarch/api";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { resetLookCache } from "@/lobby/avatar";
+import { LOBBY_ZONES } from "@/lobby/zones";
 import { renderApp } from "@/test/render";
 
 class FakeWebSocket {
@@ -210,4 +213,51 @@ it("shows the Vietnamese fallback when creating a room is refused without a mess
   fireEvent.click((await createCard()).getByRole("switch", { name: "Tính Elo" }));
   fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
   expect(await screen.findByText("Bạn không có quyền làm việc này")).toBeInTheDocument();
+});
+
+it("shows a section for every zone in the 2D lobby", async () => {
+  renderApp("/", transportWith(makeMe(true)));
+  expect(await screen.findByRole("heading", { level: 1, name: "Sảnh chờ" })).toBeInTheDocument();
+  for (const z of LOBBY_ZONES) {
+    expect(screen.getByRole("heading", { level: 2, name: z.title })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("navigation", { name: "Các khu" })).getByRole("link", {
+        name: z.title,
+      }),
+    ).toHaveAttribute("href", `#khu-${z.id}`);
+  }
+});
+
+it("shows 2v2 as coming soon and queues Rank as rated", async () => {
+  const joinQueue = vi.fn(() => ({}));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe: () => ({ me: makeMe(true) }) });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(MatchmakingService, { joinQueue });
+  });
+  renderApp("/", transport);
+  const card = within(await screen.findByRole("region", { name: "Ghép trận" }));
+  fireEvent.click(card.getByRole("tab", { name: "Đôi" }));
+  expect(card.getByText(/Sắp ra mắt/)).toBeInTheDocument();
+  expect(card.queryByRole("button", { name: /Tìm trận/ })).not.toBeInTheDocument();
+  fireEvent.click(card.getByRole("tab", { name: "Rank" }));
+  expect(card.queryByRole("switch", { name: "Tính Elo" })).not.toBeInTheDocument();
+  fireEvent.click(card.getByRole("button", { name: "Tìm trận Rank" }));
+  await waitFor(() =>
+    expect(joinQueue).toHaveBeenCalledWith(
+      expect.objectContaining({ rated: true }),
+      expect.anything(),
+    ),
+  );
+});
+
+it("saves a wardrobe change for the signed-in user", async () => {
+  window.localStorage.clear();
+  resetLookCache();
+  renderApp("/", transportWith(makeMe(true)));
+  const group = within(await screen.findByRole("radiogroup", { name: "Nhân vật" }));
+  fireEvent.click(group.getByRole("radio", { name: "Nữ" }));
+  expect(group.getByRole("radio", { name: "Nữ" })).toHaveAttribute("aria-checked", "true");
+  expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
+  expect(window.localStorage.getItem("monarch.lobbyAvatar.u1")).toContain('"nu"');
 });
