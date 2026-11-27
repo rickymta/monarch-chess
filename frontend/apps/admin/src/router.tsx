@@ -15,6 +15,8 @@ import { RoleGate } from "@/components/role-gate";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/role";
 import { DashboardPage } from "@/pages/dashboard";
+import { GameDetailPage } from "@/pages/games/game-detail";
+import { GamesPage } from "@/pages/games/games-page";
 import { LoginPage } from "@/pages/login";
 import { PlaceholderPage } from "@/pages/placeholder";
 import { UserDetailPage } from "@/pages/users/user-detail";
@@ -63,8 +65,8 @@ const routeTree = rootRoute.addChildren([
     }),
     page("/users", Role.MODERATOR, <UsersPage />),
     page("/users/$id", Role.MODERATOR, <UserDetailPage />),
-    page("/games", Role.MODERATOR, <PlaceholderPage title="Ván đấu" />),
-    page("/games/$id", Role.MODERATOR, <PlaceholderPage title="Chi tiết ván đấu" />),
+    page("/games", Role.MODERATOR, <GamesPage />),
+    page("/games/$id", Role.MODERATOR, <GameDetailPage />),
     page("/reports", Role.MODERATOR, <PlaceholderPage title="Báo cáo" />),
     page("/shop", Role.ADMIN, <PlaceholderPage title="Cửa hàng" />),
     page("/settings", Role.ADMIN, <PlaceholderPage title="Cài đặt" />),
