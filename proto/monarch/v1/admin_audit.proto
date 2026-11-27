@@ -32,11 +32,9 @@ message ListAuditLogRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.uuid = true
   ];
-  string action = 3;
-  string target_id = 4 [
-    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
-    (buf.validate.field).string.uuid = true
-  ];
+  string action = 3 [(buf.validate.field).string.max_len = 64];
+  // Free-form text id (item id, setting key, "system", "game_id:kind").
+  string target_id = 4 [(buf.validate.field).string.max_len = 128];
   google.protobuf.Timestamp from = 5;
   google.protobuf.Timestamp to = 6;
   string target_type = 7 [(buf.validate.field).string.max_len = 64];

@@ -1350,10 +1350,10 @@ const file_monarch_v1_admin_user_proto_rawDesc = "" +
 	"\tlifted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bliftedAt\x124\n" +
 	"\tlifted_by\x18\b \x01(\v2\x17.monarch.v1.UserSummaryR\bliftedBy\x12\x1f\n" +
 	"\vlift_reason\x18\t \x01(\tR\n" +
-	"liftReason\"\xa6\x01\n" +
+	"liftReason\"\xaf\x01\n" +
 	"\x10ListUsersRequest\x12+\n" +
-	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12\x14\n" +
-	"\x05query\x18\x02 \x01(\tR\x05query\x12.\n" +
+	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12\x1d\n" +
+	"\x05query\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\x05query\x12.\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x10.monarch.v1.RoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04role\x12\x1f\n" +
 	"\vbanned_only\x18\x04 \x01(\bR\n" +
 	"bannedOnly\"j\n" +

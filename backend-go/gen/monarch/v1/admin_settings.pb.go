@@ -459,9 +459,9 @@ var File_monarch_v1_admin_settings_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_settings_proto_rawDesc = "" +
 	"\n" +
 	"\x1fmonarch/v1/admin_settings.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x17monarch/v1/system.proto\"I\n" +
-	"\aSetting\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x17monarch/v1/system.proto\"R\n" +
+	"\aSetting\x12\x19\n" +
+	"\x03key\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value\"\x14\n" +
 	"\x12GetSettingsRequest\"F\n" +
 	"\x13GetSettingsResponse\x12/\n" +

@@ -19,7 +19,7 @@ service AdminSettingsService {
 // (time controls, win points, daily cap, disconnect timeout, first-move
 // timeout, matchmaking params, maintenance mode, announcement banner).
 message Setting {
-  string key = 1;
+  string key = 1 [(buf.validate.field).string.max_len = 64];
   google.protobuf.Value value = 2;
 }
 
