@@ -1,11 +1,35 @@
 import { Color, type Game } from "@monarch/api";
-import type { ReactNode } from "react";
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { Board2D } from "@/board/board-2d";
+import { BoardSwitch } from "@/board/board-switch";
 import { PromotionDialog } from "@/board/promotion-dialog";
-import type { Color as BoardColor } from "@/board/types";
+import type { BoardViewProps, Color as BoardColor } from "@/board/types";
 import { useBoardController } from "@/board/use-board-controller";
+import { type BoardMode, useBoardMode } from "@/board/use-board-mode";
 import { useBoardTheme } from "@/catalog/assets";
 import { Button } from "@/components/ui/button";
+
+// three.js lives in this chunk; it is only fetched when the 3D board is first shown.
+const Board3D = lazy(() => import("@/board/board-3d"));
+
+const BOARD_BOX =
+  "mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] rounded-md md:w-[min(100%,max(12rem,calc(100dvh-14rem)))]";
+
+/** Catches a failed 3D chunk load or WebGL start-up; the switch still leads back to 2D. */
+class Board3DBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className={`${BOARD_BOX} flex items-center justify-center bg-card p-4`}>
+        <p className="text-center text-sm text-destructive">Không tải được bàn cờ 3D</p>
+      </div>
+    );
+  }
+}
 
 export function toBoardColor(c: Color): BoardColor | undefined {
   return c === Color.WHITE ? "white" : c === Color.BLACK ? "black" : undefined;
@@ -19,13 +43,14 @@ interface Props {
   renderBar(color: Color): ReactNode;
 }
 
-/** Board column: far-side bar, board, near-side bar. Picks the renderer (2D only for now). */
+/** Board column: far-side bar, board, near-side bar. Picks the 2D or 3D renderer. */
 export function BoardView({ game, myColor, controllerProps, renderBar }: Props) {
   const theme = useBoardTheme(game.loadout?.board ?? "");
   const { view, pendingPromotion, choosePromotion, cancelPromotion, flip } = useBoardController({
     ...controllerProps,
     myColor: toBoardColor(myColor),
   });
+  const boardMode = useBoardMode();
   const lo = game.loadout;
   const whiteSet = lo?.whitePieces2d ?? "";
   const blackSet = lo?.blackPieces2d ?? "";
@@ -35,7 +60,8 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
     <div className="space-y-2">
       {renderBar(top)}
       {theme ? (
-        <Board2D
+        <BoardRenderer
+          mode={boardMode.mode}
           {...view}
           theme={theme}
           whiteSet2d={whiteSet}
@@ -47,11 +73,12 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
         <div
           role="status"
           aria-label="Đang tải bàn cờ"
-          className="mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] animate-pulse rounded-md bg-card md:w-[min(100%,max(12rem,calc(100dvh-14rem)))]"
+          className={`${BOARD_BOX} animate-pulse bg-card`}
         />
       )}
       {renderBar(bottom)}
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <BoardSwitch {...boardMode} />
         <Button variant="ghost" size="sm" onClick={flip}>
           Lật bàn
         </Button>
@@ -65,5 +92,16 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
         />
       ) : null}
     </div>
+  );
+}
+
+function BoardRenderer({ mode, ...props }: BoardViewProps & { mode: BoardMode }) {
+  if (mode === "2d") return <Board2D {...props} />;
+  return (
+    <Board3DBoundary>
+      <Suspense fallback={<Board2D {...props} />}>
+        <Board3D {...props} />
+      </Suspense>
+    </Board3DBoundary>
   );
 }

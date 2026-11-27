@@ -1,0 +1,101 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const KEY = "monarch.boardMode";
+
+function stubViewport(wide: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: query.includes("min-width") ? wide : false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+}
+
+function stubWebGL() {
+  vi.stubGlobal("WebGLRenderingContext", class {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    (() => ({})) as unknown as HTMLCanvasElement["getContext"],
+  );
+}
+
+/** Fresh module per test: WebGL detection is cached once per page. */
+async function load() {
+  vi.resetModules();
+  return (await import("./use-board-mode")).useBoardMode;
+}
+
+describe("useBoardMode", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("defaults to 3d on a wide viewport with WebGL", async () => {
+    stubViewport(true);
+    stubWebGL();
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    expect(result.current.webgl).toBe(true);
+    expect(result.current.mode).toBe("3d");
+  });
+
+  it("defaults to 2d on a narrow viewport", async () => {
+    stubViewport(false);
+    stubWebGL();
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    expect(result.current.mode).toBe("2d");
+  });
+
+  it("prefers the stored choice", async () => {
+    stubViewport(true);
+    stubWebGL();
+    localStorage.setItem(KEY, "2d");
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    expect(result.current.mode).toBe("2d");
+  });
+
+  it("persists setMode", async () => {
+    stubViewport(false);
+    stubWebGL();
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    act(() => result.current.setMode("3d"));
+    expect(result.current.mode).toBe("3d");
+    expect(localStorage.getItem(KEY)).toBe("3d");
+  });
+
+  it("is always 2d without WebGL, even if 3d was stored", async () => {
+    stubViewport(true);
+    localStorage.setItem(KEY, "3d");
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    expect(result.current.webgl).toBe(false);
+    expect(result.current.mode).toBe("2d");
+    act(() => result.current.setMode("3d"));
+    expect(result.current.mode).toBe("2d");
+  });
+
+  it("survives a throwing localStorage", async () => {
+    stubViewport(true);
+    stubWebGL();
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    expect(result.current.mode).toBe("3d");
+    act(() => result.current.setMode("2d"));
+    expect(result.current.mode).toBe("2d");
+  });
+});

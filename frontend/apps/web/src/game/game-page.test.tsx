@@ -233,3 +233,10 @@ it("offers a flip button that turns the board", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Lật bàn" }));
   expect(grid.querySelector("button")).toHaveAccessibleName("h1, Xe trắng");
 });
+
+it("uses the 2D board and hides the 2D/3D switch without WebGL", async () => {
+  setup(makeGame());
+  expect(await screen.findByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Kiểu bàn cờ" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "Bàn cờ 3D" })).toBeNull();
+});

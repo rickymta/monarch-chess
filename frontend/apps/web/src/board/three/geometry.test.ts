@@ -1,0 +1,114 @@
+import type { Square } from "chess.js";
+import { describe, expect, it } from "vitest";
+import type { PieceCode } from "@/catalog/types";
+import { diffPieces, fitScale, isClick, squareToWorld, worldToSquare } from "./geometry";
+
+describe("squareToWorld / worldToSquare", () => {
+  it("places a1 at the white-side corner and h8 opposite", () => {
+    expect(squareToWorld("a1")).toEqual({ x: -3.5, z: 3.5 });
+    expect(squareToWorld("h8")).toEqual({ x: 3.5, z: -3.5 });
+    expect(squareToWorld("e4")).toEqual({ x: 0.5, z: 0.5 });
+  });
+
+  it("maps world points back to squares", () => {
+    expect(worldToSquare(3.4, -3.6)).toBe("h8");
+    expect(worldToSquare(-3.5, 3.5)).toBe("a1");
+    expect(worldToSquare(0.01, 0.99)).toBe("e4");
+  });
+
+  it("returns undefined off the board", () => {
+    expect(worldToSquare(5, 0)).toBeUndefined();
+    expect(worldToSquare(0, -4.01)).toBeUndefined();
+    expect(worldToSquare(-4.2, 0)).toBeUndefined();
+  });
+
+  it("round-trips every square", () => {
+    for (const f of "abcdefgh") {
+      for (let r = 1; r <= 8; r++) {
+        const sq = `${f}${r}` as Square;
+        const { x, z } = squareToWorld(sq);
+        expect(worldToSquare(x, z)).toBe(sq);
+      }
+    }
+  });
+});
+
+describe("fitScale", () => {
+  it("shrinks a wide footprint to 0.8 and lifts the base onto the board", () => {
+    const r = fitScale({ min: { x: -0.5, y: -0.1, z: -0.5 }, max: { x: 0.5, y: 1, z: 0.5 } });
+    expect(r.scale).toBeCloseTo(0.8);
+    expect(r.yOffset).toBeCloseTo(0.08);
+  });
+
+  it("never upscales above 1.25", () => {
+    const r = fitScale({ min: { x: -0.22, y: 0, z: -0.22 }, max: { x: 0.22, y: 0.6, z: 0.22 } });
+    expect(r.scale).toBe(1.25);
+    expect(r.yOffset).toBeCloseTo(0);
+  });
+
+  it("uses the larger of width and depth", () => {
+    const r = fitScale({ min: { x: -0.2, y: 0.1, z: -0.4 }, max: { x: 0.2, y: 1, z: 0.4 } });
+    expect(r.scale).toBeCloseTo(1);
+    expect(r.yOffset).toBeCloseTo(-0.1);
+  });
+
+  it("falls back to identity for an empty box", () => {
+    const r = fitScale({
+      min: { x: Infinity, y: Infinity, z: Infinity },
+      max: { x: -Infinity, y: -Infinity, z: -Infinity },
+    });
+    expect(r).toEqual({ scale: 1, yOffset: 0 });
+  });
+});
+
+describe("isClick", () => {
+  const down = { x: 100, y: 100, t: 1000 };
+  it("accepts a short, still press", () => {
+    expect(isClick(down, { x: 103, y: 104, t: 1200 })).toBe(true);
+  });
+  it("rejects a drag", () => {
+    expect(isClick(down, { x: 106, y: 100, t: 1100 })).toBe(false);
+  });
+  it("rejects a long press", () => {
+    expect(isClick(down, { x: 100, y: 100, t: 1301 })).toBe(false);
+  });
+});
+
+function pos(entries: Record<string, PieceCode>): Map<Square, PieceCode> {
+  return new Map(Object.entries(entries) as [Square, PieceCode][]);
+}
+
+describe("diffPieces", () => {
+  it("keeps unchanged pieces and slides a moved one", () => {
+    const d = diffPieces(pos({ e2: "wp", e8: "bk" }), pos({ e4: "wp", e8: "bk" }));
+    expect(d.moves).toEqual([{ from: "e2", to: "e4", code: "wp" }]);
+    expect(d.removes).toEqual([]);
+    expect(d.adds).toEqual([]);
+  });
+
+  it("removes a captured piece", () => {
+    const d = diffPieces(pos({ d4: "wn", e5: "bp" }), pos({ e5: "wn" }));
+    expect(d.moves).toEqual([{ from: "d4", to: "e5", code: "wn" }]);
+    expect(d.removes).toEqual([{ sq: "e5", code: "bp" }]);
+    expect(d.adds).toEqual([]);
+  });
+
+  it("handles castling as two moves", () => {
+    const d = diffPieces(pos({ e1: "wk", h1: "wr" }), pos({ g1: "wk", f1: "wr" }));
+    expect(d.moves).toContainEqual({ from: "e1", to: "g1", code: "wk" });
+    expect(d.moves).toContainEqual({ from: "h1", to: "f1", code: "wr" });
+    expect(d.moves).toHaveLength(2);
+  });
+
+  it("treats promotion as remove + add", () => {
+    const d = diffPieces(pos({ a7: "wp" }), pos({ a8: "wq" }));
+    expect(d.moves).toEqual([]);
+    expect(d.removes).toEqual([{ sq: "a7", code: "wp" }]);
+    expect(d.adds).toEqual([{ sq: "a8", code: "wq" }]);
+  });
+
+  it("matches the nearest same-code piece", () => {
+    const d = diffPieces(pos({ a2: "wp", g2: "wp" }), pos({ a2: "wp", h3: "wp" }));
+    expect(d.moves).toEqual([{ from: "g2", to: "h3", code: "wp" }]);
+  });
+});
