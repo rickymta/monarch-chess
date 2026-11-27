@@ -1,6 +1,8 @@
 # Giai đoạn 2: việc tồn đọng chuyển sang các giai đoạn sau
 
 > **Cập nhật cuối giai đoạn 3:** các mục gạch ngang (~~...~~) đã được xử lý ở giai đoạn 3. Việc tồn đọng mới của giai đoạn 3 nằm ở `2026-11-27-phase-3-followups.md`.
+>
+> **Cập nhật cuối giai đoạn 4:** các mục gạch ngang có ghi "giai đoạn 4" đã được xử lý ở giai đoạn 4. Việc tồn đọng mới của giai đoạn 4 nằm ở `2026-11-27-phase-4-followups.md`.
 
 Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu, kinh tế, tiến trình). Không mục nào chặn việc chốt giai đoạn 2. Phân loại theo thời điểm cần xử lý.
 
@@ -42,12 +44,12 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
   - `SumPointsSince` và cửa sổ anti-farm không có cận trên;
   - `LockSeasonUsers` khoá `FOR UPDATE` trên diện rộng, cân nhắc `FOR NO KEY UPDATE`, chỉ khoá người đủ điều kiện hoặc chia batch.
 - **Worker tiến trình:**
-  - khi tắt server, vòng xử lý đốt lượt thử lại (cần `break` khi `ctx.Err()` và bỏ qua `recordFailure` lúc bị huỷ);
+  - ~~khi tắt server, vòng xử lý đốt lượt thử lại (cần `break` khi `ctx.Err()` và bỏ qua `recordFailure` lúc bị huỷ);~~ ✅ Đã xử lý ở giai đoạn 4 (Task 10, `TestWorkerStopsOnCancel`);
   - backoff dùng số lần thử cũ;
-  - `FailProgressionOutbox` thiếu bộ lọc `processed_at IS NULL`;
+  - ~~`FailProgressionOutbox` thiếu bộ lọc `processed_at IS NULL`;~~ ✅ Đã xử lý ở giai đoạn 4 (Task 10);
   - `DeferProgressionOutbox` lỗi cũng đốt một lượt thử.
 - **Sự kiện `ProgressionUpdated`:** `RankDelta` đang là `-delta` thay vì mức thay đổi thực sau khi kẹp sàn.
-- **Cấu hình:** `time_controls` chấp nhận `{0,0}` và trùng lặp; `level_rewards` chấp nhận `null` trong khi `season_rewards` thì không; `Apply` không từ chối `Delta == 0`.
+- **Cấu hình:** ~~`time_controls` chấp nhận `{0,0}` và trùng lặp; `level_rewards` chấp nhận `null` trong khi `season_rewards` thì không;~~ ✅ Đã xử lý ở giai đoạn 4 (Task 9: từ chối `{0,0}`, thể thức trùng, `level_rewards` `null` và level trùng). Còn lại: `Apply` không từ chối `Delta == 0`.
 - **Thể thức bảo vệ:** `NewStore` nhận logger nil sẽ panic; `Get` trả slice `TimeControls` dùng chung với cache, caller sửa được; mutex giữ qua truy vấn DB (chấp nhận đánh đổi, ghi lại để biết).
 - **Invalid `Result`** trong tính XP rơi vào nhánh thua, nên báo lỗi.
 

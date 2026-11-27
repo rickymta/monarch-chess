@@ -1,5 +1,7 @@
 # Giai đoạn 3: việc tồn đọng chuyển sang các giai đoạn sau
 
+> **Cập nhật cuối giai đoạn 4:** các mục gạch ngang (~~...~~) đã được xử lý ở giai đoạn 4. Việc tồn đọng mới của giai đoạn 4 nằm ở `2026-11-27-phase-4-followups.md`.
+
 Nguồn: các lượt review từng task của giai đoạn 3 (ghép trận, bảng xếp hạng, khán giả, báo cáo, bảo trì). Không mục nào chặn việc chốt giai đoạn 3. Phân loại theo thời điểm cần xử lý. Việc tồn đọng của giai đoạn 2 đã xử lý hay chưa: xem `2026-11-27-phase-2-followups.md`.
 
 ## Ghi chú cho frontend (giai đoạn 6, và branch frontend đang làm)
@@ -10,13 +12,13 @@ Nguồn: các lượt review từng task của giai đoạn 3 (ghép trận, b�
 - Khách thấy được ván live (`ListLiveGames` chỉ liệt kê ván ghép trận), `GetGame` công khai; ván `waiting` chỉ người chơi xem được.
 
 ## Phải làm trước hoặc ngay đầu giai đoạn 4 (Admin)
-- **`AnnulGame`:** `CountPairRatedGamesSince` (chống farm Elo) phải loại các `rating_changes` của ván đã bị annul khi `AnnulGame` hoàn tác Elo, nếu không ván bị huỷ vẫn tính vào hạn mức 3 ván mỗi cặp mỗi ngày.
-- **`AdminSettingsService`:** gọi lại `system.Controller` (đã có cho CLI `api system …`) để bật/tắt bảo trì và banner.
+- ~~**`AnnulGame`:** `CountPairRatedGamesSince` (chống farm Elo) phải loại các `rating_changes` của ván đã bị annul khi `AnnulGame` hoàn tác Elo, nếu không ván bị huỷ vẫn tính vào hạn mức 3 ván mỗi cặp mỗi ngày.~~ ✅ Đã xử lý ở giai đoạn 4 (Task 6, `TestAnnulFreesPairQuota`).
+- **`AdminSettingsService`:** ~~gọi lại `system.Controller` (đã có cho CLI `api system …`) để bật/tắt bảo trì và banner.~~ ✅ Đã xử lý ở giai đoạn 4 (Task 9: `SetMaintenance`/`SetBanner`).
   - lệnh CLI chạy ở tiến trình riêng nên `Invalidate` không tới được cache của API, trễ tối đa 5 giây sau khi bật bảo trì; cân nhắc invalidate khi phát `Announcement` hệ thống;
-  - `Controller.now` chưa dùng, `log` đang gán cứng `slog.Default`;
+  - `Controller.now` chưa dùng; ~~`log` đang gán cứng `slog.Default`~~ ✅ đã tiêm logger ở giai đoạn 4 (Task 9);
   - CLI `maintenance off --message` giữ nguyên thông điệp cũ, `on` không kèm thông điệp lưu chuỗi rỗng; CLI chưa từng chạy end-to-end;
-  - thiếu test độ dài nhiều byte (`ệ` × 500/501).
-- **Báo cáo:** người báo cáo không nhất thiết là người chơi trong ván (xác nhận lại ý định sản phẩm); `GetUserByID` tải cả dòng user chỉ để kiểm tra tồn tại.
+  - ~~thiếu test độ dài nhiều byte (`ệ` × 500/501).~~ ✅ Đã xử lý ở giai đoạn 4 (`TestMaintenanceMessageRunes`).
+- ~~**Báo cáo:** người báo cáo không nhất thiết là người chơi trong ván (xác nhận lại ý định sản phẩm); `GetUserByID` tải cả dòng user chỉ để kiểm tra tồn tại.~~ ✅ Đã xử lý ở giai đoạn 4: chủ dự án chốt giữ nguyên (khán giả cũng báo cáo được, câu hỏi 4 của kế hoạch giai đoạn 4); `ReportPlayer` dùng query `UserExists` (Task 7).
 
 ## Phải làm trước khi chạy nhiều instance hoặc mở public (giai đoạn 5–6)
 - **Worker và leader lease:**
