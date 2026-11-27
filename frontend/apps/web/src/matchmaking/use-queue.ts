@@ -12,6 +12,7 @@ import {
 } from "@monarch/api";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { toast } from "@/components/toast";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
@@ -97,8 +98,9 @@ export function useQueue() {
     setPoolSize(undefined);
     try {
       await joinMutation.mutateAsync({ timeControl, rated });
-    } catch {
-      // The failure shows via `error`; the server state (e.g. an active game) may differ.
+    } catch (err) {
+      toast.error(errorMessage(err));
+      // The failure shows as a toast; the server state (e.g. an active game) may differ.
       void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
       return;
     }
@@ -109,7 +111,8 @@ export function useQueue() {
   const leave = async () => {
     try {
       await leaveMutation.mutateAsync({});
-    } catch {
+    } catch (err) {
+      toast.error(errorMessage(err));
       void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
       return;
     }
@@ -124,6 +127,7 @@ export function useQueue() {
     join,
     leave,
     pending: joinMutation.isPending || leaveMutation.isPending,
+    // Kept for compatibility; failures are shown as toasts.
     error: failure ? errorMessage(failure) : undefined,
   };
 }

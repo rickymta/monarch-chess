@@ -16,8 +16,8 @@ it("shows the main nav, points and level for a signed-in player", async () => {
   });
   renderApp("/", transport);
   const nav = await screen.findByRole("navigation", { name: "Điều hướng chính" });
-  for (const label of ["Cửa hàng", "Bộ sưu tập", "Lịch sử"]) {
-    expect(within(nav).getByText(label)).toBeInTheDocument();
+  for (const label of ["Ghép trận", "Cửa hàng", "Khán đài"]) {
+    expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
   }
   expect(await screen.findByText("120")).toBeInTheDocument();
 });

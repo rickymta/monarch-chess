@@ -4,8 +4,10 @@ import { hasWebGL } from "@/board/use-board-mode";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { useMe } from "@/lib/auth";
 import { useAvatarLook } from "../avatar";
-import { ZONE_PANELS } from "../zone-panels";
-import { LOBBY_ZONES, type ZoneId } from "../zones";
+import { ZONE_ICONS } from "../zone-icons";
+import { onZoneRequest } from "../zone-request";
+import { ZonePanelFrame } from "../zone-panel-frame";
+import { LOBBY_ZONES, zoneHex, type ZoneId } from "../zones";
 import { HallExtras, type HallExtrasHandle } from "./hall-extras";
 import "./hall.css";
 import { usePodiumFigures } from "./podium-data";
@@ -19,8 +21,20 @@ function quality(): "low" | "high" {
   return small || (cores !== undefined && cores <= 4) ? "low" : "high";
 }
 
-/** The walkable 3D lobby: the three.js scene lives in `world.ts`; this file is the DOM around it. */
-export default function LobbyHall({ onFail }: { onFail(): void }) {
+/**
+ * The walkable 3D lobby: the three.js scene lives in `world.ts`; this file is the DOM around it.
+ * The open panel is `zoneId` (the page's `?khu=`), whatever the character is standing on: walking
+ * into a zone selects it, picking a zone elsewhere (menu, label) walks the character there.
+ */
+export default function LobbyHall({
+  zoneId,
+  onSelectZone,
+  onFail,
+}: {
+  zoneId?: ZoneId;
+  onSelectZone(id?: ZoneId): void;
+  onFail(): void;
+}) {
   const { me } = useMe();
   const userId = me?.user?.id ?? "";
   const playerName = me?.user?.displayName ?? "Bạn";
@@ -37,18 +51,35 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
   const figures = usePodiumFigures();
 
   // Latest values for the one-time mount below.
-  const latest = useRef({ look, playerName, onFail, manifest: manifest.data, me, navigate });
-  latest.current = { look, playerName, onFail, manifest: manifest.data, me, navigate };
+  const latest = useRef({
+    look,
+    playerName,
+    onFail,
+    manifest: manifest.data,
+    me,
+    zoneId,
+    onSelectZone,
+    navigate,
+  });
+  latest.current = {
+    look,
+    playerName,
+    onFail,
+    manifest: manifest.data,
+    me,
+    zoneId,
+    onSelectZone,
+    navigate,
+  };
 
   const [ready, setReady] = useState(false);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [dismissed, setDismissed] = useState(false);
-  const [hudOpen, setHudOpen] = useState(
-    () => !(window.matchMedia?.("(max-width: 767px)").matches ?? false),
-  );
-  const hudToggleRef = useRef<HTMLButtonElement>(null);
+  // The zone the character stands in, and the zone (from the URL) it is still walking to.
+  const [standing, setStanding] = useState<string | null>(null);
+  const standingRef = useRef<string | null>(null);
+  const pendingRef = useRef<string | null>(null);
+  // Set when a keyboard request (or "Mở bảng") opened a panel: its heading takes focus.
+  const focusHeadingNext = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const focusHeading = useRef(false);
   const touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
 
   // Mount the scene once the catalog manifest settled (so the statue can use the player's set).
@@ -73,8 +104,23 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
       statue,
       quality: quality(),
       onZoneChange: (id) => {
-        setActiveId(id);
-        setDismissed(false);
+        const prev = standingRef.current;
+        standingRef.current = id;
+        setStanding(id);
+        const cur = latest.current;
+        if (pendingRef.current) {
+          // Zones crossed on the way to the requested one do not change the panel.
+          if (id === pendingRef.current) pendingRef.current = null;
+          return;
+        }
+        if (id) {
+          cur.onSelectZone(id as ZoneId);
+        } else if (cur.zoneId === prev) {
+          cur.onSelectZone(undefined);
+        }
+      },
+      onWalkEnd: () => {
+        pendingRef.current = null;
       },
       onPodiumPick: (id) => void latest.current.navigate({ to: "/nguoi-choi/$id", params: { id } }),
       onOverlay: ({ zones, player, podium, npcs }) => {
@@ -135,9 +181,49 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
     handleRef.current?.setPodium(figures);
   }, [figures, ready]);
 
-  const zone = LOBBY_ZONES.find((z) => z.id === activeId);
-  const Panel = zone ? ZONE_PANELS[zone.id as ZoneId] : undefined;
-  const panelOpen = !!zone && !dismissed;
+  const zone = LOBBY_ZONES.find((z) => z.id === zoneId);
+  const standingZone = LOBBY_ZONES.find((z) => z.id === standing);
+  const panelOpen = !!zone;
+
+  // Walk to a zone and remember it, so zones crossed on the way do not change the panel. The
+  // pending mark is set after `walkTo`: the old target ending must not clear it.
+  const walkTo = (id: string) => {
+    const handle = handleRef.current;
+    if (!handle || standingRef.current === id) return;
+    handle.walkTo(id);
+    pendingRef.current = id;
+  };
+  const walkToRef = useRef(walkTo);
+  walkToRef.current = walkTo;
+
+  // A zone named by the URL on load (deep link) or changed by other navigation: walk there
+  // unless already there or already going.
+  useEffect(() => {
+    if (!ready || !zoneId) return;
+    if (zoneId === standingRef.current || zoneId === pendingRef.current) return;
+    walkToRef.current(zoneId);
+  }, [zoneId, ready]);
+
+  // Menu clicks: walk (again) even when the URL already names the zone.
+  useEffect(
+    () =>
+      onZoneRequest((id, { keyboard }) => {
+        if (keyboard) {
+          if (latest.current.zoneId === id) headingRef.current?.focus({ preventScroll: true });
+          else focusHeadingNext.current = true;
+        }
+        walkToRef.current(id);
+      }),
+    [],
+  );
+
+  // Keyboard users who opened a panel from the menu land in it.
+  useEffect(() => {
+    if (zoneId && focusHeadingNext.current) {
+      focusHeadingNext.current = false;
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [zoneId]);
 
   // Keep the player in the part of the hall the panel leaves uncovered.
   const panelRef = useRef<HTMLElement>(null);
@@ -166,18 +252,8 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
     return () => ro.disconnect();
   }, [panelOpen, ready, zone?.id]);
 
-  const walk = (id: string) => {
-    setDismissed(false);
-    // On phones the list covers the hall; fold it away once a zone is picked.
-    if (window.matchMedia?.("(max-width: 767px)").matches) {
-      setHudOpen(false);
-      // The focused button unmounts with the list; keep focus inside the HUD.
-      hudToggleRef.current?.focus();
-    }
-    handleRef.current?.walkTo(id);
-  };
   const closePanel = () => {
-    setDismissed(true);
+    onSelectZone(undefined);
     handleRef.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -199,12 +275,6 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
     window.addEventListener("keydown", onWindowKey);
     return () => window.removeEventListener("keydown", onWindowKey);
   }, [panelOpen]);
-  useEffect(() => {
-    if (panelOpen && focusHeading.current) {
-      focusHeading.current = false;
-      headingRef.current?.focus({ preventScroll: true });
-    }
-  }, [panelOpen]);
 
   return (
     <div ref={hostRef} className="lobby-hall" onKeyDown={onKeyDown}>
@@ -215,111 +285,71 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
       ) : null}
 
       <div className="lobby-hall__labels">
-        {LOBBY_ZONES.map((z) => (
-          <button
-            key={z.id}
-            type="button"
-            ref={(el) => {
-              labelRefs.current[z.id] = el;
-            }}
-            className="lobby-hall__label"
-            data-active={z.id === activeId ? "true" : undefined}
-            style={{
-              visibility: "hidden",
-              ["--zone" as string]: `#${z.color.toString(16).padStart(6, "0")}`,
-            }}
-            onClick={() => walk(z.id)}
-            tabIndex={-1}
-          >
-            <strong>{z.title}</strong>
-            <span>{z.summary}</span>
-          </button>
-        ))}
+        {LOBBY_ZONES.map((z) => {
+          const Icon = ZONE_ICONS[z.icon];
+          return (
+            <button
+              key={z.id}
+              type="button"
+              ref={(el) => {
+                labelRefs.current[z.id] = el;
+              }}
+              className="lobby-hall__label"
+              data-active={z.id === zoneId ? "true" : undefined}
+              style={{ visibility: "hidden", ["--zone" as string]: zoneHex(z) }}
+              onClick={() => {
+                onSelectZone(z.id);
+                walkTo(z.id);
+              }}
+              tabIndex={-1}
+            >
+              <strong>
+                <Icon size={14} aria-hidden="true" /> {z.title}
+              </strong>
+              <span>{z.summary}</span>
+            </button>
+          );
+        })}
         <div ref={nameRef} className="lobby-hall__name" style={{ visibility: "hidden" }}>
           {playerName}
         </div>
-        <HallExtras ref={extrasRef} figures={figures} activeId={activeId} />
+        <HallExtras ref={extrasRef} figures={figures} activeId={zoneId ?? null} />
       </div>
 
       <div className="lobby-hall__hud">
-        <button
-          type="button"
-          ref={hudToggleRef}
-          className="lobby-hall__hud-toggle"
-          aria-expanded={hudOpen}
-          onClick={() => setHudOpen((o) => !o)}
-        >
-          Các khu <span aria-hidden="true">{hudOpen ? "−" : "+"}</span>
-        </button>
-        {hudOpen ? (
-          <>
-            <ul className="lobby-hall__hud-list">
-              {LOBBY_ZONES.map((z) => (
-                <li key={z.id}>
-                  <button
-                    type="button"
-                    onClick={() => walk(z.id)}
-                    data-active={z.id === activeId ? "true" : undefined}
-                  >
-                    <span
-                      className="lobby-hall__swatch"
-                      style={{ background: `#${z.color.toString(16).padStart(6, "0")}` }}
-                      aria-hidden="true"
-                    />
-                    Đi tới {z.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <p className="lobby-hall__hint">
-              {touch
-                ? "Chạm sàn để đi · kéo để xoay"
-                : "WASD / mũi tên để đi · bấm sàn để tới · chuột phải để xoay"}
-            </p>
-          </>
-        ) : null}
-        {zone && dismissed ? (
+        <p className="lobby-hall__hint">
+          {touch
+            ? "Chạm sàn để đi · kéo để xoay"
+            : "WASD / mũi tên để đi · bấm sàn để tới · chuột phải để xoay"}
+        </p>
+        {standingZone && zoneId !== standingZone.id ? (
           <button
             type="button"
             className="lobby-hall__reopen"
             onClick={() => {
-              focusHeading.current = true;
-              setDismissed(false);
+              focusHeadingNext.current = true;
+              onSelectZone(standingZone.id as ZoneId);
             }}
           >
-            Mở bảng {zone.title}
+            Mở bảng {standingZone.title}
           </button>
         ) : null}
       </div>
 
       <p className="sr-only" aria-live="polite">
-        {zone ? `Bạn đang ở khu ${zone.title}` : ""}
+        {standingZone ? `Bạn đang ở khu ${standingZone.title}` : ""}
       </p>
 
-      {panelOpen && zone && Panel ? (
-        <section
+      {zone ? (
+        <ZonePanelFrame
           key={zone.id}
-          role="region"
-          aria-label={`Bảng khu ${zone.title}`}
-          ref={panelRef}
+          zone={zone}
+          onClose={closePanel}
+          panelRef={panelRef}
+          headingRef={headingRef}
           className="lobby-hall__panel"
-          data-hall-ignore-keys
-        >
-          <header className="lobby-hall__panel-head">
-            <div>
-              <h2 ref={headingRef} tabIndex={-1} className="font-heading text-lg outline-none">
-                {zone.title}
-              </h2>
-              <p className="text-sm text-muted-foreground">{zone.summary}</p>
-            </div>
-            <button type="button" aria-label="Đóng bảng" onClick={closePanel}>
-              ×
-            </button>
-          </header>
-          <div className="lobby-hall__panel-body">
-            <Panel />
-          </div>
-        </section>
+          ignoreHallKeys
+        />
       ) : null}
     </div>
   );

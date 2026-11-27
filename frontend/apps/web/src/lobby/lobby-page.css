@@ -1,0 +1,60 @@
+/* The hall's stage box and loading state, eager so the Suspense fallback has the same size. */
+.lobby-hall {
+  --hall-chrome: 3.5rem + var(--mk-banner-h, 0px) + 6rem;
+  position: relative;
+  /* --hall-vw is the viewport width without a classic scrollbar (set by lobby-hall.tsx). */
+  width: var(--hall-vw, 100vw);
+  max-width: var(--hall-vw, 100vw);
+  margin-inline: calc(50% - var(--hall-vw, 100vw) / 2);
+  height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
+  height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
+  overflow: hidden;
+  border-block: 1px solid var(--color-border);
+  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
+  isolation: isolate;
+}
+
+@media (max-width: 767px) {
+  .lobby-hall {
+    height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
+    height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
+  }
+}
+
+.lobby-hall__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
+}
+
+/* Message shown in place of the 3D hall, with the hall's background so it reads as part of it. */
+.hall-unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2.5rem 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
+}
+
+.hall-unavailable p {
+  max-width: 36rem;
+  margin: 0;
+}
+
+/* The panel as an in-page card (the hall shows it as a drawer instead). */
+.zone-panel-card {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-card);
+  color: var(--color-foreground);
+}

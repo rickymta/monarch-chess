@@ -67,6 +67,11 @@ export interface HallOptions {
   quality: "low" | "high";
   onZoneChange(id: string | null): void;
   /**
+   * A walk target went away: arrival, giving up against an obstacle, a movement key, or a floor
+   * click replacing it. Not fired when `walkTo` replaces a target.
+   */
+  onWalkEnd?(): void;
+  /**
    * Each drawn frame: CSS-pixel positions (relative to host) of zone labels, the player's name
    * tag, the podium figures' heads (indexed like the figures given to `setPodium`) and each
    * NPC's head (by zone id); null when off-screen or behind the camera.
@@ -493,6 +498,12 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   const camYaw = () =>
     Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
 
+  function endWalk() {
+    if (!target) return;
+    target = null;
+    opts.onWalkEnd?.();
+  }
+
   function setTarget(x: number, z: number) {
     const c = clampToHall(x, z, PLAYER_RADIUS);
     const p = resolveObstacles(c.x, c.z, PLAYER_RADIUS, obstacles);
@@ -520,7 +531,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     if (e.target === document.body && (document.hidden || !visible)) return;
     e.preventDefault();
     keys[dir as Dir] = true;
-    target = null;
+    endWalk();
     camGoal = null;
     needsDraw = true;
     kick();
@@ -560,7 +571,10 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       opts.onPodiumPick?.(figure);
       return;
     }
-    if (raycaster.ray.intersectPlane(floorPlane, hit)) setTarget(hit.x, hit.z);
+    if (raycaster.ray.intersectPlane(floorPlane, hit)) {
+      endWalk();
+      setTarget(hit.x, hit.z);
+    }
   };
   let hoverAt = 0;
   let hovering = false;
@@ -680,7 +694,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
         dz = s.dz / len;
         want = true;
       }
-      if (s.arrived && goal === target) target = null;
+      if (s.arrived && goal === target) endWalk();
     }
     let moved = 0;
     if (want && dt > 0) {
@@ -696,7 +710,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       // Give up on a click target the player keeps pushing against.
       if (target && moved < step * 0.3) {
         stuck += dt;
-        if (stuck > 0.35) target = null;
+        if (stuck > 0.35) endWalk();
       } else stuck = 0;
     }
     speedNow = dt > 0 ? moved / dt : 0;

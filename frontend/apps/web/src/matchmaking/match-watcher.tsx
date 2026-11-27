@@ -27,7 +27,7 @@ export function MatchWatcher() {
     // Every tab waiting in the queue gets the event; each enters the game once.
     if (handled.current.has(gameId)) return;
     handled.current.add(gameId);
-    toast.show("Đã tìm được đối thủ!", "success");
+    toast.success("Đã tìm được đối thủ!");
     void navigate({ to: "/van/$id", params: { id: gameId } });
   };
 
@@ -99,7 +99,7 @@ export function MatchWatcher() {
           setMeQueue(queryClient, transport, undefined);
           void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
           if (wasQueued && maintenance) {
-            toast.show("Hàng đợi đã bị huỷ vì hệ thống bảo trì.", "info");
+            toast.warning("Hàng đợi đã bị huỷ vì hệ thống bảo trì.");
           }
         }
         return;

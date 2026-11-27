@@ -26,6 +26,7 @@ service GameService {
 message CreateRoomRequest {
   TimeControl time_control = 1;
   bool rated = 2;
+  // Bị bỏ qua: người tạo phòng luôn cầm quân trắng, người vào sau cầm quân đen.
   Color preferred_color = 3;
 }
 

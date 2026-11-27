@@ -1,0 +1,158 @@
+import { create } from "@bufbuild/protobuf";
+import { createRouterTransport } from "@connectrpc/connect";
+import {
+  AccountService,
+  GameService,
+  LeaderboardService,
+  MeSchema,
+  RealtimeService,
+  UserSummarySchema,
+} from "@monarch/api";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderApp } from "@/test/render";
+import { requestZone } from "../zone-request";
+import { LOBBY_ZONES } from "../zones";
+import type { HallOptions } from "./world";
+
+const world = vi.hoisted(() => ({
+  opts: undefined as HallOptions | undefined,
+  handle: undefined as Record<string, ReturnType<typeof vi.fn>> | undefined,
+}));
+vi.mock("./world", () => ({
+  mountHall: vi.fn(async (_host: HTMLElement, opts: HallOptions) => {
+    world.opts = opts;
+    world.handle = {
+      setLook: vi.fn(),
+      walkTo: vi.fn(),
+      setInset: vi.fn(),
+      setPodium: vi.fn(),
+      focus: vi.fn(),
+      dispose: vi.fn(),
+    };
+    return world.handle;
+  }),
+}));
+vi.mock("@/board/use-board-mode", async (orig) => ({
+  ...(await orig<typeof import("@/board/use-board-mode")>()),
+  hasWebGL: () => true,
+}));
+
+class FakeWebSocket {
+  onmessage = null;
+  onclose = null;
+  send = vi.fn();
+  close = vi.fn();
+}
+
+beforeEach(() => {
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  // An empty catalog manifest settles at once; the hall mounts once it settled.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => ({}) })),
+  );
+  world.opts = undefined;
+  world.handle = undefined;
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const [A, B, C] = [LOBBY_ZONES[0].id, LOBBY_ZONES[1].id, LOBBY_ZONES[2].id];
+
+const transport = () => {
+  const me = create(MeSchema, { user: create(UserSummarySchema, { id: "u1", displayName: "An" }) });
+  return createRouterTransport(({ service }) => {
+    service(AccountService, { getMe: () => ({ me }) });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(LeaderboardService, { getLeaderboard: () => ({ entries: [] }) } as never);
+    service(GameService, { listLiveGames: () => ({ games: [] }) } as never);
+  });
+};
+
+async function mount(path: string) {
+  const app = renderApp(path, transport());
+  await waitFor(() => expect(world.handle).toBeDefined());
+  // `ready` flips after mountHall resolves.
+  await act(async () => {});
+  const khu = () => (app.router.state.location.search as { khu?: string }).khu;
+  return { ...app, khu, walkTo: world.handle!.walkTo! };
+}
+const enter = (id: string | null) => act(() => world.opts!.onZoneChange(id));
+const heading = (id: string) =>
+  screen.getByRole("heading", { level: 2, name: LOBBY_ZONES.find((z) => z.id === id)!.title });
+
+it("a deep link walks to the zone once the hall is ready", async () => {
+  const { walkTo } = await mount(`/?khu=${A}`);
+  expect(walkTo).toHaveBeenCalledTimes(1);
+  expect(walkTo).toHaveBeenCalledWith(A);
+});
+
+it("walking into a zone selects it", async () => {
+  const { khu } = await mount("/");
+  await enter(B);
+  await waitFor(() => expect(khu()).toBe(B));
+});
+
+it("leaving the open zone closes the panel", async () => {
+  const { khu } = await mount("/");
+  await enter(B);
+  await waitFor(() => expect(khu()).toBe(B));
+  await enter(null);
+  await waitFor(() => expect(khu()).toBeUndefined());
+});
+
+it("a requested walk ignores zones crossed on the way and keeps the target open", async () => {
+  const { khu, walkTo } = await mount(`/?khu=${A}`);
+  await enter(A);
+  await act(async () => requestZone(B, { keyboard: false }));
+  expect(walkTo).toHaveBeenLastCalledWith(B);
+  await enter(null);
+  await enter(C);
+  await enter(null);
+  await enter(B);
+  await waitFor(() => expect(khu()).toBe(A)); // the menu link was not clicked: URL untouched
+  expect(screen.queryByRole("region", { name: /Bảng khu/ })).toBeInTheDocument();
+  // Crossing C did not select it.
+  expect(khu()).not.toBe(C);
+});
+
+it("onWalkEnd clears the pending walk so a later zone entry selects again", async () => {
+  const { khu } = await mount(`/?khu=${A}`);
+  await enter(A);
+  await act(async () => requestZone(B, { keyboard: false }));
+  await act(async () => world.opts!.onWalkEnd!());
+  await enter(null);
+  await enter(C);
+  await waitFor(() => expect(khu()).toBe(C));
+});
+
+it("requesting the zone already in the URL walks again", async () => {
+  const { walkTo } = await mount(`/?khu=${A}`);
+  await enter(null); // nothing: already pending/standing logic only
+  walkTo.mockClear();
+  await act(async () => requestZone(A, { keyboard: false }));
+  expect(walkTo).toHaveBeenCalledWith(A);
+});
+
+it("Escape and the close button clear the open zone", async () => {
+  const { khu } = await mount(`/?khu=${A}`);
+  const region = await screen.findByRole("region", { name: /Bảng khu/ });
+  fireEvent.keyDown(within(region).getByRole("button", { name: "Đóng bảng" }), { key: "Escape" });
+  await waitFor(() => expect(khu()).toBeUndefined());
+  expect(world.handle!.focus).toHaveBeenCalled();
+});
+
+it("the close button clears the open zone", async () => {
+  const { khu } = await mount(`/?khu=${B}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Đóng bảng" }));
+  await waitFor(() => expect(khu()).toBeUndefined());
+});
+
+it("a keyboard request focuses the panel heading, a mouse request does not", async () => {
+  await mount(`/?khu=${A}`);
+  const h = heading(A);
+  await act(async () => requestZone(A, { keyboard: false }));
+  expect(h).not.toHaveFocus();
+  await act(async () => requestZone(A, { keyboard: true }));
+  expect(h).toHaveFocus();
+});

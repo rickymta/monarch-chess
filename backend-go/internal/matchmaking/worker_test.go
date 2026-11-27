@@ -287,35 +287,85 @@ func TestOnlyLeaderTicks(t *testing.T) {
 	}
 }
 
-func TestColorBalance(t *testing.T) {
-	api, _ := start(t)
+// equip buys the n-th purchasable non-default item of each kind and sets them
+// as p's loadout; it returns the chosen ids.
+func equip(t *testing.T, p *testenv.Player, n int) (p3, p2, board string) {
+	t.Helper()
 	ctx := context.Background()
-	a := api.NewPlayer(t, "Alice")
-	b := api.NewPlayer(t, "Bob")
-	a.Dial(t)
-	b.Dial(t)
-	for range 3 {
-		res, err := a.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{TimeControl: tcp(180, 0), PreferredColor: monarchv1.Color_COLOR_WHITE}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := b.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: res.Msg.Game.Code})); err != nil {
-			t.Fatal(err)
-		}
-		abort(t, b, res.Msg.Game.Id)
-	}
-	for _, p := range []*testenv.Player{a, b} {
-		if err := join(p, 180, 0, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tick(t, api)
-	res, err := a.Game.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: activeGame(t, a)}))
+	p.Grant(t, 100000)
+	cat, err := p.Shop.ListCatalog(ctx, connect.NewRequest(&monarchv1.ListCatalogRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Msg.Game.Black.Id != a.ID.String() || res.Msg.Game.White.Id != b.ID.String() {
-		t.Fatalf("A (3 white games) must take black: white=%s black=%s", res.Msg.Game.White.Id, res.Msg.Game.Black.Id)
+	pick := func(kind monarchv1.CatalogKind) string {
+		k := 0
+		for _, it := range cat.Msg.Items {
+			if it.Kind == kind && !it.IsDefault && !it.RewardOnly && it.Price > 0 {
+				if k == n {
+					return it.Id
+				}
+				k++
+			}
+		}
+		t.Fatalf("no item #%d of kind %v", n, kind)
+		return ""
+	}
+	p3, p2, board = pick(monarchv1.CatalogKind_CATALOG_KIND_PIECES_3D), pick(monarchv1.CatalogKind_CATALOG_KIND_PIECES_2D), pick(monarchv1.CatalogKind_CATALOG_KIND_BOARD)
+	for _, id := range []string{p3, p2, board} {
+		if _, err := p.Shop.Buy(ctx, connect.NewRequest(&monarchv1.BuyRequest{ItemId: id})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{
+		Loadout: &monarchv1.Loadout{Pieces_3D: p3, Pieces_2D: p2, Board: board},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	return p3, p2, board
+}
+
+func TestFirstInQueuePlaysWhite(t *testing.T) {
+	for _, aFirst := range []bool{true, false} {
+		api, clk := start(t)
+		ctx := context.Background()
+		a := api.NewPlayer(t, "Alice")
+		b := api.NewPlayer(t, "Bob")
+		a.Dial(t)
+		b.Dial(t)
+		first, second := a, b
+		if !aFirst {
+			first, second = b, a
+		}
+		// Different loadouts: the board and white pieces are the first
+		// player's, the black pieces the second's.
+		f3, f2, fBoard := equip(t, first, 0)
+		s3, s2, _ := equip(t, second, 1)
+		if f3 == s3 || f2 == s2 {
+			t.Fatalf("test needs distinct pieces: %s %s / %s %s", f3, f2, s3, s2)
+		}
+		if err := join(first, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+		clk.Advance(2 * time.Second)
+		if err := join(second, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+		tick(t, api)
+		res, err := a.Game.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: activeGame(t, a)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := res.Msg.Game
+		if g.White.Id != first.ID.String() || g.Black.Id != second.ID.String() {
+			t.Fatalf("aFirst=%v: first joiner must be white: white=%s black=%s", aFirst, g.White.Id, g.Black.Id)
+		}
+		l := g.Loadout
+		if l.Board != fBoard {
+			t.Fatalf("board = %q, want white player's %q", l.Board, fBoard)
+		}
+		if l.WhitePieces_3D != f3 || l.WhitePieces_2D != f2 || l.BlackPieces_3D != s3 || l.BlackPieces_2D != s2 {
+			t.Fatalf("loadout = %v, want white %s %s black %s %s", l, f3, f2, s3, s2)
+		}
 	}
 }
 

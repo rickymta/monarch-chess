@@ -127,7 +127,7 @@ it("steps back when the list shrinks below the current page", async () => {
 });
 
 it("lobby has no coming-soon tiles and previews live games", async () => {
-  renderApp("/", transport({ games: [liveGame("g1", "Lan", "Minh", true)] }));
+  renderApp("/?khu=khan-dai", transport({ games: [liveGame("g1", "Lan", "Minh", true)] }));
   const preview = within(await screen.findByRole("region", { name: "Ván đang diễn ra" }));
   expect(await preview.findByText("Lan")).toBeInTheDocument();
   expect(preview.getByRole("link", { name: "Xem tất cả" })).toHaveAttribute("href", "/xem");

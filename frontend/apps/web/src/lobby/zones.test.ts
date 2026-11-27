@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { buildProp, padToWorld } from "./hall/props";
-import { HALL, LOBBY_ZONES, zoneAt, type LobbyZone } from "./zones";
+import { HALL, LOBBY_ZONES, validateLobbySearch, zoneAt, zoneHex, type LobbyZone } from "./zones";
 
 const rect = (z: LobbyZone, pad = 0) => ({
   x0: z.center[0] - z.size[0] / 2 - pad,
@@ -80,4 +80,23 @@ it("gives every interior zone an NPC with quick questions and a board headline",
     expect(z.board?.headline, z.id).toBeTruthy();
   }
   expect(ALL.find((z) => z.id === "bang-xep-hang")?.scene).toBe("open");
+});
+
+it("gives every zone a unique non-empty short title and an icon", () => {
+  const shorts = LOBBY_ZONES.map((z) => z.shortTitle);
+  for (const s of shorts) expect(s.trim()).not.toBe("");
+  expect(new Set(shorts).size).toBe(shorts.length);
+  for (const z of LOBBY_ZONES) expect(z.icon).toBeTruthy();
+});
+
+it("formats the zone colour as a 6-digit hex", () => {
+  expect(zoneHex({ color: 0x2f6f62 })).toBe("#2f6f62");
+  expect(zoneHex({ color: 0x00ff0a })).toBe("#00ff0a");
+});
+
+it("accepts known zone ids in the lobby search and drops the rest", () => {
+  for (const z of LOBBY_ZONES) expect(validateLobbySearch({ khu: z.id })).toEqual({ khu: z.id });
+  expect(validateLobbySearch({ khu: "nope" })).toEqual({});
+  expect(validateLobbySearch({ khu: 3 })).toEqual({});
+  expect(validateLobbySearch({})).toEqual({});
 });

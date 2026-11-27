@@ -27,15 +27,6 @@ INSERT INTO games (
 )
 RETURNING *;
 
--- name: RecentColorBalance :one
-SELECT COALESCE(sum(CASE WHEN white_id = @user_id THEN 1 ELSE -1 END), 0)::int AS balance
-FROM (
-    SELECT white_id FROM games
-    WHERE (white_id = @user_id OR black_id = @user_id) AND started_at IS NOT NULL
-    ORDER BY started_at DESC, id DESC
-    LIMIT 10
-) recent;
-
 -- name: GetGameByID :one
 SELECT * FROM games WHERE id = @id;
 
@@ -59,6 +50,7 @@ UPDATE games SET
     white_pieces2d = @white_pieces2d,
     black_pieces3d = @black_pieces3d,
     black_pieces2d = @black_pieces2d,
+    board = @board,
     status = 'active',
     started_at = @now,
     turn_started_at = @now,

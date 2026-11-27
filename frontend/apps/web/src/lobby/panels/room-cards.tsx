@@ -1,5 +1,5 @@
 import { useMutation } from "@connectrpc/connect-query";
-import { Color, GameService } from "@monarch/api";
+import { GameService } from "@monarch/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,11 +15,6 @@ import { useMaintenance } from "@/system/system-status";
 
 type Choice = { initialSeconds: number; incrementSeconds: number; label: string };
 
-const COLORS = [
-  { label: "Trắng", value: Color.WHITE },
-  { label: "Đen", value: Color.BLACK },
-  { label: "Ngẫu nhiên", value: Color.UNSPECIFIED },
-] as const;
 const DEFAULT_PRESET: Choice = PRESETS.find((p) => p.label === "5+0") ?? UNLIMITED;
 
 export function CreateRoomCard() {
@@ -29,7 +24,6 @@ export function CreateRoomCard() {
   const maintenance = useMaintenance();
   const [choice, setChoice] = useState<Choice>(DEFAULT_PRESET);
   const [rated, setRated] = useState(false);
-  const [color, setColor] = useState<Color>(Color.UNSPECIFIED);
   const unlimited = !hasTimeLimit(choice);
   const canRate = !unlimited;
   const create = useMutation(GameService.method.createRoom, {
@@ -46,7 +40,6 @@ export function CreateRoomCard() {
         incrementSeconds: choice.incrementSeconds,
       },
       rated: rated && canRate,
-      preferredColor: color,
     });
   return (
     <Card role="region" aria-label="Tạo phòng">
@@ -86,20 +79,13 @@ export function CreateRoomCard() {
           </button>
           <span className="text-sm">Tính Elo</span>
         </div>
-        <div role="radiogroup" aria-label="Màu quân" className="flex flex-wrap gap-2">
-          {COLORS.map((c) => (
-            <button
-              key={c.label}
-              type="button"
-              role="radio"
-              aria-checked={color === c.value}
-              className={chip(color === c.value)}
-              onClick={() => setColor(c.value)}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Bạn cầm quân trắng, người vào sau cầm quân đen. Bàn cờ theo{" "}
+          <Link to="/bo-suu-tap" className="font-semibold text-primary">
+            mẫu mặc định
+          </Link>{" "}
+          của bạn.
+        </p>
         {create.error ? (
           <p role="alert" className="text-sm text-destructive">
             {errorMessage(create.error)}
