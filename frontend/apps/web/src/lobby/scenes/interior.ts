@@ -74,6 +74,8 @@ export interface Interior {
 const NPC_AT = { x: 0, z: -1.6 };
 const PLAYER_AT = { x: -2.4, z: 1.2 };
 const BOARD = { w: 10, h: 5.6, y: 5.4, z: -4.5 };
+/** Fraction of the view height the picture moves up on portrait screens. */
+const PORTRAIT_LIFT = 0.1;
 const CAM = { x: 0, y: 2.0, z: 7.4, pitch: 0.078 };
 /** Narrowest horizontal and vertical view the framing needs (radians). */
 const MIN_HFOV = (46 * Math.PI) / 180;
@@ -371,9 +373,14 @@ export function buildInterior(
         80,
         Math.max(MIN_VFOV, 2 * Math.atan(Math.tan(MIN_HFOV / 2) / a) * (180 / Math.PI)),
       );
+      // Portrait phones dock the dialog at the bottom: slide the picture up a little (the board
+      // keeps a margin above it) so the NPC stays clear of the dialog.
+      const lift = a < 1 ? PORTRAIT_LIFT : 0;
       for (const c of [camera, layoutCamera]) {
         c.aspect = a;
         c.fov = vfov;
+        if (lift) c.setViewOffset(100, 100, 0, lift * 100, 100, 100);
+        else c.clearViewOffset();
         c.updateProjectionMatrix();
       }
     },

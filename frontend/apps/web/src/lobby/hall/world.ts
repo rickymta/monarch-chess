@@ -707,11 +707,17 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       if (distBefore === null) {
         distBefore = camera.position.distanceTo(controls.target);
       }
-      distGoal = OPEN_DISTANCE;
+      // Narrow (portrait) views see less of the podium's width: back off in proportion.
+      distGoal = Math.min(
+        CAMERA.max,
+        OPEN_DISTANCE * Math.max(1, 1.1 / Math.max(0.3, camera.aspect)),
+      );
       // Look a little past the player, at the podium behind them.
       const yaw = padYaw(z);
-      aim.goalX = -Math.sin(yaw) * 1.6;
-      aim.goalZ = -Math.cos(yaw) * 1.6;
+      // Portrait: the panel sheet leaves a short strip, so centre the podium rather than the player.
+      const past = camera.aspect < 1 ? 3.4 : 1.6;
+      aim.goalX = -Math.sin(yaw) * past;
+      aim.goalZ = -Math.cos(yaw) * past;
     } else if (distBefore !== null) {
       distGoal = distBefore;
       distBefore = null;

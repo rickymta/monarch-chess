@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ZonePanelFrame } from "../zone-panel-frame";
 import type { LobbyZone } from "../zones";
 import type { InteriorLayout } from "./interior";
@@ -90,6 +90,16 @@ export function ZoneInterior({
         height: Math.max(0, board.h - insetY * 2),
       };
   const dialogStyle = phone ? undefined : { left: at.x + 16, top: at.y };
+
+  // Keep the dialog inside the room: its height grows with the reply, so clamp after layout.
+  useLayoutEffect(() => {
+    const el = dialogRef.current;
+    const room = el?.offsetParent as HTMLElement | null;
+    if (!el || !room || phone) return;
+    const margin = 12;
+    el.style.top = `${Math.max(margin, Math.min(at.y, room.clientHeight - el.offsetHeight - margin))}px`;
+    el.style.left = `${Math.max(margin, Math.min(at.x + 16, room.clientWidth - el.offsetWidth - margin))}px`;
+  }, [at.x, at.y, line, phone, panelShown]);
 
   return (
     <div className="lobby-interior" data-hall-ignore-keys>

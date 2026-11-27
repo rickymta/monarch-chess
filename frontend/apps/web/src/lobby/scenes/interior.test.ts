@@ -20,7 +20,7 @@ describe("buildInterior", () => {
       const room = buildInterior(zone, DEFAULT_LOOK, "high");
       const n = meshCount(room.scene);
       expect(n).toBeLessThanOrEqual(60);
-      for (const aspect of [16 / 9, 4 / 3]) {
+      for (const aspect of [16 / 9, 4 / 3, 390 / 520]) {
         room.setAspect(aspect);
         const lay = room.layout(1000 * aspect, 1000);
         const { board } = lay;

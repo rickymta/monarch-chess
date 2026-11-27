@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildProp } from "../hall/props";
 import { clampToHall, resolveObstacles } from "../hall/controls";
-import { fixtureObstacles } from "../hall/layout";
+import { fixtureObstacles, STATUE } from "../hall/layout";
 import { HALL, LOBBY_ZONES, zoneAt, type LobbyZone } from "../zones";
-import { doorSpot } from "./door";
+import { doorSpot, STATUE_CLEARANCE } from "./door";
 
 const ZONES: readonly LobbyZone[] = LOBBY_ZONES;
 const R = 0.45;
@@ -50,5 +50,13 @@ describe("doorSpot", () => {
     const find = (id: string) => doorSpot(ZONES.find((z) => z.id === id) as LobbyZone);
     expect(find("ghep-tran").z).toBeGreaterThan(-7);
     expect(find("phong-thay-do").z).toBeLessThan(7.5);
+  });
+  it("never puts the player right behind the centre statue", () => {
+    for (const zone of LOBBY_ZONES) {
+      const d = doorSpot(zone);
+      expect(Math.hypot(d.x - STATUE.x, d.z - STATUE.z), zone.id).toBeGreaterThanOrEqual(
+        STATUE_CLEARANCE,
+      );
+    }
   });
 });
