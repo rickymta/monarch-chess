@@ -126,9 +126,7 @@ it("guest report button redirects to login", async () => {
 it("game page: only a seated player sees one report button, on the opponent bar", async () => {
   setup({ path: "/van/g1" });
   const bar = (await screen.findByText("Bình")).closest("div.flex") as HTMLElement;
-  expect(
-    within(bar.parentElement as HTMLElement).getByRole("button", { name: "Báo cáo" }),
-  ).toBeInTheDocument();
+  expect(within(bar).getByRole("button", { name: "Báo cáo" })).toBeInTheDocument();
   expect(screen.getAllByRole("button", { name: "Báo cáo" })).toHaveLength(1);
 });
 

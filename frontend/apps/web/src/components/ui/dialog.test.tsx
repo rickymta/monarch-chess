@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Dialog } from "./dialog";
 
 function Harness() {
@@ -76,14 +76,15 @@ it("pulls focus back when it escapes the top dialog (radio group Shift+Tab)", ()
   expect(screen.getByRole("button", { name: "Gửi" })).toHaveFocus();
 });
 
-it("does not throw when the opener is gone on close", () => {
+it("does not refocus an opener that is gone on close", () => {
   function Gone() {
-    const [state, setState] = useState<"closed" | "open">("closed");
+    const [open, setOpen] = useState(false);
+    const [opener, setOpener] = useState(true);
     return (
       <>
-        {state === "closed" ? <button onClick={() => setState("open")}>Mở</button> : null}
-        <Dialog open={state === "open"} title="Hộp" onClose={() => setState("closed")}>
-          <button>Một</button>
+        {opener ? <button onClick={() => setOpen(true)}>Mở</button> : null}
+        <Dialog open={open} title="Hộp" onClose={() => setOpen(false)}>
+          <button onClick={() => setOpener(false)}>Xoá nút mở</button>
         </Dialog>
       </>
     );
@@ -92,6 +93,10 @@ it("does not throw when the opener is gone on close", () => {
   const opener = screen.getByRole("button", { name: "Mở" });
   opener.focus();
   fireEvent.click(opener);
+  const focus = vi.spyOn(opener, "focus");
+  fireEvent.click(screen.getByRole("button", { name: "Xoá nút mở" }));
+  expect(opener.isConnected).toBe(false);
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(focus).not.toHaveBeenCalled();
 });

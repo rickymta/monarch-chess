@@ -5,7 +5,10 @@ type Props = { open: boolean; title: string; onClose: () => void; children: Reac
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** Open dialogs, oldest first: only the topmost one handles Tab, Escape and focus. */
+/**
+ * Open dialogs, oldest first: only the topmost one handles Tab, Escape and focus.
+ * Order follows effect order, so this assumes sibling dialogs, not a Dialog nested in another.
+ */
 const stack: symbol[] = [];
 
 /**
@@ -59,7 +62,7 @@ export function Dialog({ open, title, onClose, children }: Props) {
     const onFocusIn = (e: FocusEvent) => {
       if (!isTop() || !box.current || box.current.contains(e.target as Node)) return;
       const items = focusables();
-      (backwards ? items[items.length - 1] : items[0])?.focus();
+      ((backwards ? items[items.length - 1] : items[0]) ?? box.current).focus();
     };
     window.addEventListener("keydown", onKey);
     document.addEventListener("focusin", onFocusIn);
