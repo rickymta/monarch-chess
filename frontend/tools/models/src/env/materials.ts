@@ -2,8 +2,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Document, Material, Texture } from "@gltf-transform/core";
+import { KHRTextureTransform } from "@gltf-transform/extensions";
 import sharp from "sharp";
 import { CACHE_DIR } from "../paths.ts";
+import { graniteMaps, marbleMaps, type StoneMaps } from "./procedural.ts";
 
 export const KIT_MATERIALS = [
   "M_Marble",
@@ -89,12 +91,32 @@ export async function kitMaterials(doc: Document): Promise<Map<string, Material>
     }
     out.set(name, m);
   };
-  await textured("M_Marble", "marble_01", {
-    arm: true,
-    rough: 0.85,
-    grade: { saturation: 0.4, brightness: 1.2 },
-  });
-  await textured("M_Granite", "granite_tile", { arm: true, rough: 0.9 });
+  // Procedural stone (tileable): one texture covers ~1.8 m (marble) / ~1.5 m (granite).
+  const stone = (name: KitMaterial, maps: StoneMaps, repeat: number) => {
+    const t = (n: string, b: Uint8Array) =>
+      doc.createTexture(`${name}_${n}`).setImage(b).setMimeType("image/png");
+    const arm = t("arm", maps.arm);
+    const m = doc
+      .createMaterial(name)
+      .setBaseColorTexture(t("diff", maps.diff))
+      .setNormalTexture(t("nor", maps.nor))
+      .setOcclusionTexture(arm)
+      .setMetallicRoughnessTexture(arm)
+      .setRoughnessFactor(1)
+      .setMetallicFactor(1);
+    const tt = doc.createExtension(KHRTextureTransform).setRequired(true);
+    for (const info of [
+      m.getBaseColorTextureInfo(),
+      m.getNormalTextureInfo(),
+      m.getOcclusionTextureInfo(),
+      m.getMetallicRoughnessTextureInfo(),
+    ]) {
+      info!.setExtension("KHR_texture_transform", tt.createTransform().setScale([repeat, repeat]));
+    }
+    out.set(name, m);
+  };
+  stone("M_Marble", await marbleMaps(), 0.55);
+  stone("M_Granite", await graniteMaps(), 0.66);
   await textured("M_Parquet", "herringbone_parquet", { arm: true, rough: 1 });
   await textured("M_Wood", "dark_wood", { arm: true, rough: 1, tint: [0.62, 0.56, 0.52] });
   await textured("M_Velvet", "velour_velvet", { rough: 0.95, grey: true });
