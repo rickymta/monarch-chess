@@ -118,7 +118,10 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   postGameStore.reset();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("connects with an encoded ticket and applies a MoveMade frame to the cached game", async () => {
   const { transport, queryClient } = setup();
@@ -453,6 +456,7 @@ it("guest socket opens only on demand", async () => {
 });
 
 it("exposes connection id from hello and clears on close", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const { transport } = loggedInTransport();
   mount(transport, <ConnectionProbe />);
   const ws = await connect();
@@ -461,9 +465,11 @@ it("exposes connection id from hello and clears on close", async () => {
   expect(screen.getByTestId("cid")).toHaveTextContent("c1");
   act(() => ws.onclose?.());
   expect(screen.getByTestId("cid")).toHaveTextContent("undefined");
-  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+  await act(() => vi.advanceTimersByTimeAsync(1100));
+  expect(FakeWebSocket.instances).toHaveLength(2);
   FakeWebSocket.instances[1]!.emit(helloFrame(1n, { connectionId: "c2" }));
   expect(screen.getByTestId("cid")).toHaveTextContent("c2");
+  vi.useRealTimers();
 });
 
 it("logged-in Hello.guest triggers auth lost", async () => {
@@ -497,4 +503,75 @@ it("useServerEvent receives parsed events", async () => {
     }),
   );
   expect(seen.map((e) => e.payload.case)).toEqual(["hello", "queueStatus"]);
+});
+
+function guestTransport(issueTicket = vi.fn(() => ({ ticket: "g" }))) {
+  const getMe = vi.fn(() => {
+    throw new ConnectError("no session", Code.Unauthenticated);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket });
+  });
+  return { transport, issueTicket, getMe };
+}
+
+function tree(
+  transport: ReturnType<typeof createRouterTransport>,
+  qc: QueryClient,
+  kids: React.ReactNode,
+) {
+  return (
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={qc}>
+        <RealtimeProvider>{kids}</RealtimeProvider>
+      </QueryClientProvider>
+    </TransportProvider>
+  );
+}
+
+it("closes the guest socket when demand returns to zero and stays closed", async () => {
+  const { transport, issueTicket } = guestTransport();
+  const qc = new QueryClient();
+  const view = render(tree(transport, qc, <NeedsGuest />));
+  const ws = await connect();
+  view.rerender(tree(transport, qc, null));
+  await waitFor(() => expect(ws.close).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(FakeWebSocket.instances).toHaveLength(1);
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+});
+
+it("opens exactly one guest socket under StrictMode", async () => {
+  const { transport, issueTicket } = guestTransport();
+  const { StrictMode } = await import("react");
+  render(<StrictMode>{tree(transport, new QueryClient(), <NeedsGuest />)}</StrictMode>);
+  await connect();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(FakeWebSocket.instances).toHaveLength(1);
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+});
+
+it("replaces the guest socket with one for the user after login", async () => {
+  let loggedIn = false;
+  const issueTicket = vi.fn(() => ({ ticket: "t" }));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => {
+        if (!loggedIn) throw new ConnectError("no session", Code.Unauthenticated);
+        return { me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }) };
+      },
+    });
+    service(RealtimeService, { issueTicket });
+  });
+  const qc = new QueryClient();
+  render(tree(transport, qc, <NeedsGuest />));
+  const guest = await connect();
+  loggedIn = true;
+  await act(() => qc.invalidateQueries());
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+  expect(guest.close).toHaveBeenCalled();
+  await new Promise((r) => setTimeout(r, 30));
+  expect(FakeWebSocket.instances).toHaveLength(2);
+  expect(issueTicket).toHaveBeenCalledTimes(2);
 });

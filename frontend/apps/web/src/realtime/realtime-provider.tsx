@@ -1,6 +1,6 @@
-import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { createClient, type Transport } from "@connectrpc/connect";
+import { type Transport } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import {
   type Color,
@@ -9,8 +9,6 @@ import {
   type GetGameResponse,
   GetMeResponseSchema,
   MeSchema,
-  RealtimeService,
-  ServerEventSchema,
   type ServerEvent,
 } from "@monarch/api";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -26,12 +24,10 @@ import {
 import { useToast } from "@/components/toast";
 import { useMe } from "@/lib/auth";
 import { isMethodKey, queryKeys } from "@/lib/query-keys";
-import { isUnauthenticated } from "@/lib/session";
 import { applyGameEvent } from "./apply-event";
 import { recordServerTime } from "./clock-offset";
 import { postGameStore } from "./post-game-store";
-
-const BACKOFF_MS = [1000, 2000, 5000, 10_000, 15_000];
+import { startRealtimeSocket } from "./socket";
 
 type RealtimeState = {
   presence: ReadonlyMap<string, boolean>;
@@ -107,22 +103,6 @@ function withoutGame(presence: ReadonlyMap<string, boolean>, gameId: string) {
   return next;
 }
 
-function wsUrl(ticket: string): string {
-  const scheme = location.protocol === "https:" ? "wss" : "ws";
-  return `${scheme}://${location.host}/ws?ticket=${encodeURIComponent(ticket)}`;
-}
-
-function parseFrame(data: unknown): ServerEvent | undefined {
-  if (typeof data !== "string") return undefined;
-  try {
-    return fromJson(ServerEventSchema, JSON.parse(data) as JsonValue, {
-      ignoreUnknownFields: true,
-    });
-  } catch {
-    return undefined;
-  }
-}
-
 export function RealtimeProvider({
   children,
   onAuthLost,
@@ -180,77 +160,23 @@ export function RealtimeProvider({
     const authLost =
       onAuthLost ??
       (() => void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) }));
-    let stopped = false;
-    let ws: WebSocket | undefined;
-    const closeSocket = () => {
-      if (!ws) return;
-      ws.onclose = null;
-      ws.onmessage = null;
-      ws.close();
-      ws = undefined;
-    };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let attempt = 0;
-    const client = createClient(RealtimeService, transport);
-
     const invalidateGames = () =>
       void queryClient.invalidateQueries({ queryKey: queryKeys.game(transport) });
-
-    const scheduleReconnect = () => {
-      if (stopped || timer) return;
-      const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
-      attempt++;
-      timer = setTimeout(() => {
-        timer = undefined;
-        void connect();
-      }, delay);
-    };
-
-    const connect = async () => {
-      let ticket: string;
-      try {
-        ticket = (await client.issueTicket({})).ticket;
-      } catch (err) {
-        if (stopped) return;
-        // Retrying cannot help a dead session; hand over instead of looping.
-        if (isUnauthenticated(err)) authLost();
-        else scheduleReconnect();
-        return;
-      }
-      if (stopped) return;
-      const lastSeq = new Map<string, bigint>();
-      const socket = new WebSocket(wsUrl(ticket));
-      ws = socket;
-      socket.onmessage = (msg: MessageEvent) => {
-        const ev = parseFrame(msg.data);
-        if (!ev) return;
-        try {
-          const last = lastSeq.get(ev.topic);
-          if (last !== undefined && ev.seq > last + 1n) invalidateGames();
-          lastSeq.set(ev.topic, ev.seq);
-          if (ev.payload.case === "hello") {
-            if (ev.payload.value.guest && loggedIn) {
-              // The cookie expired while we were connected: the session is gone.
-              stopped = true;
-              closeSocket();
-              update((s) => ({ ...s, connectionId: undefined }));
-              authLost();
-              return;
-            }
-            attempt = 0;
-            if (ev.payload.value.serverTime)
-              recordServerTime(timestampMs(ev.payload.value.serverTime));
-            const connectionId = ev.payload.value.connectionId || undefined;
-            // Presence from a previous connection is stale; the server resends it.
-            update((s) => ({ ...s, presence: new Map(), connectionId }));
-            // Topics are subscribed only after Hello, so any GetGame that raced
-            // the handshake (or a previous connection) may have missed events.
-            invalidateGames();
-          } else {
+    return startRealtimeSocket({
+      transport,
+      loggedIn,
+      onAuthLost: authLost,
+      onStale: invalidateGames,
+      // Presence from a previous connection is stale; the server resends it.
+      onHello: (connectionId) => update((s) => ({ ...s, presence: new Map(), connectionId })),
+      onDisconnected: () => update((s) => ({ ...s, connectionId: undefined })),
+      onEvent: (ev) => {
+        if (ev.payload.case !== "hello") {
+          try {
             handleEvent(ev, queryClient, transport, toast.show, update);
+          } catch {
+            // A malformed event must never break the socket.
           }
-        } catch {
-          // A malformed event must never break the socket.
         }
         for (const listener of [...listeners.current]) {
           try {
@@ -259,21 +185,8 @@ export function RealtimeProvider({
             // A faulty listener must not affect the others or the socket.
           }
         }
-      };
-      socket.onclose = () => {
-        if (ws === socket) ws = undefined;
-        update((s) => ({ ...s, connectionId: undefined }));
-        scheduleReconnect();
-      };
-    };
-
-    void connect();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-      closeSocket();
-      update((s) => ({ ...s, connectionId: undefined }));
-    };
+      },
+    });
   }, [userId, loggedIn, queryClient, transport, toast.show, onAuthLost]);
 
   const value: RealtimeState = state.owner === userId ? state : EMPTY;
