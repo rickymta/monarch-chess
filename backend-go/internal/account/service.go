@@ -23,8 +23,27 @@ import (
 	"monarch/backend/internal/store"
 )
 
-// Summary maps a user row to its public summary.
+// DeletedName is shown instead of the display name of a soft-deleted account.
+const DeletedName = "Tài khoản đã xoá"
+
+// Summary maps a user row to its public summary. A soft-deleted account is
+// anonymised: the id stays (so links resolve to "not found"), the name and
+// avatar are replaced.
 func Summary(u store.User) *monarchv1.UserSummary {
+	s := FullSummary(u)
+	if u.DeletedAt.Valid {
+		s.DisplayName = DeletedName
+		s.Avatar = Avatars[0]
+		s.Role = monarchv1.Role_ROLE_PLAYER // do not reveal that it was staff
+		s.Deleted = true
+	}
+	return s
+}
+
+// FullSummary maps a user row with the real name even when the account is
+// soft-deleted (Deleted tells the console to label it). Only the admin console
+// may use it.
+func FullSummary(u store.User) *monarchv1.UserSummary {
 	role := monarchv1.Role_ROLE_PLAYER
 	switch principal.Role(u.Role) {
 	case principal.RoleModerator:
@@ -37,6 +56,7 @@ func Summary(u store.User) *monarchv1.UserSummary {
 		DisplayName: u.DisplayName,
 		Avatar:      u.Avatar,
 		Role:        role,
+		Deleted:     u.DeletedAt.Valid,
 	}
 }
 
@@ -309,6 +329,9 @@ func (s *Service) GetPublicProfile(ctx context.Context, req *connect.Request[mon
 	}
 	if err != nil {
 		return nil, s.internal(err)
+	}
+	if u.DeletedAt.Valid {
+		return nil, notFound
 	}
 	prog, ranks, _, err := progression.Snapshot(ctx, s.q, id, s.now())
 	if err != nil {

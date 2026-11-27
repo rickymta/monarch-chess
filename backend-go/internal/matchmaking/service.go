@@ -105,6 +105,9 @@ func (s *Service) JoinQueue(ctx context.Context, req *connect.Request[monarchv1.
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	if u.DeletedAt.Valid { // deleted after authentication
+		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	}
 	if u.CurrentGameID.Valid {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
 	}

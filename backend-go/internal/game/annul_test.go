@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/account"
 	"monarch/backend/internal/apperr"
 	pts "monarch/backend/internal/points"
 	"monarch/backend/internal/testenv"
@@ -149,6 +150,101 @@ func TestAnnulRatedWin(t *testing.T) {
 	}
 	if n := count(t, api, `SELECT count(*) FROM rank_changes WHERE game_id = $1::uuid AND annulled_at IS NOT NULL`, id); n != 2 {
 		t.Fatalf("annulled rank_changes = %d", n)
+	}
+}
+
+// An Elo reset after the game ended wins over the annul: that player's rating
+// is not touched again, the other player (not reset) still gets the Elo back,
+// and points and the outbox row behave as usual.
+func TestAnnulAfterResetRating(t *testing.T) {
+	api, clk := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	adm := staff(t, api, "Admx", "admin")
+	w, b, id := startGame(t, api, tc(180, 0), true)
+	foolsMate(t, w, b, id) // black wins
+	wr, _ := blitzRating(t, api, w.ID)
+	br, _ := blitzRating(t, api, b.ID)
+	if wr >= 1200 || br <= 1200 {
+		t.Fatalf("precondition: white %d black %d", wr, br)
+	}
+
+	clk.Advance(time.Minute)
+	if _, err := adm.Staff.User.ResetRating(context.Background(), connect.NewRequest(&monarchv1.ResetRatingRequest{
+		UserId: w.ID.String(), Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "reset white",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	if _, err := annulGame(mod, id, "late"); err != nil {
+		t.Fatal(err)
+	}
+	if r, n := blitzRating(t, api, w.ID); r != 1200 || n != 0 {
+		t.Fatalf("white (reset) rating = %d/%d, want 1200/0 untouched", r, n)
+	}
+	if r, n := blitzRating(t, api, b.ID); r != 1200 || n != 0 {
+		t.Fatalf("black (not reset) rating = %d/%d, want 1200/0", r, n)
+	}
+	if n := count(t, api, `SELECT count(*) FROM rating_changes WHERE game_id = $1::uuid AND annulled_at IS NOT NULL`, id); n != 2 {
+		t.Fatalf("annulled rating_changes = %d, want both", n)
+	}
+	if n := userInt(t, api, "points", b.ID); n != 0 {
+		t.Fatalf("winner points = %d, want refunded", n)
+	}
+	if n := count(t, api, `SELECT count(*) FROM progression_outbox WHERE game_id = $1::uuid AND kind = 'annul'`, id); n != 1 {
+		t.Fatalf("annul outbox = %d", n)
+	}
+	var beforeJSON []byte
+	if err := api.Env.Pool.QueryRow(context.Background(), `SELECT before FROM admin_audit_log WHERE action = 'game.annul'`).Scan(&beforeJSON); err != nil {
+		t.Fatal(err)
+	}
+	var bs struct {
+		RatingDeltas    map[string]int32 `json:"rating_deltas"`
+		RatingNotRevert map[string]int32 `json:"rating_not_reverted"`
+	}
+	if err := json.Unmarshal(beforeJSON, &bs); err != nil {
+		t.Fatal(err)
+	}
+	if len(bs.RatingDeltas) != 1 || bs.RatingDeltas[b.ID.String()] == 0 || len(bs.RatingNotRevert) != 1 || bs.RatingNotRevert[w.ID.String()] == 0 {
+		t.Fatalf("audit before = %s", beforeJSON)
+	}
+}
+
+// A game finished after a reset is not superseded: annulling it reverts normally.
+func TestAnnulGameAfterResetStillReverts(t *testing.T) {
+	api, clk := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	adm := staff(t, api, "Admx", "admin")
+	w, b, id := startGame(t, api, tc(180, 0), true)
+	foolsMate(t, w, b, id)
+	clk.Advance(time.Minute)
+	for _, p := range []*testenv.Player{w, b} {
+		if _, err := adm.Staff.User.ResetRating(context.Background(), connect.NewRequest(&monarchv1.ResetRatingRequest{
+			UserId: p.ID.String(), Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "reset",
+		})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A second rated game between the same players, after the reset.
+	id2, _ := pairMate(t, w, b, tc(180, 0))
+	if r, n := blitzRating(t, api, b.ID); r <= 1200 || n != 1 {
+		t.Fatalf("precondition: winner rating %d/%d", r, n)
+	}
+	if _, err := annulGame(mod, id2, "later game"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*testenv.Player{w, b} {
+		if r, n := blitzRating(t, api, p.ID); r != 1200 || n != 0 {
+			t.Fatalf("rating = %d/%d, want reverted to 1200/0", r, n)
+		}
+	}
+	// The first game was counted in the old rating: annulling it changes nothing.
+	if _, err := annulGame(mod, id, "first game"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*testenv.Player{w, b} {
+		if r, n := blitzRating(t, api, p.ID); r != 1200 || n != 0 {
+			t.Fatalf("rating after annulling the superseded game = %d/%d, want 1200/0", r, n)
+		}
 	}
 }
 
@@ -342,5 +438,64 @@ func TestAnnulBeforeLateFinishRow(t *testing.T) {
 				t.Fatalf("phantom ProgressionUpdated: %v", e)
 			}
 		}
+	}
+}
+
+// A soft-deleted player shows up as "Tài khoản đã xoá" in their old games.
+func TestDeletedPlayerNameMasked(t *testing.T) {
+	api, _ := start(t)
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	foolsMate(t, w, b, id)
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, w.ID); err != nil {
+		t.Fatal(err)
+	}
+	res, err := b.Game.GetGame(context.Background(), connect.NewRequest(&monarchv1.GetGameRequest{GameId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := res.Msg.Game
+	if g.White.DisplayName != account.DeletedName || g.White.Id != w.ID.String() || !g.White.Deleted || g.White.Role != monarchv1.Role_ROLE_PLAYER {
+		t.Fatalf("white = %v", g.White)
+	}
+	if g.Black.DisplayName == account.DeletedName || g.Black.Deleted {
+		t.Fatal("live player must keep their name")
+	}
+}
+
+// Staff keep seeing the real name of a soft-deleted player in game views.
+func TestStaffSeesDeletedPlayerName(t *testing.T) {
+	api, _ := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	foolsMate(t, w, b, id)
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, w.ID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	got, err := mod.Staff.Game.GetGame(ctx, connect.NewRequest(&monarchv1.AdminGameServiceGetGameRequest{GameId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := got.Msg.Game.White.DisplayName; n == account.DeletedName || n == "" || !got.Msg.Game.White.Deleted {
+		t.Fatalf("GetGame white = %v, want the real name with deleted=true", got.Msg.Game.White)
+	}
+	if got.Msg.Game.Black.Deleted {
+		t.Fatal("a live player must not be flagged deleted")
+	}
+	list := listGames(t, mod, &monarchv1.ListGamesRequest{UserId: w.ID.String()})
+	if len(list.Games) != 1 || list.Games[0].White.DisplayName == account.DeletedName {
+		t.Fatalf("ListGames = %v", list.Games)
+	}
+	g, err := annulGame(mod, id, "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.White.DisplayName == account.DeletedName {
+		t.Fatal("AnnulGame response masked the name")
+	}
+	// Players still see the placeholder.
+	pg, err := b.Game.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: id}))
+	if err != nil || pg.Msg.Game.White.DisplayName != account.DeletedName {
+		t.Fatalf("player view = %v %v", pg, err)
 	}
 }

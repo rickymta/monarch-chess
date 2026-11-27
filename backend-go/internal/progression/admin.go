@@ -106,7 +106,8 @@ func (s *AdminService) ListOutbox(ctx context.Context, req *connect.Request[mona
 
 // RetryOutbox makes a given-up row due again: attempts back to 0 and due now,
 // last_error kept for the operator. A row that is still being retried by the
-// worker (attempts < MaxAttempts) is returned unchanged and not audited.
+// worker (attempts < MaxAttempts) is rejected with FailedPrecondition and not
+// audited.
 func (s *AdminService) RetryOutbox(ctx context.Context, req *connect.Request[monarchv1.RetryOutboxRequest]) (*connect.Response[monarchv1.RetryOutboxResponse], error) {
 	m := req.Msg
 	gameID, err := uuid.Parse(m.GameId)
@@ -132,7 +133,7 @@ func (s *AdminService) RetryOutbox(ctx context.Context, req *connect.Request[mon
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgOutboxProcessed)
 	}
 	if row.Attempts < MaxAttempts {
-		return connect.NewResponse(&monarchv1.RetryOutboxResponse{Row: outboxProto(row)}), nil
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgOutboxNotFailed)
 	}
 	after, err := q.AdminRetryOutbox(ctx, store.AdminRetryOutboxParams{GameID: pgID, Kind: m.Kind, Now: ts(now)})
 	if err != nil {

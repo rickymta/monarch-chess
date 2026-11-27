@@ -170,6 +170,19 @@ func TestTimeSeries(t *testing.T) {
 			uuid.New(), a.ID, p.delta, p.reason, ts(p.at))
 	}
 
+	// An annulled win (win on day 9, annul on day 10) is not points issued.
+	for _, p := range []struct {
+		delta  int64
+		reason string
+		at     string
+	}{
+		{70, "game_win", "2026-03-09T10:00:00Z"},
+		{-70, "annul", "2026-03-10T01:00:00Z"},
+	} {
+		mustExec(t, env, `INSERT INTO point_transactions (id, user_id, delta, reason, ref, created_at) VALUES ($1,$2,$3,$4,'annulled-game',$5)`,
+			uuid.New(), a.ID, p.delta, p.reason, ts(p.at))
+	}
+
 	// two finished games ended on VN day 9, one still active, one finished on day 10
 	mkGame := func(endedAt string) {
 		room, err := a.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{

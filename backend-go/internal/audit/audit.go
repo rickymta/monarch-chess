@@ -27,6 +27,8 @@ const (
 	ActionUserResetRating   = "user.reset_rating"
 	ActionUserVerifyEmail   = "user.verify_email"
 	ActionUserSetRole       = "user.set_role"
+	ActionUserDelete        = "user.delete"
+	ActionUserRestore       = "user.restore"
 	ActionGameAbort         = "game.abort"
 	ActionGameAnnul         = "game.annul"
 	ActionReportResolve     = "report.resolve"

@@ -53,7 +53,11 @@ func coinFlip() bool {
 	return err != nil || n == 0
 }
 
-func banned(u store.User, now time.Time) bool {
+// unavailable reports whether u cannot start a game: soft-deleted or banned.
+func unavailable(u store.User, now time.Time) bool {
+	if u.DeletedAt.Valid {
+		return true
+	}
 	if !u.BannedUntil.Valid {
 		return false
 	}
@@ -92,23 +96,23 @@ func (s *Service) StartMatch(ctx context.Context, r MatchRequest, snap settings.
 		ids[0], ids[1] = ids[1], ids[0]
 	}
 	users := map[uuid.UUID]store.User{}
-	var unavailable []uuid.UUID
+	var blocked []uuid.UUID
 	for _, uid := range ids {
 		u, err := q.LockUserRow(ctx, pg(uid))
 		if errors.Is(err, pgx.ErrNoRows) {
-			unavailable = append(unavailable, uid)
+			blocked = append(blocked, uid)
 			continue
 		}
 		if err != nil {
 			return nil, s.internal(err)
 		}
 		users[uid] = u
-		if u.CurrentGameID.Valid || banned(u, now) {
-			unavailable = append(unavailable, uid)
+		if u.CurrentGameID.Valid || unavailable(u, now) {
+			blocked = append(blocked, uid)
 		}
 	}
-	if len(unavailable) > 0 {
-		return nil, ErrUnavailable{Users: unavailable}
+	if len(blocked) > 0 {
+		return nil, ErrUnavailable{Users: blocked}
 	}
 
 	balA, err := q.RecentColorBalance(ctx, pg(r.A))

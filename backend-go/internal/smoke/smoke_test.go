@@ -643,6 +643,23 @@ func TestSmokeAdmin(t *testing.T) {
 		t.Fatalf("Login after unban: %v", err)
 	}
 
+	// Soft delete: the account can no longer sign in; restore brings it back.
+	if _, err := adminUser.DeleteUser(ctx, connect.NewRequest(&monarchv1.DeleteUserRequest{UserId: a.id, Reason: "smoke delete"})); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	_, err = monarchv1connect.NewAuthServiceClient(hc, *base).
+		Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: a.email, Password: "Smoke-Test-Pass-1"}))
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("Login of deleted account err = %v, want Unauthenticated", err)
+	}
+	if _, err := adminUser.RestoreUser(ctx, connect.NewRequest(&monarchv1.RestoreUserRequest{UserId: a.id, Reason: "smoke restore"})); err != nil {
+		t.Fatalf("RestoreUser: %v", err)
+	}
+	if _, err := monarchv1connect.NewAuthServiceClient(hc, *base).
+		Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: a.email, Password: "Smoke-Test-Pass-1"})); err != nil {
+		t.Fatalf("Login after restore: %v", err)
+	}
+
 	// Maintenance on, then always off again.
 	t.Cleanup(func() {
 		cctx, ccancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -669,7 +686,7 @@ func TestSmokeAdmin(t *testing.T) {
 	}
 
 	// Audit trail.
-	for _, action := range []string{"game.annul", "user.ban", "user.unban", "system.maintenance"} {
+	for _, action := range []string{"game.annul", "user.ban", "user.unban", "user.delete", "user.restore", "system.maintenance"} {
 		r, err := audit.ListAuditLog(ctx, connect.NewRequest(&monarchv1.ListAuditLogRequest{
 			Action: action, Page: &monarchv1.PageRequest{Page: 1, PageSize: 20},
 		}))

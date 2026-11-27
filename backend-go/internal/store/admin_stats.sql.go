@@ -60,9 +60,13 @@ func (q *Queries) StatsGamesByDay(ctx context.Context, arg StatsGamesByDayParams
 }
 
 const statsPointsIssuedByDay = `-- name: StatsPointsIssuedByDay :many
-SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day, COALESCE(sum(delta), 0)::bigint AS value
-FROM point_transactions
-WHERE delta > 0 AND created_at >= $1 AND created_at < $2
+SELECT (w.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day, COALESCE(sum(w.delta), 0)::bigint AS value
+FROM point_transactions w
+WHERE w.delta > 0 AND w.created_at >= $1 AND w.created_at < $2
+  -- wins of annulled games were given back, so they are not points issued
+  AND NOT (w.reason = 'game_win' AND EXISTS (
+    SELECT 1 FROM point_transactions a
+    WHERE a.user_id = w.user_id AND a.reason = 'annul' AND a.ref = w.ref))
 GROUP BY 1
 `
 

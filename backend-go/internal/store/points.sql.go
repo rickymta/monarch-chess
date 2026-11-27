@@ -104,8 +104,11 @@ func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) (int64, error) {
 }
 
 const sumPointsSince = `-- name: SumPointsSince :one
-SELECT COALESCE(sum(delta), 0)::bigint FROM point_transactions
-WHERE user_id = $1 AND reason = $2 AND created_at >= $3
+SELECT COALESCE(sum(w.delta), 0)::bigint FROM point_transactions w
+WHERE w.user_id = $1 AND w.reason = $2 AND w.created_at >= $3
+  AND NOT EXISTS (
+    SELECT 1 FROM point_transactions a
+    WHERE a.user_id = w.user_id AND a.reason = 'annul' AND a.ref = w.ref)
 `
 
 type SumPointsSinceParams struct {
@@ -114,6 +117,8 @@ type SumPointsSinceParams struct {
 	Since  pgtype.Timestamptz
 }
 
+// Rows of games that were annulled later (an 'annul' row with the same user and
+// ref) are left out, so an annulled win no longer eats the daily cap.
 func (q *Queries) SumPointsSince(ctx context.Context, arg SumPointsSinceParams) (int64, error) {
 	row := q.db.QueryRow(ctx, sumPointsSince, arg.UserID, arg.Reason, arg.Since)
 	var column_1 int64

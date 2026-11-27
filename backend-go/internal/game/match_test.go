@@ -121,6 +121,16 @@ func TestStartMatchUnavailable(t *testing.T) {
 	if len(got) != 2 || got[0].String() > got[1].String() {
 		t.Fatalf("both: %v", got)
 	}
+	// A soft-deleted account cannot be matched either.
+	gone := api.NewPlayer(t, "erin", testenv.Verified())
+	if _, err := api.Env.Pool.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	free := api.NewPlayer(t, "frank", testenv.Verified())
+	got = unavailable(t, errOf(startMatch(api, free, gone, blitz, false)))
+	if len(got) != 1 || got[0] != gone.ID {
+		t.Fatalf("deleted: %v", got)
+	}
 	// Nothing was created for the failed attempts: only busy's room and the rated game.
 	var n int
 	if err := api.Env.Pool.QueryRow(ctx, `SELECT count(*) FROM games`).Scan(&n); err != nil || n != 2 {

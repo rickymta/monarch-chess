@@ -168,6 +168,10 @@ func TestSeasonLeaderboard(t *testing.T) {
 	exec(t, a, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
 		VALUES ($1, $2, 'blitz', 2000, 2000, 0, 4, $3)`, sid, bad, t0)
 	exec(t, a, `UPDATE users SET banned_until = 'infinity' WHERE id = $1`, bad)
+	gone := addUser(t, a, "deleted")
+	exec(t, a, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
+		VALUES ($1, $2, 'blitz', 2500, 2500, 0, 4, $3)`, sid, gone, t0)
+	exec(t, a, `UPDATE users SET deleted_at = $2 WHERE id = $1`, gone, t0)
 
 	res := get(t, a.Guest().Leaderboard, blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_SEASON_RANK))
 	if res.SeasonId != sid {
@@ -229,5 +233,19 @@ func TestActiveSeasonCached(t *testing.T) {
 	time.Sleep(ttl + 700*time.Millisecond)
 	if r := get(t, g, req); r.SeasonId != "2090-02" {
 		t.Fatalf("after TTL season = %q, want 2090-02", r.SeasonId)
+	}
+}
+
+func TestLeaderboardHidesDeletedUsers(t *testing.T) {
+	a := start(t)
+	day := 24 * time.Hour
+	addRating(t, a, addUser(t, a, "alive"), 1500, 12, t0.Add(-day))
+	gone := addUser(t, a, "gone")
+	addRating(t, a, gone, 1700, 20, t0.Add(-day))
+	exec(t, a, `UPDATE users SET deleted_at = $2 WHERE id = $1`, gone, t0)
+
+	res := get(t, a.Guest().Leaderboard, blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_ELO))
+	if got, want := names(res), []string{"alive"}; !eq(got, want) {
+		t.Fatalf("elo entries = %v, want %v", got, want)
 	}
 }

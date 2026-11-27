@@ -2,12 +2,29 @@
 
 Nguồn: các lượt review từng task (Task 1–17), lượt chạy smoke và kiểm bằng trình duyệt ở Task 18, và hai lượt review cả branch (backend, frontend) của giai đoạn 4 (commit `fe72ab0..HEAD` trên `feature/quandh/admin_console`). Không mục nào chặn việc chốt giai đoạn 4. Các mục review cả branch yêu cầu "sửa trước khi merge" đã xử lý nên không ghi lại ở đây. Việc tồn đọng của giai đoạn 2 và 3 mà giai đoạn 4 đã xử lý được gạch ngang trong `2026-11-27-phase-2-followups.md` và `2026-11-27-phase-3-followups.md`.
 
-## Câu hỏi cho chủ dự án
-- **Thao tác trên chính mình:** `AdjustPoints`, `ResetRating`, `VerifyUserEmail` cho phép admin thao tác với tài khoản của chính mình (ví dụ tự cộng điểm, có ghi audit). Quy tắc "không thao tác với chính mình" đã duyệt mới nói rõ cho khoá, mở khoá và đăng xuất mọi phiên. Có chặn luôn ba RPC này không?
-- **`RetryOutbox` trên dòng chưa lỗi** (`attempts < 10`): hiện trả OK, giữ nguyên dòng, không ghi audit. Có nên trả `FailedPrecondition`, hoặc vẫn cho đặt lại `next_attempt_at = now`?
-- **Ván bị annul vẫn tính vào `daily_win_points_cap`** của ngày đó và vào biểu đồ "điểm phát ra" (biểu đồ cộng tổng `delta > 0`, không trừ giao dịch `annul`). Giữ nguyên hay loại ra?
-- **Annul sau `ResetRating`:** annul trừ đúng `delta` cũ vào Elo đã reset về 1200, nên Elo lệch khỏi 1200. Chấp nhận, hay bỏ qua phần hoàn Elo khi đã reset sau ván đó?
-- **Chính sách xoá tài khoản:** các FK tới `users` cùng audit log append-only khiến không xoá cứng được user. Cần chốt cách xoá/ẩn danh trước khi mở public.
+## Quyết định của chủ dự án (2026-11-27)
+Năm câu hỏi của bản trước đã được trả lời. Hiện thực trên branch `feature/quandh/phase4_decisions`.
+
+1. **Admin thao tác trên chính mình** (`AdjustPoints`, `ResetRating`, `VerifyUserEmail`): được phép, giữ nguyên, vẫn ghi audit. Không đổi code.
+2. **`RetryOutbox` trên dòng chưa lỗi** (`attempts < 10`): trả `FailedPrecondition` (`MsgOutboxNotFailed`). Dòng không bị đổi, không ghi audit. App admin vốn chỉ hiện nút "Thử lại" cho dòng đã lỗi. Commit `f3e066d`.
+3. **Ván bị annul không tính vào `daily_win_points_cap`** và biểu đồ "điểm phát ra". Hai query bỏ dòng `game_win` nào có dòng `annul` cùng user và cùng `ref`. Migration `00008_annul_rules` thêm partial index `point_transactions_ref_idx` (trên `ref`, với `reason` là `game_win` hoặc `annul`). Commit `46f50fa`.
+4. **Annul sau `ResetRating`:** bỏ phần hoàn Elo cho người có `ratings.reset_at > games.ended_at`, xét theo thể thức của ván. Điểm và dòng outbox tiến trình vẫn xử lý như cũ. Audit annul ghi `rating_not_reverted` (user → `delta` không hoàn). Cột `ratings.reset_at` thêm ở `00008_annul_rules`, `ResetRating` đặt cột này. Commit `46f50fa`.
+5. **Xoá tài khoản = xoá mềm** (`users.deleted_at`, migration `00009_soft_delete_users`). Commit `ea700dd` (backend) và `80ffa22` (app admin).
+   - RPC `AdminUserService.DeleteUser`/`RestoreUser`, chỉ vai trò admin. Lý do bắt buộc. Audit `user.delete`/`user.restore`. Quy tắc `canActOn` như khoá: không với chính mình, chỉ với vai trò thấp hơn. Xoá lại tài khoản đã xoá (hoặc khôi phục tài khoản chưa xoá) trả `FailedPrecondition`.
+   - Khi xoá: thu hồi mọi phiên, đóng socket, gỡ khỏi hàng đợi. Khôi phục không mở lại phiên cũ, người chơi đăng nhập lại.
+   - Tài khoản đã xoá: không đăng nhập được (trả như sai thông tin); quên mật khẩu im lặng; phiên bị từ chối; realtime coi như bị khoá; ẩn khỏi bảng xếp hạng; hồ sơ công khai trả `NotFound`; báo cáo coi như người không tồn tại.
+   - Tên trong ván hiện "Tài khoản đã xoá", avatar `pawn`, id giữ nguyên.
+   - Admin vẫn tìm và xem được. `ListUsers` có bộ lọc `deleted_only`; danh sách và hồ sơ có nhãn "Đã xoá".
+   - Người chơi tự xoá tài khoản: chưa làm (xem mục dưới).
+
+## Điểm còn mở sau các quyết định trên
+Các điểm do implementer tự chọn, cần chủ dự án xác nhận hoặc làm tiếp:
+- Màn admin xem ván cũng hiện "Tài khoản đã xoá" thay vì tên thật. Admin muốn biết là ai phải mở hồ sơ theo id.
+- Bảng xếp hạng cache trên Redis 60 giây, nên tài khoản vừa xoá có thể còn hiện khoảng 1 phút.
+- Xoá tài khoản không huỷ ván đang chơi. Người bị xoá mất socket, nên ván dự kiến kết thúc theo luật mất kết nối hoặc hết giờ (chưa có test riêng).
+- Tên hiển thị của tài khoản đã xoá vẫn bị giữ (ràng buộc unique), người khác không lấy được tên đó.
+- Người chơi tự xoá tài khoản chưa có (cần RPC phía `AccountService`, xác nhận bằng mật khẩu và UI ở app web).
+- Bước xoá/khôi phục trong `TestSmokeAdmin` mới compile-check, chưa chạy với stack thật.
 
 ## Sản phẩm và UX (app admin)
 - Đăng nhập lại (kể cả khi phiên hết hạn giữa chừng) luôn về trang chủ, mất `?next`.
@@ -38,7 +55,7 @@ Nguồn: các lượt review từng task (Task 1–17), lượt chạy smoke và
   - chuỗi thống kê chưa có chỉ mục theo khoảng thời gian cho `games.ended_at` và `point_transactions.created_at` (`users.created_at` đã thêm ở `00007`);
   - tìm theo tên trong `AdminListGames` dùng `EXISTS … ILIKE` cho từng dòng, `ListUsers` chưa có chỉ mục trigram;
   - hàng đợi báo cáo `open` sắp xếp bằng `CASE` nên không dùng được chỉ mục;
-  - `ListGameWinTransactions` quét sổ điểm (cần partial index trên `ref`);
+  - ~~`ListGameWinTransactions` quét sổ điểm (cần partial index trên `ref`);~~ ✅ đã có `point_transactions_ref_idx` (migration `00008_annul_rules`);
   - `ListGames` gọi `loadPlayers` theo từng dòng.
 - **Snapshot:** `ListUsers`, `ListGames`, `ListReports` (đếm và danh sách) và `GetUser` không đọc cùng một snapshot (chấp nhận được cho màn admin, ghi lại để biết).
 - **Nhiều instance:**

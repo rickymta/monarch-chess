@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
@@ -39,7 +40,9 @@ type UserDeps struct {
 	Pool    *pgxpool.Pool
 	Queries *store.Queries
 	// Bus, Queue and Sessions are used by the write RPCs (bans, revocation).
-	Bus      *realtime.Bus
+	Bus *realtime.Bus
+	// Redis is used to drop the leaderboard cache when an account is hidden or restored.
+	Redis    *redis.Client
 	Queue    game.QueueLeaver
 	Sessions *auth.Sessions
 	Now      func() time.Time
@@ -175,7 +178,7 @@ func toAdminUser(u store.User, byCat map[string]store.Rating, lastSeen pgtype.Ti
 	}
 	level, _, _ := progression.LevelForXP(u.Xp)
 	au := &monarchv1.AdminUser{
-		User:          account.Summary(u),
+		User:          account.FullSummary(u),
 		Email:         u.Email,
 		EmailVerified: u.EmailVerifiedAt.Valid,
 		Points:        u.Points,
@@ -185,6 +188,7 @@ func toAdminUser(u store.User, byCat map[string]store.Rating, lastSeen pgtype.Ti
 		Level:         uint32(level),
 		LastSeenAt:    ts(lastSeen),
 		BannedUntil:   untilProto(u.BannedUntil, now),
+		DeletedAt:     ts(u.DeletedAt),
 	}
 	if au.BannedUntil != nil && u.BanReason.Valid {
 		au.BanReason = u.BanReason.String
@@ -214,13 +218,13 @@ func (s *UserService) ListUsers(ctx context.Context, req *connect.Request[monarc
 	}
 	nowTS := pgtype.Timestamptz{Time: now, Valid: true}
 	total, err := s.d.Queries.AdminCountUsers(ctx, store.AdminCountUsersParams{
-		ID: id, Pattern: pattern, Role: role, BannedOnly: m.BannedOnly, Now: nowTS,
+		ID: id, Pattern: pattern, Role: role, BannedOnly: m.BannedOnly, DeletedOnly: m.DeletedOnly, Now: nowTS,
 	})
 	if err != nil {
 		return nil, s.internal(err)
 	}
 	rows, err := s.d.Queries.AdminListUsers(ctx, store.AdminListUsersParams{
-		ID: id, Pattern: pattern, Role: role, BannedOnly: m.BannedOnly, Now: nowTS,
+		ID: id, Pattern: pattern, Role: role, BannedOnly: m.BannedOnly, DeletedOnly: m.DeletedOnly, Now: nowTS,
 		PageLimit: size, PageOffset: (page - 1) * size,
 	})
 	if err != nil {
@@ -326,7 +330,7 @@ func (s *UserService) summaries(ctx context.Context, refs []pgtype.UUID) (map[pg
 		return nil, err
 	}
 	for _, u := range rows {
-		out[u.ID] = account.Summary(u)
+		out[u.ID] = account.FullSummary(u)
 	}
 	return out, nil
 }

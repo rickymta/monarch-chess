@@ -60,7 +60,9 @@ export function GameRow({ game, myId }: { game: Game; myId: string }) {
       <span className="text-sm text-muted-foreground">{termination}</span>
       <span className="relative z-10 flex items-center gap-2">
         <Avatar value={opponent?.avatar ?? ""} size={24} />
-        {opponent ? (
+        {opponent?.deleted ? (
+          <span className="text-muted-foreground">{opponent.displayName}</span>
+        ) : opponent ? (
           <Link to="/nguoi-choi/$id" params={{ id: opponent.id }} className="hover:underline">
             {opponent.displayName}
           </Link>

@@ -6,6 +6,7 @@ WHERE (sqlc.narg('id')::uuid IS NULL OR id = sqlc.narg('id')::uuid)
        OR display_name ILIKE sqlc.narg('pattern')::text)
   AND (sqlc.narg('role')::text IS NULL OR role = sqlc.narg('role')::text)
   AND (NOT @banned_only::boolean OR banned_until > @now::timestamptz)
+  AND (NOT @deleted_only::boolean OR deleted_at IS NOT NULL)
 ORDER BY created_at DESC, id DESC
 LIMIT @page_limit OFFSET @page_offset;
 
@@ -16,7 +17,8 @@ WHERE (sqlc.narg('id')::uuid IS NULL OR id = sqlc.narg('id')::uuid)
        OR email ILIKE sqlc.narg('pattern')::text
        OR display_name ILIKE sqlc.narg('pattern')::text)
   AND (sqlc.narg('role')::text IS NULL OR role = sqlc.narg('role')::text)
-  AND (NOT @banned_only::boolean OR banned_until > @now::timestamptz);
+  AND (NOT @banned_only::boolean OR banned_until > @now::timestamptz)
+  AND (NOT @deleted_only::boolean OR deleted_at IS NOT NULL);
 
 -- name: AdminListRatingsByUsers :many
 SELECT * FROM ratings WHERE user_id = ANY(@ids::uuid[]);

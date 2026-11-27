@@ -107,6 +107,9 @@ func Promote(ctx context.Context, q *store.Queries, email string) error {
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
+	if u.DeletedAt.Valid {
+		return fmt.Errorf("tài khoản %s đã bị xoá, hãy khôi phục trước khi nâng quyền", email)
+	}
 	return q.SetUserRole(ctx, store.SetUserRoleParams{Role: roleAdmin, ID: u.ID, Now: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}})
 }
 
@@ -136,6 +139,10 @@ func BootstrapFromEnv(ctx context.Context, q *store.Queries, email string, log *
 	}
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
+	}
+	if u.DeletedAt.Valid {
+		log.Warn("BOOTSTRAP_ADMIN_EMAIL user is soft-deleted; skipping", "email", norm)
+		return nil
 	}
 	if !u.EmailVerifiedAt.Valid {
 		// Registration is open, so anyone could claim the configured address

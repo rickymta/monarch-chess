@@ -86,6 +86,9 @@ func TestRolloverGrantsSeasonRewards(t *testing.T) {
 	q := f.api.NewPlayer(t, "player-q")
 	r := f.api.NewPlayer(t, "player-r")
 	tt := f.api.NewPlayer(t, "player-t")
+	del := f.api.NewPlayer(t, "player-d")
+	f.seedRankGames(t, del, "blitz", 950, 10)
+	f.exec(t, `UPDATE users SET deleted_at = now() WHERE id = $1`, del.ID) // soft-deleted: no rewards
 	f.seedRankGames(t, p, "blitz", 950, 10)
 	f.seedRankGames(t, q, "blitz", 950, 9)
 	f.seedRankGames(t, r, "blitz", 950, 10)
@@ -107,6 +110,9 @@ func TestRolloverGrantsSeasonRewards(t *testing.T) {
 		if n := f.count(t, `SELECT count(*) FROM item_grants WHERE user_id = $1 AND item_id = $2 AND ref = $3 AND revoked_at IS NULL`, p.ID, item, ref); n != 1 {
 			t.Fatalf("grant %s = %d", ref, n)
 		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM item_grants WHERE user_id = $1`, del.ID); n != 0 {
+		t.Fatalf("soft-deleted user grants = %d", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM item_grants WHERE user_id = ANY($1)`, []any{q.ID, r.ID}); n != 0 {
 		t.Fatalf("ineligible grants = %d", n)

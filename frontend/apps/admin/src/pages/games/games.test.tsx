@@ -199,6 +199,25 @@ describe("game detail", () => {
   });
 });
 
+describe("deleted players", () => {
+  const withDeletedWhite = () =>
+    game(GameStatus.FINISHED, {
+      white: create(UserSummarySchema, { id: "w", displayName: "Alice", deleted: true }),
+    });
+
+  it("labels a deleted player in the game detail", async () => {
+    renderAdmin(`/admin/games/${GAME_ID}`, setup({ game: withDeletedWhite() }));
+    expect(await screen.findByText("Alice")).toBeInTheDocument();
+    expect(screen.getAllByText("Đã xoá")).toHaveLength(1);
+  });
+
+  it("labels a deleted player in the games list", async () => {
+    renderAdmin("/admin/games", setup({ game: withDeletedWhite() }));
+    expect(await screen.findByText("Alice")).toBeInTheDocument();
+    expect(screen.getAllByText("Đã xoá")).toHaveLength(1);
+  });
+});
+
 describe("games list", () => {
   it("sends the filters and links rows to the detail page", async () => {
     const reqs: ListGamesRequest[] = [];

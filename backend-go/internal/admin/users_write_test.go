@@ -567,6 +567,14 @@ func TestUserWriteAuthz(t *testing.T) {
 			_, err := p.Staff.User.VerifyUserEmail(ctx, connect.NewRequest(&monarchv1.VerifyUserEmailRequest{UserId: id}))
 			return err
 		}},
+		{"DeleteUser", true, func(p *testenv.Player) error {
+			_, err := p.Staff.User.DeleteUser(ctx, connect.NewRequest(&monarchv1.DeleteUserRequest{UserId: id, Reason: "r"}))
+			return err
+		}},
+		{"RestoreUser", true, func(p *testenv.Player) error {
+			_, err := p.Staff.User.RestoreUser(ctx, connect.NewRequest(&monarchv1.RestoreUserRequest{UserId: id, Reason: "r"}))
+			return err
+		}},
 		{"SetUserRole", true, func(p *testenv.Player) error {
 			_, err := p.Staff.User.SetUserRole(ctx, connect.NewRequest(&monarchv1.SetUserRoleRequest{UserId: id, Role: monarchv1.Role_ROLE_PLAYER, Reason: "r"}))
 			return err

@@ -105,7 +105,7 @@ func (s *Sessions) Authenticate(ctx context.Context, raw string) (p Principal, t
 			return Principal{}, false, &BanError{Until: until, Reason: row.BanReason.String}
 		}
 	}
-	if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(now) {
+	if row.DeletedAt.Valid || row.RevokedAt.Valid || !row.ExpiresAt.Time.After(now) {
 		return Principal{}, false, ErrNoSession
 	}
 	if now.Add(SessionTTL).Sub(row.ExpiresAt.Time) >= touchInterval {

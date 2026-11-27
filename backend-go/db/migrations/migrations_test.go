@@ -289,3 +289,85 @@ func TestMigration00007(t *testing.T) {
 		t.Fatal("00007 objects missing after re-Up")
 	}
 }
+
+func TestMigration00008(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	db := stdlib.OpenDBFromPool(env.Pool)
+	defer db.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(q string) int {
+		var n int
+		if err := env.Pool.QueryRow(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	present := func() bool {
+		return count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'rating_changes' AND column_name = 'superseded_at'`) == 1 &&
+			count(`SELECT count(*) FROM pg_indexes WHERE indexname = 'point_transactions_ref_idx'`) == 1
+	}
+	if !present() {
+		t.Fatal("00008 objects missing after Up")
+	}
+	if _, err := p.DownTo(ctx, 7); err != nil {
+		t.Fatalf("down to 7: %v", err)
+	}
+	if count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'rating_changes' AND column_name = 'superseded_at'`) != 0 ||
+		count(`SELECT count(*) FROM pg_indexes WHERE indexname = 'point_transactions_ref_idx'`) != 0 {
+		t.Fatal("00008 objects remain after Down")
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if !present() {
+		t.Fatal("00008 objects missing after re-Up")
+	}
+}
+
+func TestMigration00009(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	db := stdlib.OpenDBFromPool(env.Pool)
+	defer db.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(q string) int {
+		var n int
+		if err := env.Pool.QueryRow(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	present := func() bool {
+		return count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'deleted_at'`) == 1 &&
+			count(`SELECT count(*) FROM pg_indexes WHERE indexname = 'users_deleted_idx'`) == 1
+	}
+	if !present() {
+		t.Fatal("00009 objects missing after Up")
+	}
+	if _, err := p.DownTo(ctx, 8); err != nil {
+		t.Fatalf("down to 8: %v", err)
+	}
+	if count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'deleted_at'`) != 0 ||
+		count(`SELECT count(*) FROM pg_indexes WHERE indexname = 'users_deleted_idx'`) != 0 {
+		t.Fatal("00009 objects remain after Down")
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if !present() {
+		t.Fatal("00009 objects missing after re-Up")
+	}
+}

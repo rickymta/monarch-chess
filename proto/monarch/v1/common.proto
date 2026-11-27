@@ -86,6 +86,9 @@ message UserSummary {
   string display_name = 2;
   string avatar = 3;
   Role role = 4;
+  // True for a soft-deleted account: display_name is a placeholder and the
+  // account has no public profile.
+  bool deleted = 5;
 }
 
 message Loadout {

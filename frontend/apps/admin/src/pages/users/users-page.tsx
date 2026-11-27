@@ -34,6 +34,7 @@ export function UsersPage() {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<Role>(Role.UNSPECIFIED);
   const [bannedOnly, setBannedOnly] = useState(false);
+  const [deletedOnly, setDeletedOnly] = useState(false);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export function UsersPage() {
     query,
     role,
     bannedOnly,
+    deletedOnly,
   });
 
   return (
@@ -87,6 +89,17 @@ export function UsersPage() {
             }}
           />
           Chỉ người bị khoá
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={deletedOnly}
+            onChange={(e) => {
+              setDeletedOnly(e.target.checked);
+              setPage(1);
+            }}
+          />
+          Chỉ tài khoản đã xoá
         </label>
       </div>
       {list.error && (

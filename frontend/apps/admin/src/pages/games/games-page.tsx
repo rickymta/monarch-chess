@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useState } from "react";
 import { DataTable } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
+import { PlayerName } from "@/components/player-name";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
@@ -15,8 +16,8 @@ const PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;
 
 const columns: ColumnDef<Game>[] = [
-  { header: "Trắng", cell: ({ row }) => row.original.white?.displayName ?? "—" },
-  { header: "Đen", cell: ({ row }) => row.original.black?.displayName ?? "—" },
+  { header: "Trắng", cell: ({ row }) => <PlayerName user={row.original.white} /> },
+  { header: "Đen", cell: ({ row }) => <PlayerName user={row.original.black} /> },
   { header: "Thể thức", cell: ({ row }) => formatTimeControl(row.original.timeControl) },
   { header: "Rated", cell: ({ row }) => (row.original.rated ? "Có" : "Không") },
   { header: "Trạng thái", cell: ({ row }) => STATUS_LABEL[row.original.status] ?? "—" },

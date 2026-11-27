@@ -767,7 +767,7 @@ func (q *Queries) LockSeasonRank(ctx context.Context, arg LockSeasonRankParams) 
 }
 
 const lockSeasonUsers = `-- name: LockSeasonUsers :many
-SELECT id, banned_until FROM users
+SELECT id, banned_until, deleted_at FROM users
 WHERE id IN (SELECT user_id FROM season_ranks WHERE season_id = $1)
 ORDER BY id
 FOR NO KEY UPDATE
@@ -776,6 +776,7 @@ FOR NO KEY UPDATE
 type LockSeasonUsersRow struct {
 	ID          pgtype.UUID
 	BannedUntil pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) LockSeasonUsers(ctx context.Context, seasonID string) ([]LockSeasonUsersRow, error) {
@@ -787,7 +788,7 @@ func (q *Queries) LockSeasonUsers(ctx context.Context, seasonID string) ([]LockS
 	var items []LockSeasonUsersRow
 	for rows.Next() {
 		var i LockSeasonUsersRow
-		if err := rows.Scan(&i.ID, &i.BannedUntil); err != nil {
+		if err := rows.Scan(&i.ID, &i.BannedUntil, &i.DeletedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

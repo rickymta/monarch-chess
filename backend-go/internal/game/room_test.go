@@ -465,3 +465,84 @@ func TestMakeMoveAllowedInMaintenance(t *testing.T) {
 	}
 	mustMove(t, a, g.Id, "e2e4", 0)
 }
+
+func softDelete(t *testing.T, api *testenv.API, p *testenv.Player) {
+	t.Helper()
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The room of a deleted creator cannot be joined.
+func TestCannotJoinDeletedCreatorsRoom(t *testing.T) {
+	api, _ := start(t)
+	creator := api.NewPlayer(t, "creator")
+	joiner := api.NewPlayer(t, "joiner")
+	g, err := create(t, creator, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	softDelete(t, api, creator)
+	_, err = joiner.Game.JoinRoom(context.Background(), connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Code}))
+	wantCode(t, err, connect.CodeNotFound, apperr.MsgRoomNotFound)
+}
+
+// holdUserLock locks the user row, runs fn while a request is blocked on that
+// lock, then soft-deletes the user and commits: the request was authenticated
+// before the delete, so only the check under the row lock can reject it.
+func holdUserLock(t *testing.T, api *testenv.API, p *testenv.Player, request func() error) error {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := api.Env.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- request() }()
+	select {
+	case err := <-errCh:
+		t.Fatalf("request did not wait for the user lock: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := tx.Exec(ctx, "UPDATE users SET deleted_at = now() WHERE id = $1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return <-errCh
+}
+
+// CreateRoom and JoinRoom re-check deleted_at under the user row lock.
+func TestDeletedWhileWaitingCannotUseRooms(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	ghostC := api.NewPlayer(t, "ghostc")
+	err := holdUserLock(t, api, ghostC, func() error {
+		_, err := create(t, ghostC, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+		return err
+	})
+	wantCode(t, err, connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	if n := count(t, api, `SELECT count(*) FROM games WHERE creator_id = $1`, ghostC.ID); n != 0 {
+		t.Fatalf("rooms created by a deleted user = %d", n)
+	}
+
+	host := api.NewPlayer(t, "host")
+	open, err := create(t, host, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ghostJ := api.NewPlayer(t, "ghostj")
+	err = holdUserLock(t, api, ghostJ, func() error {
+		_, err := ghostJ.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: open.Code}))
+		return err
+	})
+	wantCode(t, err, connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	if n := count(t, api, `SELECT count(*) FROM games WHERE id = $1::uuid AND status = 'waiting'`, open.Id); n != 1 {
+		t.Fatal("the room must stay waiting")
+	}
+}

@@ -117,7 +117,7 @@ func (a *AdminService) ListGames(ctx context.Context, req *connect.Request[monar
 		if err != nil {
 			return nil, s.internal(err)
 		}
-		out = append(out, toProto(g, white, black, nil, uuid.Nil))
+		out = append(out, toStaffProto(g, white, black, nil, uuid.Nil))
 	}
 	return connect.NewResponse(&monarchv1.ListGamesResponse{
 		Games: out, Page: &monarchv1.PageInfo{Page: uint32(page), PageSize: uint32(size), Total: uint32(total)},
@@ -174,7 +174,7 @@ func (a *AdminService) GetGame(ctx context.Context, req *connect.Request[monarch
 
 // staffProto converts for staff: the room code is always visible.
 func staffProto(l loaded) *monarchv1.Game {
-	out := toProto(l.g, l.white, l.black, l.moves, uuid.Nil)
+	out := toStaffProto(l.g, l.white, l.black, l.moves, uuid.Nil)
 	out.Code = l.g.Code.String
 	return out
 }

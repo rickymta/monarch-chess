@@ -142,3 +142,17 @@ func TestReportRateLimit(t *testing.T) {
 }
 
 func newJar() (*cookiejar.Jar, error) { return cookiejar.New(nil) }
+
+func TestReportDeletedTarget(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	api := testenv.StartAPI(t, testenv.New(t))
+	a := api.NewPlayer(t, "reporter")
+	b := api.NewPlayer(t, "target")
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := file(a, b.ID.String(), "", monarchv1.ReportReason_REPORT_REASON_CHEATING, "")
+	wantErr(t, err, connect.CodeNotFound, apperr.MsgPlayerNotFound)
+}
