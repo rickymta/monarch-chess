@@ -18,7 +18,8 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
 - **Proto:** `admin_game.proto` (4 message) và `report.proto` thiếu rule `uuid` cho `game_id` (report cần `IGNORE_IF_ZERO_VALUE`). Làm khi hai service này được hiện thực.
 - **`ListMyGames`:** trang quá lớn gây tràn số và trả `Internal`, cần kẹp `page`.
 - **Lõi cờ (`Board`):** vẫn nhận nước đi sau khi hoà do lặp thế hoặc 50 nước (tầng ván phải tự kiểm trạng thái); nên lưu kết quả cuối ngay trong `Board`.
-- **Mùa:** `CurrentSeason` nhánh dự phòng cuối cùng bịa trạng thái `active`; `Run` của chuyển mùa chờ đủ một chu kỳ mới chạy tick đầu.
+- **Mùa (ưu tiên từ review cuối):** chuyển mùa chèn mùa kế tiếp bằng cùng câu `ON CONFLICT DO NOTHING` với `CurrentSeason`, nên một mùa có thể đóng mà không có mùa kế tiếp đang hoạt động mà không báo lỗi. Cần dùng câu chèn nghiêm ngặt (lỗi khi xung đột) cho chuyển mùa.
+- **Mùa (khác):** `CurrentSeason` nhánh dự phòng cuối cùng bịa trạng thái `active`; `Run` của chuyển mùa chờ đủ một chu kỳ mới chạy tick đầu.
 
 ## Phải làm trước khi mở public (giai đoạn 5–6)
 - **Dữ liệu và migration:**
@@ -44,10 +45,10 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
 
 ## Có thể làm bất cứ lúc nào (chất lượng code và test)
 - **Test hạ tầng và app:**
-  - `App.Run`: nhánh lỗi (worker hỏng huỷ các worker còn lại, lỗi gộp) chưa có test; `Run` chỉ lọc `context.Canceled`, chưa lọc `DeadlineExceeded`; test dùng `sleep 100ms` trước khi huỷ; tên worker đang là "worker N", nên đặt tên (Sweeper, Abandon);
-  - `testenv.NewClock` không chuẩn hoá về UTC và chưa có test cho đồng hồ; `StartAPI` lặp giá trị mặc định; alias handler trong `main.go`;
-  - `App.Run` và `workerName` chưa có test.
+  - `Run` chỉ lọc `context.Canceled`, chưa lọc `DeadlineExceeded`; test dùng `sleep 100ms` trước khi huỷ;
+  - `testenv.NewClock` không chuẩn hoá về UTC và chưa có test cho đồng hồ; `StartAPI` lặp giá trị mặc định; alias handler trong `main.go`.
 - **Test realtime:**
+  - `TestSlowConsumerDoesNotBlockOthers` là test flaky đã biết, có thể fail khi chạy `-race` dưới tải nặng (chạy lại riêng gói thì qua);
   - `TestTicketSessionCheckAgainstDB` là wrapper thừa, bỏ qua lỗi của `Issue`, thiếu ca phiên hết hạn;
   - `TestJoinDuringTopicLookupIsNotLost` dựa vào `sleep 300ms`, không retry;
   - test hai tab dựa vào `sleep 200ms`.
@@ -63,9 +64,9 @@ Nguồn: các lượt review từng task của giai đoạn 2 (lõi ván đấu,
   - comment `Ply()` không chính xác; comment `clock.go:7` ("zero Initial means unlimited") mâu thuẫn với `Unlimited()`.
 - **Test ván và worker còn thiếu:**
   - ván hết giờ: test cờ báo hết giờ thiếu assertion `GameEnded` và không có `MoveMade`; chưa test `MsgGameNotActive`, lapse của lời xin hòa, kết thúc bằng hòa, ratings trong `rating_changes`;
-  - sweeper: test đồng thời hiếm khi chạm nhánh SKIP LOCKED, các nhánh hết hạn của `RespondDraw`, `Abort` và đen ở ply 1 chưa có test; RPC của người không chơi trên ván đã hết hạn kết thúc ván (mã lỗi phụ thuộc thời điểm); `Abort` sau hạn chót trả lỗi dù ván đã bị huỷ;
+  - sweeper: assertion còn yếu; test đồng thời hiếm khi chạm nhánh SKIP LOCKED, các nhánh hết hạn của `RespondDraw`, `Abort` và đen ở ply 1 chưa có test; RPC của người không chơi trên ván đã hết hạn kết thúc ván (mã lỗi phụ thuộc thời điểm); `Abort` sau hạn chót trả lỗi dù ván đã bị huỷ;
   - abandon: test cả hai offline ở ply 2 không phân biệt được quy tắc bên đang đi (cần biến thể ply 3), thiếu test hòa khi không thể chiếu hết;
-  - test join: thiếu ca phòng hết hạn (`NotFound`) và người chưa xác minh vào phòng rated; `NormalizeCode` chưa nêu rõ tập khoảng trắng; tra user theo kiểu N+1;
+  - test join: `TestCreateJoinRoom` còn nhiễu; thiếu ca phòng hết hạn (`NotFound`) và người chưa xác minh vào phòng rated; `NormalizeCode` chưa nêu rõ tập khoảng trắng; tra user theo kiểu N+1;
   - `GameStarted` chưa assert topic `user:`; assertion yếu cho hòa không điểm và không có `PointsChanged`; replay thừa ở `agreeDraw`/decline/abort và còn biến `err` thừa;
   - tiến trình: bước cấp lại trong `finish_test` chưa assert gì, đường thử lại chưa test, `me()` đọc user hai lần; thiếu ca Dec sang Jan, agreement ply < 20 cho XP, retry khi có người tham gia mới, chuyển mùa nhiều tháng, Q/R không phát sự kiện, đường hoãn và hết lượt thử; comment lệch (`TestClosedSeasonWithoutActive`, thứ tự khoá của `apply()` thiếu `seasons`, `xpDelta == 0` bỏ qua level);
   - cửa hàng và settings: `Items[0]` chưa kiểm độ dài, bỏ qua lỗi `Scan`, email của `NewPlayer` suy ra từ tên chưa làm sạch, `items_test` truy vấn trực tiếp thay vì `ListCatalog`, test mặc định chỉ kiểm `len`, assertion bản sao một phần, bỏ qua lỗi `Get`.
