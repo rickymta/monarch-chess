@@ -20,6 +20,7 @@ import (
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/platform/leader"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/progression"
 	"monarch/backend/internal/ratelimit"
@@ -130,10 +131,10 @@ func New(o Options) (*App, error) {
 	}
 
 	gameSvc := game.NewService(game.Deps{
-		Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log,
+		Pool: o.Pool, Queries: queries, Bus: bus, Redis: o.Redis, Settings: settingsStore, Now: o.Now, Log: o.Log,
 	})
 	sweeper := game.NewSweeper(gameSvc, 0)
-	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, 0)
+	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, leader.New(o.Redis, "leader:abandon", 3*time.Second), 0)
 
 	progDeps := progression.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}
 	prog := progression.NewWorker(progDeps, 0)

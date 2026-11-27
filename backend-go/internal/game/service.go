@@ -12,11 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/chessrules"
 	"monarch/backend/internal/principal"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/settings"
@@ -28,6 +30,7 @@ type Deps struct {
 	Pool     *pgxpool.Pool
 	Queries  *store.Queries
 	Bus      *realtime.Bus
+	Redis    *redis.Client
 	Settings *settings.Store
 	Now      func() time.Time
 	Log      *slog.Logger
@@ -207,4 +210,21 @@ func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv
 		Games: out,
 		Page:  &monarchv1.PageInfo{Page: page, PageSize: size, Total: uint32(total)},
 	}), nil
+}
+
+// replayMoves loads the stored moves of a game and rebuilds its board.
+func (s *Service) replayMoves(ctx context.Context, q *store.Queries, gameID pgtype.UUID) (*chessrules.Board, []store.GameMove, error) {
+	moves, err := q.ListGameMoves(ctx, gameID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ucis := make([]string, len(moves))
+	for i, m := range moves {
+		ucis[i] = m.Uci
+	}
+	board, err := chessrules.Replay(ucis)
+	if err != nil {
+		return nil, nil, err
+	}
+	return board, moves, nil
 }

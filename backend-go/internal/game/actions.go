@@ -83,16 +83,7 @@ func (s *Service) checkExpired(ctx context.Context, a *actionTx, snap settings.S
 
 // replay rebuilds the board and returns the stored moves.
 func (s *Service) replay(ctx context.Context, a *actionTx) (*chessrules.Board, []store.GameMove, error) {
-	moves, err := a.q.ListGameMoves(ctx, a.g.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	ucis := make([]string, len(moves))
-	for i, m := range moves {
-		ucis[i] = m.Uci
-	}
-	board, err := chessrules.Replay(ucis)
-	return board, moves, err
+	return s.replayMoves(ctx, a.q, a.g.ID)
 }
 
 // requirePlayer checks the game is active and the caller is seated in it.

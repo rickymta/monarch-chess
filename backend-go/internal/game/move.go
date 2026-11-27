@@ -59,15 +59,7 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 	if g.Status != "active" {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
 	}
-	moves, err := q.ListGameMoves(ctx, g.ID)
-	if err != nil {
-		return nil, s.internal(err)
-	}
-	ucis := make([]string, len(moves))
-	for i, m := range moves {
-		ucis[i] = m.Uci
-	}
-	board, err := chessrules.Replay(ucis)
+	board, moves, err := s.replayMoves(ctx, q, g.ID)
 	if err != nil {
 		return nil, s.internal(err)
 	}

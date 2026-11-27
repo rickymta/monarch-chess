@@ -200,6 +200,11 @@ func (s *Service) announceEnd(ctx context.Context, e ended) {
 			s.d.Log.Error("publish PointsChanged", "err", err, "user", e.Winner)
 		}
 	}
+	if s.d.Redis != nil {
+		if err := s.d.Redis.Del(ctx, presenceKeys(gid)...).Err(); err != nil {
+			s.d.Log.Error("clear presence keys", "err", err, "game", gid)
+		}
+	}
 	for _, id := range []uuid.UUID{uuidOf(g.WhiteID), uuidOf(g.BlackID)} {
 		if id == uuid.Nil {
 			continue

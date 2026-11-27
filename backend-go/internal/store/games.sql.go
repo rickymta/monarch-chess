@@ -407,17 +407,19 @@ func (q *Queries) ListActiveGamesForPresence(ctx context.Context) ([]ListActiveG
 const listExpiredGameIDs = `-- name: ListExpiredGameIDs :many
 SELECT id FROM games
 WHERE status IN ('waiting', 'active') AND deadline_at <= $1
+  AND NOT (id = ANY($2::uuid[]))
 ORDER BY deadline_at, id
-LIMIT $2
+LIMIT $3
 `
 
 type ListExpiredGameIDsParams struct {
 	Now       pgtype.Timestamptz
+	Exclude   []pgtype.UUID
 	PageLimit int32
 }
 
 func (q *Queries) ListExpiredGameIDs(ctx context.Context, arg ListExpiredGameIDsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listExpiredGameIDs, arg.Now, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listExpiredGameIDs, arg.Now, arg.Exclude, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

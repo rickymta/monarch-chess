@@ -200,3 +200,35 @@ func TestFlaggedCallerGetsFlaggedMessage(t *testing.T) {
 		t.Fatalf("termination = %v", got)
 	}
 }
+
+func TestSweeperPoisonedGameBackoff(t *testing.T) {
+	api, clk := start(t)
+	var ids []string
+	for i := 0; i < 11; i++ {
+		w, b, id := startGame(t, api, tc(60, 0), false)
+		mustMove(t, w, id, "e2e4", 0)
+		mustMove(t, b, id, "e7e5", 1)
+		ids = append(ids, id)
+	}
+	poisoned := ids[0]
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE game_moves SET uci = 'zzzz' WHERE game_id = $1 AND ply = 0`, poisoned); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(61 * time.Second)
+	n, err := api.App.Sweeper.Tick(context.Background())
+	if err == nil {
+		t.Fatal("expected the poisoned game to fail")
+	}
+	if n != 10 {
+		t.Fatalf("ended = %d, want 10", n)
+	}
+	// Within the 2 s backoff the poisoned game is not retried.
+	clk.Advance(time.Second)
+	if n, err := api.App.Sweeper.Tick(context.Background()); err != nil || n != 0 {
+		t.Fatalf("tick during backoff = %d, %v", n, err)
+	}
+	clk.Advance(time.Second)
+	if _, err := api.App.Sweeper.Tick(context.Background()); err == nil {
+		t.Fatal("poisoned game was not retried after the backoff")
+	}
+}
