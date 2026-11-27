@@ -27,6 +27,36 @@ func (q *Queries) AddUserXP(ctx context.Context, arg AddUserXPParams) (int64, er
 	return xp, err
 }
 
+const annulRankChange = `-- name: AnnulRankChange :exec
+UPDATE rank_changes SET annulled_at = $1 WHERE game_id = $2 AND user_id = $3
+`
+
+type AnnulRankChangeParams struct {
+	Now    pgtype.Timestamptz
+	GameID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) AnnulRankChange(ctx context.Context, arg AnnulRankChangeParams) error {
+	_, err := q.db.Exec(ctx, annulRankChange, arg.Now, arg.GameID, arg.UserID)
+	return err
+}
+
+const annulXPAward = `-- name: AnnulXPAward :exec
+UPDATE xp_awards SET annulled_at = $1 WHERE game_id = $2 AND user_id = $3
+`
+
+type AnnulXPAwardParams struct {
+	Now    pgtype.Timestamptz
+	GameID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) AnnulXPAward(ctx context.Context, arg AnnulXPAwardParams) error {
+	_, err := q.db.Exec(ctx, annulXPAward, arg.Now, arg.GameID, arg.UserID)
+	return err
+}
+
 const closeSeason = `-- name: CloseSeason :exec
 UPDATE seasons SET status = 'closed', closed_at = $1 WHERE id = $2
 `
@@ -70,23 +100,24 @@ func (q *Queries) CountRankChangesSince(ctx context.Context, arg CountRankChange
 
 const deferProgressionOutbox = `-- name: DeferProgressionOutbox :exec
 UPDATE progression_outbox SET next_attempt_at = $1
-WHERE game_id = $2 AND kind = 'finish' AND processed_at IS NULL
+WHERE game_id = $2 AND kind = $3 AND processed_at IS NULL
 `
 
 type DeferProgressionOutboxParams struct {
 	NextAttemptAt pgtype.Timestamptz
 	GameID        pgtype.UUID
+	Kind          string
 }
 
 func (q *Queries) DeferProgressionOutbox(ctx context.Context, arg DeferProgressionOutboxParams) error {
-	_, err := q.db.Exec(ctx, deferProgressionOutbox, arg.NextAttemptAt, arg.GameID)
+	_, err := q.db.Exec(ctx, deferProgressionOutbox, arg.NextAttemptAt, arg.GameID, arg.Kind)
 	return err
 }
 
 const failProgressionOutbox = `-- name: FailProgressionOutbox :one
 UPDATE progression_outbox
 SET attempts = attempts + 1, last_error = $1, next_attempt_at = $2
-WHERE game_id = $3 AND kind = 'finish'
+WHERE game_id = $3 AND kind = $4
 RETURNING attempts
 `
 
@@ -94,10 +125,16 @@ type FailProgressionOutboxParams struct {
 	LastError     pgtype.Text
 	NextAttemptAt pgtype.Timestamptz
 	GameID        pgtype.UUID
+	Kind          string
 }
 
 func (q *Queries) FailProgressionOutbox(ctx context.Context, arg FailProgressionOutboxParams) (int32, error) {
-	row := q.db.QueryRow(ctx, failProgressionOutbox, arg.LastError, arg.NextAttemptAt, arg.GameID)
+	row := q.db.QueryRow(ctx, failProgressionOutbox,
+		arg.LastError,
+		arg.NextAttemptAt,
+		arg.GameID,
+		arg.Kind,
+	)
 	var attempts int32
 	err := row.Scan(&attempts)
 	return attempts, err
@@ -118,6 +155,18 @@ func (q *Queries) GetActiveSeason(ctx context.Context) (Season, error) {
 		&i.ClosedAt,
 	)
 	return i, err
+}
+
+const getFinishOutboxState = `-- name: GetFinishOutboxState :one
+SELECT (processed_at IS NOT NULL)::boolean AS processed FROM progression_outbox
+WHERE game_id = $1 AND kind = 'finish'
+`
+
+func (q *Queries) GetFinishOutboxState(ctx context.Context, gameID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, getFinishOutboxState, gameID)
+	var processed bool
+	err := row.Scan(&processed)
+	return processed, err
 }
 
 const getPriorSeasonPoints = `-- name: GetPriorSeasonPoints :one
@@ -268,15 +317,75 @@ func (q *Queries) InsertXPAward(ctx context.Context, arg InsertXPAwardParams) (i
 	return result.RowsAffected(), nil
 }
 
+const listActiveGrantRefs = `-- name: ListActiveGrantRefs :many
+SELECT DISTINCT ref FROM item_grants
+WHERE user_id = $1 AND revoked_at IS NULL AND starts_with(ref, $2::text)
+ORDER BY ref
+`
+
+type ListActiveGrantRefsParams struct {
+	UserID pgtype.UUID
+	Prefix string
+}
+
+func (q *Queries) ListActiveGrantRefs(ctx context.Context, arg ListActiveGrantRefsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listActiveGrantRefs, arg.UserID, arg.Prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			return nil, err
+		}
+		items = append(items, ref)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnnulUsers = `-- name: ListAnnulUsers :many
+SELECT u.user_id FROM (
+    SELECT x.user_id FROM xp_awards x WHERE x.game_id = $1 AND x.annulled_at IS NULL
+    UNION
+    SELECT r.user_id FROM rank_changes r WHERE r.game_id = $1 AND r.annulled_at IS NULL
+) u ORDER BY u.user_id
+`
+
+func (q *Queries) ListAnnulUsers(ctx context.Context, gameID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAnnulUsers, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueProgressionOutbox = `-- name: ListDueProgressionOutbox :many
-SELECT game_id, attempts FROM progression_outbox
-WHERE kind = 'finish' AND processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $1
-ORDER BY next_attempt_at, game_id
+SELECT game_id, kind, attempts FROM progression_outbox
+WHERE processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $1
+ORDER BY next_attempt_at, game_id, kind
 LIMIT 50
 `
 
 type ListDueProgressionOutboxRow struct {
 	GameID   pgtype.UUID
+	Kind     string
 	Attempts int32
 }
 
@@ -289,7 +398,72 @@ func (q *Queries) ListDueProgressionOutbox(ctx context.Context, now pgtype.Times
 	var items []ListDueProgressionOutboxRow
 	for rows.Next() {
 		var i ListDueProgressionOutboxRow
-		if err := rows.Scan(&i.GameID, &i.Attempts); err != nil {
+		if err := rows.Scan(&i.GameID, &i.Kind, &i.Attempts); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGameRankChanges = `-- name: ListGameRankChanges :many
+SELECT game_id, user_id, opponent_id, season_id, category, points_before, delta, points_after, created_at, annulled_at FROM rank_changes WHERE game_id = $1 AND annulled_at IS NULL ORDER BY user_id
+`
+
+func (q *Queries) ListGameRankChanges(ctx context.Context, gameID pgtype.UUID) ([]RankChange, error) {
+	rows, err := q.db.Query(ctx, listGameRankChanges, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RankChange
+	for rows.Next() {
+		var i RankChange
+		if err := rows.Scan(
+			&i.GameID,
+			&i.UserID,
+			&i.OpponentID,
+			&i.SeasonID,
+			&i.Category,
+			&i.PointsBefore,
+			&i.Delta,
+			&i.PointsAfter,
+			&i.CreatedAt,
+			&i.AnnulledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGameXPAwards = `-- name: ListGameXPAwards :many
+SELECT game_id, user_id, xp, created_at, annulled_at FROM xp_awards WHERE game_id = $1 AND annulled_at IS NULL ORDER BY user_id
+`
+
+func (q *Queries) ListGameXPAwards(ctx context.Context, gameID pgtype.UUID) ([]XpAward, error) {
+	rows, err := q.db.Query(ctx, listGameXPAwards, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []XpAward
+	for rows.Next() {
+		var i XpAward
+		if err := rows.Scan(
+			&i.GameID,
+			&i.UserID,
+			&i.Xp,
+			&i.CreatedAt,
+			&i.AnnulledAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -371,19 +545,33 @@ func (q *Queries) ListSeasonRanksForUser(ctx context.Context, arg ListSeasonRank
 	return items, nil
 }
 
+const lockPendingFinishOutbox = `-- name: LockPendingFinishOutbox :one
+SELECT game_id FROM progression_outbox
+WHERE game_id = $1 AND kind = 'finish' AND processed_at IS NULL
+FOR UPDATE SKIP LOCKED
+`
+
+func (q *Queries) LockPendingFinishOutbox(ctx context.Context, gameID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPendingFinishOutbox, gameID)
+	var game_id pgtype.UUID
+	err := row.Scan(&game_id)
+	return game_id, err
+}
+
 const lockProgressionOutbox = `-- name: LockProgressionOutbox :one
 SELECT game_id, kind, created_at, processed_at, attempts, next_attempt_at, last_error FROM progression_outbox
-WHERE game_id = $1 AND kind = 'finish' AND processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $2
+WHERE game_id = $1 AND kind = $2 AND processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $3
 FOR UPDATE SKIP LOCKED
 `
 
 type LockProgressionOutboxParams struct {
 	GameID pgtype.UUID
+	Kind   string
 	Now    pgtype.Timestamptz
 }
 
 func (q *Queries) LockProgressionOutbox(ctx context.Context, arg LockProgressionOutboxParams) (ProgressionOutbox, error) {
-	row := q.db.QueryRow(ctx, lockProgressionOutbox, arg.GameID, arg.Now)
+	row := q.db.QueryRow(ctx, lockProgressionOutbox, arg.GameID, arg.Kind, arg.Now)
 	var i ProgressionOutbox
 	err := row.Scan(
 		&i.GameID,
@@ -459,17 +647,84 @@ func (q *Queries) LockSeasonUsers(ctx context.Context, seasonID string) ([]LockS
 
 const markProgressionProcessed = `-- name: MarkProgressionProcessed :exec
 UPDATE progression_outbox SET processed_at = $1
-WHERE game_id = $2 AND kind = 'finish'
+WHERE game_id = $2 AND kind = $3
 `
 
 type MarkProgressionProcessedParams struct {
 	Now    pgtype.Timestamptz
 	GameID pgtype.UUID
+	Kind   string
 }
 
 func (q *Queries) MarkProgressionProcessed(ctx context.Context, arg MarkProgressionProcessedParams) error {
-	_, err := q.db.Exec(ctx, markProgressionProcessed, arg.Now, arg.GameID)
+	_, err := q.db.Exec(ctx, markProgressionProcessed, arg.Now, arg.GameID, arg.Kind)
 	return err
+}
+
+const maxLiveRankPoints = `-- name: MaxLiveRankPoints :one
+SELECT COALESCE(max(points_after), $1::int)::int AS peak FROM rank_changes
+WHERE season_id = $2 AND user_id = $3 AND category = $4 AND annulled_at IS NULL
+`
+
+type MaxLiveRankPointsParams struct {
+	Fallback int32
+	SeasonID string
+	UserID   pgtype.UUID
+	Category string
+}
+
+func (q *Queries) MaxLiveRankPoints(ctx context.Context, arg MaxLiveRankPointsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, maxLiveRankPoints,
+		arg.Fallback,
+		arg.SeasonID,
+		arg.UserID,
+		arg.Category,
+	)
+	var peak int32
+	err := row.Scan(&peak)
+	return peak, err
+}
+
+const reverseSeasonRank = `-- name: ReverseSeasonRank :exec
+UPDATE season_ranks SET points = $1, peak_points = $2, games = GREATEST(0, games - 1), updated_at = $3
+WHERE season_id = $4 AND user_id = $5 AND category = $6
+`
+
+type ReverseSeasonRankParams struct {
+	Points     int32
+	PeakPoints int32
+	Now        pgtype.Timestamptz
+	SeasonID   string
+	UserID     pgtype.UUID
+	Category   string
+}
+
+func (q *Queries) ReverseSeasonRank(ctx context.Context, arg ReverseSeasonRankParams) error {
+	_, err := q.db.Exec(ctx, reverseSeasonRank,
+		arg.Points,
+		arg.PeakPoints,
+		arg.Now,
+		arg.SeasonID,
+		arg.UserID,
+		arg.Category,
+	)
+	return err
+}
+
+const subUserXP = `-- name: SubUserXP :one
+UPDATE users SET xp = GREATEST(0, xp - $1) WHERE id = $2 RETURNING xp
+`
+
+type SubUserXPParams struct {
+	Xp int64
+	ID pgtype.UUID
+}
+
+func (q *Queries) SubUserXP(ctx context.Context, arg SubUserXPParams) (int64, error) {
+	row := q.db.QueryRow(ctx, subUserXP, arg.Xp, arg.ID)
+	var xp int64
+	err := row.Scan(&xp)
+	return xp, err
 }
 
 const sumUserXPSince = `-- name: SumUserXPSince :one

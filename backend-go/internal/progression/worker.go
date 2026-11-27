@@ -17,6 +17,9 @@ const (
 	defaultInterval = time.Second
 	maxAttempts     = 10
 	maxBackoff      = 5 * time.Minute
+
+	kindFinish = "finish"
+	kindAnnul  = "annul"
 )
 
 // Worker turns finished games into XP, rank points and level rewards.
@@ -66,8 +69,8 @@ func backoff(attempts int) time.Duration {
 	return min(time.Duration(1<<attempts)*time.Second, maxBackoff)
 }
 
-// Tick processes up to 50 due 'finish' outbox rows and returns how many it
-// processed. kind 'annul' rows are left untouched.
+// Tick processes up to 50 due outbox rows ('finish' and 'annul') and returns
+// how many it processed.
 func (w *Worker) Tick(ctx context.Context) (int, error) {
 	now := w.d.Now()
 	due, err := w.d.Queries.ListDueProgressionOutbox(ctx, ts(now))
@@ -84,10 +87,16 @@ func (w *Worker) Tick(ctx context.Context) (int, error) {
 	var n int
 	var errs []error
 	for _, row := range due {
-		ok, err := w.processOne(ctx, row.GameID, snap, now)
+		var ok bool
+		var err error
+		if row.Kind == kindAnnul {
+			ok, err = w.processAnnul(ctx, row.GameID, snap, now)
+		} else {
+			ok, err = w.processOne(ctx, row.GameID, snap, now)
+		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("progression game %x: %w", row.GameID.Bytes, err))
-			w.recordFailure(ctx, row.GameID, int(row.Attempts), err, now)
+			errs = append(errs, fmt.Errorf("progression %s game %x: %w", row.Kind, row.GameID.Bytes, err))
+			w.recordFailure(ctx, row.GameID, row.Kind, int(row.Attempts), err, now)
 			continue
 		}
 		if ok {
@@ -98,7 +107,7 @@ func (w *Worker) Tick(ctx context.Context) (int, error) {
 }
 
 // recordFailure bumps attempts in its own transaction after the row's rolled back.
-func (w *Worker) recordFailure(ctx context.Context, id pgtype.UUID, attempts int, cause error, now time.Time) {
+func (w *Worker) recordFailure(ctx context.Context, id pgtype.UUID, kind string, attempts int, cause error, now time.Time) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	tx, err := w.d.Pool.Begin(ctx)
@@ -108,7 +117,7 @@ func (w *Worker) recordFailure(ctx context.Context, id pgtype.UUID, attempts int
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	got, err := store.New(tx).FailProgressionOutbox(ctx, store.FailProgressionOutboxParams{
-		GameID: id, LastError: pgtype.Text{String: cause.Error(), Valid: true},
+		GameID: id, Kind: kind, LastError: pgtype.Text{String: cause.Error(), Valid: true},
 		NextAttemptAt: ts(now.Add(backoff(attempts))),
 	})
 	if err == nil {

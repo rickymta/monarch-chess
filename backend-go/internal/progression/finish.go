@@ -50,7 +50,7 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := store.New(tx)
-	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Now: ts(now)}); errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindFinish, Now: ts(now)}); errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
 		return false, fmt.Errorf("lock outbox: %w", err)
@@ -67,7 +67,7 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 			// Retry later without burning an attempt; XP is deferred too so the game is processed atomically.
 			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
-			if derr := w.d.Queries.DeferProgressionOutbox(dctx, store.DeferProgressionOutboxParams{GameID: gameID, NextAttemptAt: ts(now.Add(notReadyDelay))}); derr != nil {
+			if derr := w.d.Queries.DeferProgressionOutbox(dctx, store.DeferProgressionOutboxParams{GameID: gameID, Kind: kindFinish, NextAttemptAt: ts(now.Add(notReadyDelay))}); derr != nil {
 				return false, derr
 			}
 			return false, nil
@@ -76,7 +76,7 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 			return false, err
 		}
 	}
-	if err := q.MarkProgressionProcessed(ctx, store.MarkProgressionProcessedParams{GameID: gameID, Now: ts(now)}); err != nil {
+	if err := q.MarkProgressionProcessed(ctx, store.MarkProgressionProcessedParams{GameID: gameID, Kind: kindFinish, Now: ts(now)}); err != nil {
 		return false, fmt.Errorf("mark processed: %w", err)
 	}
 	if err := commit(ctx, tx); err != nil {
