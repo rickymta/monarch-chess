@@ -45,6 +45,11 @@ var Procedures = map[string]principal.Role{
 	monarchv1connect.AdminReportServiceResolveReportProcedure: principal.RoleModerator,
 	monarchv1connect.AdminReportServiceDismissReportProcedure: principal.RoleModerator,
 
+	monarchv1connect.AdminChatServiceListChatMessagesProcedure:  principal.RoleModerator,
+	monarchv1connect.AdminChatServiceDeleteChatMessageProcedure: principal.RoleModerator,
+	monarchv1connect.AdminChatServiceMuteUserProcedure:          principal.RoleModerator,
+	monarchv1connect.AdminChatServiceUnmuteUserProcedure:        principal.RoleModerator,
+
 	monarchv1connect.AdminCatalogServiceListItemsProcedure:     principal.RoleAdmin,
 	monarchv1connect.AdminCatalogServiceUpdateItemProcedure:    principal.RoleAdmin,
 	monarchv1connect.AdminCatalogServiceGetSalesStatsProcedure: principal.RoleAdmin,

@@ -121,6 +121,10 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 			loadout.Pieces_2D = d.ID
 		case items.KindBoard:
 			loadout.Board = d.ID
+		case items.KindChatFrame:
+			loadout.ChatFrame = d.ID
+		case items.KindNameplate:
+			loadout.Nameplate = d.ID
 		}
 	}
 	if u.LoadoutPieces3d.Valid {
@@ -131,6 +135,12 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 	}
 	if u.LoadoutBoard.Valid {
 		loadout.Board = u.LoadoutBoard.String
+	}
+	if u.LoadoutChatFrame.Valid {
+		loadout.ChatFrame = u.LoadoutChatFrame.String
+	}
+	if u.LoadoutNameplate.Valid {
+		loadout.Nameplate = u.LoadoutNameplate.String
 	}
 	rows, err := q.ListUserRatings(ctx, u.ID)
 	if err != nil {
@@ -241,8 +251,10 @@ func (s *Service) SetLoadout(ctx context.Context, req *connect.Request[monarchv1
 		{l.GetPieces_3D(), items.KindPieces3D},
 		{l.GetPieces_2D(), items.KindPieces2D},
 		{l.GetBoard(), items.KindBoard},
+		{l.GetChatFrame(), items.KindChatFrame},
+		{l.GetNameplate(), items.KindNameplate},
 	}
-	var set [3]pgtype.Text
+	var set [5]pgtype.Text
 	for i, sl := range slots {
 		if sl.id == "" {
 			continue
@@ -266,7 +278,7 @@ func (s *Service) SetLoadout(ctx context.Context, req *connect.Request[monarchv1
 		}
 		set[i] = pgtype.Text{String: sl.id, Valid: true}
 	}
-	if err := q.UpdateUserLoadout(ctx, store.UpdateUserLoadoutParams{Pieces3d: set[0], Pieces2d: set[1], Board: set[2], ID: pgID(id)}); err != nil {
+	if err := q.UpdateUserLoadout(ctx, store.UpdateUserLoadoutParams{Pieces3d: set[0], Pieces2d: set[1], Board: set[2], ChatFrame: set[3], Nameplate: set[4], ID: pgID(id)}); err != nil {
 		return nil, s.internal(err)
 	}
 	u, err := q.GetUserByID(ctx, pgID(id))

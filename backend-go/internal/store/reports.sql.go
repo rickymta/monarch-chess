@@ -130,21 +130,23 @@ func (q *Queries) AdminListReports(ctx context.Context, arg AdminListReportsPara
 }
 
 const createReport = `-- name: CreateReport :one
-INSERT INTO reports (id, reporter_id, target_id, game_id, reason, details, status, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, 'open', $7)
+INSERT INTO reports (id, reporter_id, target_id, game_id, reason, details, status, created_at, chat_message_id, chat_body)
+VALUES ($1, $2, $3, $4, $5, $6, 'open', $7, $8, $9)
 ON CONFLICT (reporter_id, target_id, COALESCE(game_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE status = 'open'
 DO NOTHING
 RETURNING id
 `
 
 type CreateReportParams struct {
-	ID         pgtype.UUID
-	ReporterID pgtype.UUID
-	TargetID   pgtype.UUID
-	GameID     pgtype.UUID
-	Reason     string
-	Details    string
-	CreatedAt  pgtype.Timestamptz
+	ID            pgtype.UUID
+	ReporterID    pgtype.UUID
+	TargetID      pgtype.UUID
+	GameID        pgtype.UUID
+	Reason        string
+	Details       string
+	CreatedAt     pgtype.Timestamptz
+	ChatMessageID pgtype.UUID
+	ChatBody      pgtype.Text
 }
 
 func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) (pgtype.UUID, error) {
@@ -156,6 +158,8 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) (pgt
 		arg.Reason,
 		arg.Details,
 		arg.CreatedAt,
+		arg.ChatMessageID,
+		arg.ChatBody,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)

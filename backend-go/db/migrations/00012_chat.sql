@@ -48,7 +48,6 @@ ALTER TABLE users DROP COLUMN loadout_nameplate;
 ALTER TABLE users DROP COLUMN loadout_chat_frame;
 -- Items of the new kinds cannot survive the old CHECK.
 DELETE FROM item_grants WHERE item_id IN (SELECT id FROM catalog_items WHERE kind IN ('chat_frame','nameplate'));
-DELETE FROM purchases WHERE item_id IN (SELECT id FROM catalog_items WHERE kind IN ('chat_frame','nameplate'));
 DELETE FROM asset_versions WHERE item_id IN (SELECT id FROM catalog_items WHERE kind IN ('chat_frame','nameplate'));
 DELETE FROM catalog_items WHERE kind IN ('chat_frame','nameplate');
 ALTER TABLE catalog_items DROP CONSTRAINT catalog_items_kind_check;

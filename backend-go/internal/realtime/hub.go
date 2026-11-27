@@ -374,7 +374,7 @@ func (h *Hub) unwatchTopic(topic string) {
 // for guests), so one client cannot steer another's connection.
 func (h *Hub) handleWatch(m ctlMessage) {
 	connID, err := uuid.Parse(m.ConnID)
-	if err != nil || !strings.HasPrefix(m.Topic, watchTopicPrefix) {
+	if err != nil || !(strings.HasPrefix(m.Topic, watchTopicPrefix) || strings.HasPrefix(m.Topic, chatTopicPrefix)) {
 		return
 	}
 	uid := uuid.Nil
@@ -394,7 +394,11 @@ func (h *Hub) handleWatch(m ctlMessage) {
 	subscribe, unsubscribe := false, false
 	if m.Kind == ctlWatchConn {
 		if _, ok := c.watched[m.Topic]; !ok {
-			if len(c.watched) >= MaxWatchedPerConn {
+			limit, prefix := MaxWatchedPerConn, watchTopicPrefix
+			if strings.HasPrefix(m.Topic, chatTopicPrefix) {
+				limit, prefix = MaxChatPerConn, chatTopicPrefix
+			}
+			if watchedWithPrefix(c, prefix) >= limit {
 				h.mu.Unlock()
 				h.o.Log.Debug("realtime: watch cap reached", "topic", m.Topic)
 				return
@@ -419,6 +423,18 @@ func (h *Hub) handleWatch(m ctlMessage) {
 	if unsubscribe {
 		_ = h.ps.Unsubscribe(context.Background(), eventChannel(m.Topic))
 	}
+}
+
+// watchedWithPrefix counts the watched topics of c with the given prefix.
+// Caller holds mu.
+func watchedWithPrefix(c *conn, prefix string) int {
+	n := 0
+	for t := range c.watched {
+		if strings.HasPrefix(t, prefix) {
+			n++
+		}
+	}
+	return n
 }
 
 // register adds c to its topics and returns the channels that confirm the

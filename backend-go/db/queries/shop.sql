@@ -1,7 +1,7 @@
 -- name: ListEnabledCatalogItems :many
 SELECT * FROM catalog_items
 WHERE enabled
-ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id;
+ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 WHEN 'boards' THEN 3 WHEN 'chat_frame' THEN 4 ELSE 5 END, sort_order, id;
 
 -- name: GetCatalogItem :one
 SELECT * FROM catalog_items WHERE id = @id;

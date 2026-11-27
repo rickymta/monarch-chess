@@ -14,6 +14,7 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/chat"
 	"monarch/backend/internal/principal"
 	"monarch/backend/internal/store"
 )
@@ -97,6 +98,34 @@ func (s *Service) ReportPlayer(ctx context.Context, req *connect.Request[monarch
 		}
 		gameID = pgtype.UUID{Bytes: g, Valid: true}
 	}
+	var chatID pgtype.UUID
+	var chatBody pgtype.Text
+	if m.GetChatMessageId() != "" {
+		cid, err := uuid.Parse(m.GetChatMessageId())
+		if err != nil {
+			return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgInvalidInput)
+		}
+		msg, err := s.d.Queries.GetChatMessage(ctx, pgtype.UUID{Bytes: cid, Valid: true})
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && msg.DeletedAt.Valid) {
+			return nil, apperr.New(connect.CodeNotFound, apperr.MsgChatMessageNotFound)
+		}
+		if err != nil {
+			return nil, s.internal(err)
+		}
+		if msg.UserID.Bytes != target {
+			return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgChatReportTarget)
+		}
+		// The reporter must be able to read the channel the message is in.
+		if err := chat.CanRead(ctx, s.d.Queries, msg.Channel, p.UserID); err != nil {
+			var ce *connect.Error
+			if errors.As(err, &ce) {
+				return nil, err
+			}
+			return nil, s.internal(err)
+		}
+		chatID = msg.ID
+		chatBody = pgtype.Text{String: msg.Body, Valid: true}
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return nil, s.internal(err)
@@ -109,6 +138,8 @@ func (s *Service) ReportPlayer(ctx context.Context, req *connect.Request[monarch
 		Reason:     reason,
 		Details:    m.GetDetails(),
 		CreatedAt:  pgtype.Timestamptz{Time: s.d.Now().UTC(), Valid: true},
+
+		ChatMessageID: chatID, ChatBody: chatBody,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.New(connect.CodeAlreadyExists, apperr.MsgAlreadyReported)

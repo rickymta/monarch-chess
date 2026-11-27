@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -41,7 +42,11 @@ type Snapshot struct {
 	Maintenance                                     bool
 	MaintenanceMessage, Banner                      string
 	LevelRewards                                    []LevelReward
-	SeasonRewards                                   map[string]string // tier key (ma, tuong, xe, hau, vua) -> item id
+	// Chat: banned words (lowercase, masked with '*') and how long messages
+	// are kept, in days.
+	ChatBannedWords                                []string
+	ChatGlobalRetentionDays, ChatGameRetentionDays int
+	SeasonRewards                                  map[string]string // tier key (ma, tuong, xe, hau, vua) -> item id
 }
 
 // LevelReward grants ItemID when a player reaches Level.
@@ -71,9 +76,24 @@ func Defaults() Snapshot {
 		MMRangeStepEvery: 5 * time.Second, MMAnyAfter: 30 * time.Second, MMRematchCooldown: 120 * time.Second,
 		EloDailyGamesPerOpponent: 3,
 		LevelRewards:             []LevelReward{},
-		SeasonRewards:            map[string]string{},
+
+		ChatBannedWords:         slices.Clone(DefaultChatBannedWords),
+		ChatGlobalRetentionDays: 30, ChatGameRetentionDays: 180,
+		SeasonRewards: map[string]string{},
 	}
 }
+
+// DefaultChatBannedWords is the built-in word list masked in chat.
+var DefaultChatBannedWords = []string{
+	"đm", "đmm", "đcm", "vcl", "vkl", "vl", "clgt", "địt", "đụ", "lồn", "buồi", "cặc", "đéo",
+	"fuck", "fucking", "shit", "bitch",
+}
+
+// Limits of the chat_banned_words setting.
+const (
+	MaxChatBannedWords   = 500
+	MaxChatBannedWordLen = 40 // runes
+)
 
 // Allows reports whether tc is in the configured format list. Unlimited
 // rooms are handled by the caller.
@@ -135,6 +155,32 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 	"mm_any_after_seconds":          intKey(func(s *Snapshot, n int64) { s.MMAnyAfter = time.Duration(n) * time.Second }, 1),
 	"mm_rematch_cooldown_seconds":   intKey(func(s *Snapshot, n int64) { s.MMRematchCooldown = time.Duration(n) * time.Second }, 0),
 	"elo_daily_games_per_opponent":  intKey(func(s *Snapshot, n int64) { s.EloDailyGamesPerOpponent = int(n) }, 1),
+	"chat_banned_words": func(s *Snapshot, raw json.RawMessage) error {
+		var in []string
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return err
+		}
+		if in == nil {
+			return fmt.Errorf("null value")
+		}
+		if len(in) > MaxChatBannedWords {
+			return fmt.Errorf("more than %d words", MaxChatBannedWords)
+		}
+		out := make([]string, 0, len(in))
+		for _, w := range in {
+			w = strings.ToLower(strings.TrimSpace(w))
+			if n := utf8.RuneCountInString(w); n < 1 || n > MaxChatBannedWordLen {
+				return fmt.Errorf("a word must have 1-%d characters", MaxChatBannedWordLen)
+			}
+			if !slices.Contains(out, w) {
+				out = append(out, w)
+			}
+		}
+		s.ChatBannedWords = out
+		return nil
+	},
+	"chat_global_retention_days": intKey(func(s *Snapshot, n int64) { s.ChatGlobalRetentionDays = int(n) }, 1),
+	"chat_game_retention_days":   intKey(func(s *Snapshot, n int64) { s.ChatGameRetentionDays = int(n) }, 1),
 	"maintenance": func(s *Snapshot, raw json.RawMessage) error {
 		var in struct {
 			Enabled *bool   `json:"enabled"`
@@ -282,6 +328,10 @@ func Encode(s Snapshot) map[string]json.RawMessage {
 	if season == nil {
 		season = map[string]string{}
 	}
+	words := s.ChatBannedWords
+	if words == nil {
+		words = []string{}
+	}
 	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
 	vals := map[string]any{
 		"time_controls":                 tcs,
@@ -312,9 +362,12 @@ func Encode(s Snapshot) map[string]json.RawMessage {
 			Enabled bool   `json:"enabled"`
 			Message string `json:"message"`
 		}{s.Maintenance, s.MaintenanceMessage},
-		"announcement_banner": s.Banner,
-		"level_rewards":       lrs,
-		"season_rewards":      season,
+		"announcement_banner":        s.Banner,
+		"chat_banned_words":          words,
+		"chat_global_retention_days": s.ChatGlobalRetentionDays,
+		"chat_game_retention_days":   s.ChatGameRetentionDays,
+		"level_rewards":              lrs,
+		"season_rewards":             season,
 	}
 	out := make(map[string]json.RawMessage, len(vals))
 	for k, v := range vals {

@@ -18,7 +18,7 @@ SELECT c.id AS item_id, c.name,
 FROM catalog_items c
 LEFT JOIN item_grants g ON g.item_id = c.id AND g.source = 'purchase'
 GROUP BY c.id, c.name, c.kind, c.sort_order
-ORDER BY CASE c.kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, c.sort_order, c.id
+ORDER BY CASE c.kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 WHEN 'boards' THEN 3 WHEN 'chat_frame' THEN 4 ELSE 5 END, c.sort_order, c.id
 `
 
 type AdminCatalogSalesRow struct {
@@ -56,10 +56,10 @@ func (q *Queries) AdminCatalogSales(ctx context.Context) ([]AdminCatalogSalesRow
 
 const adminListCatalogItems = `-- name: AdminListCatalogItems :many
 SELECT id, kind, name, price, sort_order, enabled, is_default, reward_only FROM catalog_items
-ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id
+ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 WHEN 'boards' THEN 3 WHEN 'chat_frame' THEN 4 ELSE 5 END, sort_order, id
 `
 
-// Kind order (3D pieces, 2D pieces, boards) must match ListEnabledCatalogItems in shop.sql.
+// Kind order (3D pieces, 2D pieces, boards, chat frames, nameplates) must match ListEnabledCatalogItems in shop.sql.
 func (q *Queries) AdminListCatalogItems(ctx context.Context) ([]CatalogItem, error) {
 	rows, err := q.db.Query(ctx, adminListCatalogItems)
 	if err != nil {
@@ -149,7 +149,9 @@ const clearLoadoutItem = `-- name: ClearLoadoutItem :exec
 UPDATE users SET
     loadout_pieces3d = CASE WHEN loadout_pieces3d = $1 THEN NULL ELSE loadout_pieces3d END,
     loadout_pieces2d = CASE WHEN loadout_pieces2d = $1 THEN NULL ELSE loadout_pieces2d END,
-    loadout_board = CASE WHEN loadout_board = $1 THEN NULL ELSE loadout_board END
+    loadout_board = CASE WHEN loadout_board = $1 THEN NULL ELSE loadout_board END,
+    loadout_chat_frame = CASE WHEN loadout_chat_frame = $1 THEN NULL ELSE loadout_chat_frame END,
+    loadout_nameplate = CASE WHEN loadout_nameplate = $1 THEN NULL ELSE loadout_nameplate END
 WHERE id = $2
 `
 
@@ -246,15 +248,19 @@ UPDATE users SET
     loadout_pieces3d = $1,
     loadout_pieces2d = $2,
     loadout_board = $3,
+    loadout_chat_frame = $4,
+    loadout_nameplate = $5,
     updated_at = now()
-WHERE id = $4
+WHERE id = $6
 `
 
 type UpdateUserLoadoutParams struct {
-	Pieces3d pgtype.Text
-	Pieces2d pgtype.Text
-	Board    pgtype.Text
-	ID       pgtype.UUID
+	Pieces3d  pgtype.Text
+	Pieces2d  pgtype.Text
+	Board     pgtype.Text
+	ChatFrame pgtype.Text
+	Nameplate pgtype.Text
+	ID        pgtype.UUID
 }
 
 func (q *Queries) UpdateUserLoadout(ctx context.Context, arg UpdateUserLoadoutParams) error {
@@ -262,6 +268,8 @@ func (q *Queries) UpdateUserLoadout(ctx context.Context, arg UpdateUserLoadoutPa
 		arg.Pieces3d,
 		arg.Pieces2d,
 		arg.Board,
+		arg.ChatFrame,
+		arg.Nameplate,
 		arg.ID,
 	)
 	return err

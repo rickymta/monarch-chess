@@ -38,6 +38,9 @@ const (
 	ActionSystemMaintenance = "system.maintenance"
 	ActionSystemBanner      = "system.banner"
 	ActionProgressionRetry  = "progression.retry"
+	ActionChatDeleteMessage = "chat.delete_message"
+	ActionChatMute          = "chat.mute"
+	ActionChatUnmute        = "chat.unmute"
 )
 
 // Target types recorded in the audit log.
@@ -49,6 +52,7 @@ const (
 	TargetSetting     = "setting"
 	TargetSystem      = "system"
 	TargetOutbox      = "outbox"
+	TargetChatMessage = "chat_message"
 )
 
 type ipKey struct{}

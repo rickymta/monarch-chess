@@ -276,3 +276,68 @@ func TestPublicProfileAfterRatedGame(t *testing.T) {
 		}
 	}
 }
+
+func TestSetLoadoutChatKinds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	a := testenv.StartAPI(t, testenv.New(t))
+	p := a.NewPlayer(t, "Dresser")
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO catalog_items(id, kind, name, price, sort_order, is_default) VALUES
+			('cf-default','chat_frame','Mặc định',0,1,true), ('cf-gold','chat_frame','Vàng',50,2,false),
+			('np-default','nameplate','Mặc định',0,1,true), ('np-royal','nameplate','Hoàng gia',50,2,false)`,
+	} {
+		if _, err := a.Env.Pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setLoadout := func(l *monarchv1.Loadout) (*monarchv1.Me, error) {
+		res, err := p.Account.SetLoadout(ctx, connect.NewRequest(&monarchv1.SetLoadoutRequest{Loadout: l}))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg.Me, nil
+	}
+
+	// defaults are resolved for the new slots
+	me, err := p.Account.GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if err != nil || me.Msg.Me.Loadout.ChatFrame != "cf-default" || me.Msg.Me.Loadout.Nameplate != "np-default" {
+		t.Fatalf("default loadout = %v, %v", me, err)
+	}
+	// not owned, wrong kind, unknown
+	_, err = setLoadout(&monarchv1.Loadout{ChatFrame: "cf-gold"})
+	wantCode(t, err, connect.CodeFailedPrecondition, apperr.MsgItemNotOwned)
+	_, err = setLoadout(&monarchv1.Loadout{ChatFrame: "np-default"})
+	wantCode(t, err, connect.CodeInvalidArgument, apperr.MsgItemWrongKind)
+	_, err = setLoadout(&monarchv1.Loadout{Nameplate: "cf-default"})
+	wantCode(t, err, connect.CodeInvalidArgument, apperr.MsgItemWrongKind)
+	_, err = setLoadout(&monarchv1.Loadout{Nameplate: "nope"})
+	wantCode(t, err, connect.CodeNotFound, apperr.MsgItemNotFound)
+
+	// buy both, equip both
+	p.Grant(t, 200)
+	for _, id := range []string{"cf-gold", "np-royal"} {
+		if _, err := p.Shop.Buy(ctx, connect.NewRequest(&monarchv1.BuyRequest{ItemId: id})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := setLoadout(&monarchv1.Loadout{ChatFrame: "cf-gold", Nameplate: "np-royal"})
+	if err != nil || m.Loadout.ChatFrame != "cf-gold" || m.Loadout.Nameplate != "np-royal" {
+		t.Fatalf("equipped = %v, %v", m.GetLoadout(), err)
+	}
+	// the catalog lists the new kinds
+	kinds := map[monarchv1.CatalogKind]bool{}
+	for _, it := range catalogOf(t, p) {
+		kinds[it.Kind] = true
+	}
+	if !kinds[monarchv1.CatalogKind_CATALOG_KIND_CHAT_FRAME] || !kinds[monarchv1.CatalogKind_CATALOG_KIND_NAMEPLATE] {
+		t.Fatalf("catalog kinds = %v", kinds)
+	}
+	// a slot left empty resets to its default; the other kinds are untouched
+	m, err = setLoadout(&monarchv1.Loadout{Nameplate: "np-royal"})
+	if err != nil || m.Loadout.ChatFrame != "cf-default" || m.Loadout.Nameplate != "np-royal" {
+		t.Fatalf("partial = %v, %v", m.GetLoadout(), err)
+	}
+}

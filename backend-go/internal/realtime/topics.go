@@ -11,8 +11,19 @@ import (
 // MaxWatchedPerConn caps the games one connection can follow as a spectator.
 const MaxWatchedPerConn = 3
 
-// watchTopicPrefix is the only prefix a connection may watch.
-const watchTopicPrefix = "game:"
+// MaxChatPerConn caps the chat channels one connection can follow. Chat
+// topics have their own cap so they never take a spectator slot.
+const MaxChatPerConn = 2
+
+// watchTopicPrefix and chatTopicPrefix are the only prefixes a connection
+// may watch.
+const (
+	watchTopicPrefix = "game:"
+	chatTopicPrefix  = "chat:"
+)
+
+// ChatTopic is the topic of one chat channel ("global" or "game:<id>").
+func ChatTopic(channel string) string { return chatTopicPrefix + channel }
 
 // SystemTopic carries events for every connected client.
 const SystemTopic = "system"

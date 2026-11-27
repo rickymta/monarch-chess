@@ -64,6 +64,13 @@ var (
 		monarchv1connect.MatchmakingServiceJoinQueueProcedure:  {{Rule{"join-queue", 30, time.Minute}, byUserOrIP}},
 		monarchv1connect.MatchmakingServiceLeaveQueueProcedure: {{Rule{"leave-queue", 30, time.Minute}, byUserOrIP}},
 		monarchv1connect.ReportServiceReportPlayerProcedure:    {{Rule{"report-player", 10, time.Hour}, byUserOrIP}},
+		monarchv1connect.ChatServiceSendMessageProcedure: {
+			{Rule{"chat-send:user", 5, 10 * time.Second}, byUser},
+			{Rule{"chat-send-min:user", 20, time.Minute}, byUser},
+		},
+		monarchv1connect.ChatServiceListMessagesProcedure:       {{Rule{"chat-list", 60, time.Minute}, byUserOrIP}},
+		monarchv1connect.ChatServiceSubscribeChannelProcedure:   {{Rule{"chat-subscribe", 60, time.Minute}, byUserOrIP}},
+		monarchv1connect.ChatServiceUnsubscribeChannelProcedure: {{Rule{"chat-subscribe", 60, time.Minute}, byUserOrIP}},
 	}
 )
 
