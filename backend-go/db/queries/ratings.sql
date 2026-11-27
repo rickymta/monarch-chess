@@ -25,7 +25,7 @@ WHERE rc.user_id = @user_id AND rc.category = @category AND rc.created_at >= @si
   AND (g.white_id = @opponent_id OR g.black_id = @opponent_id);
 
 -- name: ResetRating :exec
-UPDATE ratings SET rating = @rating, games = 0, updated_at = @now, reset_at = @now
+UPDATE ratings SET rating = @rating, games = 0, updated_at = @now
 WHERE user_id = @user_id AND category = @category;
 
 -- name: ListActiveRatingChanges :many
@@ -37,3 +37,14 @@ WHERE user_id = @user_id AND category = @category;
 
 -- name: AnnulRatingChanges :exec
 UPDATE rating_changes SET annulled_at = @now WHERE game_id = @game_id AND annulled_at IS NULL;
+
+-- name: SupersedeRatingChanges :exec
+-- Called by ResetRating under the ratings row lock: the live changes of that
+-- category are baked into the old rating and must not be reverted by an annul.
+UPDATE rating_changes SET superseded_at = @now
+WHERE user_id = @user_id AND category = @category AND annulled_at IS NULL AND superseded_at IS NULL;
+
+-- name: IsRatingChangeSuperseded :one
+-- Re-read under the ratings row lock (the list read before it can be stale).
+SELECT (superseded_at IS NOT NULL)::boolean FROM rating_changes
+WHERE game_id = @game_id AND user_id = @user_id AND category = @category;

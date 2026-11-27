@@ -96,8 +96,27 @@ func (q *Queries) InsertRatingChange(ctx context.Context, arg InsertRatingChange
 	return err
 }
 
+const isRatingChangeSuperseded = `-- name: IsRatingChangeSuperseded :one
+SELECT (superseded_at IS NOT NULL)::boolean FROM rating_changes
+WHERE game_id = $1 AND user_id = $2 AND category = $3
+`
+
+type IsRatingChangeSupersededParams struct {
+	GameID   pgtype.UUID
+	UserID   pgtype.UUID
+	Category string
+}
+
+// Re-read under the ratings row lock (the list read before it can be stale).
+func (q *Queries) IsRatingChangeSuperseded(ctx context.Context, arg IsRatingChangeSupersededParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isRatingChangeSuperseded, arg.GameID, arg.UserID, arg.Category)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listActiveRatingChanges = `-- name: ListActiveRatingChanges :many
-SELECT game_id, user_id, category, rating_before, rating_after, delta, created_at, annulled_at FROM rating_changes WHERE game_id = $1 AND annulled_at IS NULL ORDER BY user_id
+SELECT game_id, user_id, category, rating_before, rating_after, delta, created_at, annulled_at, superseded_at FROM rating_changes WHERE game_id = $1 AND annulled_at IS NULL ORDER BY user_id
 `
 
 func (q *Queries) ListActiveRatingChanges(ctx context.Context, gameID pgtype.UUID) ([]RatingChange, error) {
@@ -118,6 +137,7 @@ func (q *Queries) ListActiveRatingChanges(ctx context.Context, gameID pgtype.UUI
 			&i.Delta,
 			&i.CreatedAt,
 			&i.AnnulledAt,
+			&i.SupersededAt,
 		); err != nil {
 			return nil, err
 		}
@@ -130,7 +150,7 @@ func (q *Queries) ListActiveRatingChanges(ctx context.Context, gameID pgtype.UUI
 }
 
 const listUserRatings = `-- name: ListUserRatings :many
-SELECT user_id, category, rating, games, updated_at, reset_at FROM ratings WHERE user_id = $1
+SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1
 `
 
 func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Rating, error) {
@@ -148,7 +168,6 @@ func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Ra
 			&i.Rating,
 			&i.Games,
 			&i.UpdatedAt,
-			&i.ResetAt,
 		); err != nil {
 			return nil, err
 		}
@@ -161,7 +180,7 @@ func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Ra
 }
 
 const lockRating = `-- name: LockRating :one
-SELECT user_id, category, rating, games, updated_at, reset_at FROM ratings WHERE user_id = $1 AND category = $2 FOR NO KEY UPDATE
+SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1 AND category = $2 FOR NO KEY UPDATE
 `
 
 type LockRatingParams struct {
@@ -178,13 +197,12 @@ func (q *Queries) LockRating(ctx context.Context, arg LockRatingParams) (Rating,
 		&i.Rating,
 		&i.Games,
 		&i.UpdatedAt,
-		&i.ResetAt,
 	)
 	return i, err
 }
 
 const resetRating = `-- name: ResetRating :exec
-UPDATE ratings SET rating = $1, games = 0, updated_at = $2, reset_at = $2
+UPDATE ratings SET rating = $1, games = 0, updated_at = $2
 WHERE user_id = $3 AND category = $4
 `
 
@@ -224,6 +242,24 @@ func (q *Queries) RevertRating(ctx context.Context, arg RevertRatingParams) erro
 		arg.UserID,
 		arg.Category,
 	)
+	return err
+}
+
+const supersedeRatingChanges = `-- name: SupersedeRatingChanges :exec
+UPDATE rating_changes SET superseded_at = $1
+WHERE user_id = $2 AND category = $3 AND annulled_at IS NULL AND superseded_at IS NULL
+`
+
+type SupersedeRatingChangesParams struct {
+	Now      pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Category string
+}
+
+// Called by ResetRating under the ratings row lock: the live changes of that
+// category are baked into the old rating and must not be reverted by an annul.
+func (q *Queries) SupersedeRatingChanges(ctx context.Context, arg SupersedeRatingChangesParams) error {
+	_, err := q.db.Exec(ctx, supersedeRatingChanges, arg.Now, arg.UserID, arg.Category)
 	return err
 }
 

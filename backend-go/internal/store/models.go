@@ -154,7 +154,6 @@ type Rating struct {
 	Rating    int32
 	Games     int32
 	UpdatedAt pgtype.Timestamptz
-	ResetAt   pgtype.Timestamptz
 }
 
 type RatingChange struct {
@@ -166,6 +165,7 @@ type RatingChange struct {
 	Delta        int32
 	CreatedAt    pgtype.Timestamptz
 	AnnulledAt   pgtype.Timestamptz
+	SupersededAt pgtype.Timestamptz
 }
 
 type Report struct {

@@ -77,7 +77,7 @@ func (q *Queries) AdminLastSeenByUsers(ctx context.Context, ids []pgtype.UUID) (
 }
 
 const adminListRatingsByUsers = `-- name: AdminListRatingsByUsers :many
-SELECT user_id, category, rating, games, updated_at, reset_at FROM ratings WHERE user_id = ANY($1::uuid[])
+SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = ANY($1::uuid[])
 `
 
 func (q *Queries) AdminListRatingsByUsers(ctx context.Context, ids []pgtype.UUID) ([]Rating, error) {
@@ -95,7 +95,6 @@ func (q *Queries) AdminListRatingsByUsers(ctx context.Context, ids []pgtype.UUID
 			&i.Rating,
 			&i.Games,
 			&i.UpdatedAt,
-			&i.ResetAt,
 		); err != nil {
 			return nil, err
 		}

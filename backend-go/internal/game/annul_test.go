@@ -209,22 +209,41 @@ func TestAnnulAfterResetRating(t *testing.T) {
 	}
 }
 
-// A reset made before the game ended does not matter: the game's Elo is
-// reverted normally.
-func TestAnnulResetBeforeGameStillReverts(t *testing.T) {
-	api, _ := start(t)
+// A game finished after a reset is not superseded: annulling it reverts normally.
+func TestAnnulGameAfterResetStillReverts(t *testing.T) {
+	api, clk := start(t)
 	mod := staff(t, api, "Modx", "moderator")
+	adm := staff(t, api, "Admx", "admin")
 	w, b, id := startGame(t, api, tc(180, 0), true)
 	foolsMate(t, w, b, id)
-	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE ratings SET reset_at = (SELECT ended_at FROM games WHERE id = $1::uuid) - interval '1 hour'`, id); err != nil {
-		t.Fatal(err)
+	clk.Advance(time.Minute)
+	for _, p := range []*testenv.Player{w, b} {
+		if _, err := adm.Staff.User.ResetRating(context.Background(), connect.NewRequest(&monarchv1.ResetRatingRequest{
+			UserId: p.ID.String(), Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "reset",
+		})); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := annulGame(mod, id, "old reset"); err != nil {
+	// A second rated game between the same players, after the reset.
+	id2, _ := pairMate(t, w, b, tc(180, 0))
+	if r, n := blitzRating(t, api, b.ID); r <= 1200 || n != 1 {
+		t.Fatalf("precondition: winner rating %d/%d", r, n)
+	}
+	if _, err := annulGame(mod, id2, "later game"); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []*testenv.Player{w, b} {
 		if r, n := blitzRating(t, api, p.ID); r != 1200 || n != 0 {
 			t.Fatalf("rating = %d/%d, want reverted to 1200/0", r, n)
+		}
+	}
+	// The first game was counted in the old rating: annulling it changes nothing.
+	if _, err := annulGame(mod, id, "first game"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*testenv.Player{w, b} {
+		if r, n := blitzRating(t, api, p.ID); r != 1200 || n != 0 {
+			t.Fatalf("rating after annulling the superseded game = %d/%d, want 1200/0", r, n)
 		}
 	}
 }

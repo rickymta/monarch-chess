@@ -310,7 +310,7 @@ func TestMigration00008(t *testing.T) {
 		return n
 	}
 	present := func() bool {
-		return count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'ratings' AND column_name = 'reset_at'`) == 1 &&
+		return count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'rating_changes' AND column_name = 'superseded_at'`) == 1 &&
 			count(`SELECT count(*) FROM pg_indexes WHERE indexname = 'point_transactions_ref_idx'`) == 1
 	}
 	if !present() {
@@ -319,7 +319,7 @@ func TestMigration00008(t *testing.T) {
 	if _, err := p.DownTo(ctx, 7); err != nil {
 		t.Fatalf("down to 7: %v", err)
 	}
-	if count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'ratings' AND column_name = 'reset_at'`) != 0 ||
+	if count(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'rating_changes' AND column_name = 'superseded_at'`) != 0 ||
 		count(`SELECT count(*) FROM pg_indexes WHERE indexname = 'point_transactions_ref_idx'`) != 0 {
 		t.Fatal("00008 objects remain after Down")
 	}

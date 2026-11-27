@@ -113,12 +113,15 @@ func (s *Service) Annul(ctx context.Context, id uuid.UUID, reason string) (*mona
 		return nil, s.internal(fmt.Errorf("list rating changes: %w", err))
 	}
 	for _, c := range changes {
-		r, err := q.LockRating(ctx, store.LockRatingParams{UserID: c.UserID, Category: c.Category})
-		if err != nil {
+		if _, err := q.LockRating(ctx, store.LockRatingParams{UserID: c.UserID, Category: c.Category}); err != nil {
 			return nil, s.internal(fmt.Errorf("lock rating: %w", err))
 		}
-		if r.ResetAt.Valid && g.EndedAt.Valid && r.ResetAt.Time.After(g.EndedAt.Time) {
-			// Reset after the game: the rating no longer contains this delta.
+		superseded, err := q.IsRatingChangeSuperseded(ctx, store.IsRatingChangeSupersededParams{GameID: g.ID, UserID: c.UserID, Category: c.Category})
+		if err != nil {
+			return nil, s.internal(fmt.Errorf("check superseded: %w", err))
+		}
+		if superseded {
+			// An admin reset this rating after the game: it no longer contains this delta.
 			before.RatingNotReverted[uuidOf(c.UserID).String()] = c.Delta
 			continue
 		}

@@ -413,6 +413,11 @@ func (s *UserService) ResetRating(ctx context.Context, req *connect.Request[mona
 		if err := q.ResetRating(ctx, store.ResetRatingParams{UserID: u.ID, Category: string(cat), Rating: rating.Initial, Now: tsPG(now)}); err != nil {
 			return err
 		}
+		// Mark the games already counted in the old rating (under the ratings
+		// lock), so annulling them later does not touch the reset rating.
+		if err := q.SupersedeRatingChanges(ctx, store.SupersedeRatingChangesParams{UserID: u.ID, Category: string(cat), Now: tsPG(now)}); err != nil {
+			return err
+		}
 		if err := audit.Record(ctx, q, now, audit.Entry{
 			Action: audit.ActionUserResetRating, TargetType: audit.TargetUser, TargetID: m.UserId,
 			Before: ratingState{string(cat), before.Rating, before.Games},
