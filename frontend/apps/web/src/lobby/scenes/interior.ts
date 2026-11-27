@@ -450,7 +450,7 @@ export function buildInterior(
   let npc: Npc | undefined;
   if (zone.npc) {
     // Close-up: the full-detail model.
-    npc = createNpc(zone.npc.role, quality, { lod: 0 });
+    npc = createNpc(zone.npc.role, quality, { lod: 0, castShadow: quality === "high" });
     npc.root.position.set(NPC_AT.x, 0, NPC_AT.z);
     scene.add(npc.root);
   }

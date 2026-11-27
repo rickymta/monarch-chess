@@ -118,6 +118,11 @@ export interface CharacterOptions {
   hair?: HairStyle | readonly HairStyle[];
   /** Default LOD when `lod` is not given: high quality uses 0 for the player, 1 otherwise. */
   role?: "player" | "npc" | "figure";
+  /**
+   * Real shadow-map casting. Defaults to high quality + player only: NPCs and podium figures keep
+   * their blob shadow, which saves a shadow pass per skinned mesh.
+   */
+  castShadow?: boolean;
   /** Imported NPC model id (e.g. "npc-le-tan"): loads that file instead of char-<body>. */
   model?: string;
   /** Seconds to seek looping clips to on attach, so characters do not animate in lockstep. */
@@ -390,6 +395,7 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
   const lod: Lod = opts.lod ?? (quality === "low" || role !== "player" ? 1 : 0);
   const npcModel = opts.model;
   const high = quality === "high";
+  const castShadow = opts.castShadow ?? (high && role === "player");
 
   const root = new Group();
   root.name = "character-gltf";
@@ -518,7 +524,7 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
         );
       }
       mesh.frustumCulled = true;
-      mesh.castShadow = high;
+      mesh.castShadow = castShadow;
     }
 
     const outfits = collect(model, (n) => n.startsWith("Outfit_"));

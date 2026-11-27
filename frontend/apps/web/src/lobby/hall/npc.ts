@@ -73,6 +73,8 @@ export const waveEnvelope = (t: number): number => envelope(t, WAVE_SECONDS);
 export interface NpcOptions {
   /** Model detail; defaults to the runtime's NPC choice (LOD 1). Close-ups pass 0. */
   lod?: Lod;
+  /** Cast real shadows (close-ups); the hall keeps the blob only. */
+  castShadow?: boolean;
 }
 
 export function createNpc(
@@ -85,6 +87,7 @@ export function createNpc(
     quality,
     lod: opts.lod,
     role: "npc",
+    castShadow: opts.castShadow ?? false,
     hair: preset.hair,
     // Each NPC breathes out of step with the others.
     phase: Math.random() * 6,

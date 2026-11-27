@@ -706,7 +706,6 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   let running = true;
   let last = performance.now();
   let lastDraw = 0;
-  let lastSweep = 0;
   let acc = 0;
   const v3 = new Vector3();
 
@@ -928,14 +927,6 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     if (high) {
       sun.target.position.set(pos.x, 0, pos.z);
       sun.position.set(pos.x + 8, 16, pos.z + 6);
-    }
-    // Only the player casts a real shadow; NPCs and podium figures keep their blob (their models
-    // switch `castShadow` on when they load, so sweep now and then).
-    if (high && now - lastSweep > 500) {
-      lastSweep = now;
-      actors.root.traverse((o) => {
-        if ((o as Mesh).castShadow) (o as Mesh).castShadow = false;
-      });
     }
     env?.update(camera);
     renderer.render(scene, camera);
