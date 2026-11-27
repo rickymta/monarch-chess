@@ -240,7 +240,7 @@
 
 **Files:**
 - Create: `frontend/apps/web/src/components/ui/tabs.tsx`, `frontend/apps/web/src/pages/leaderboard.tsx`, `frontend/apps/web/src/components/leaderboard-preview.tsx`
-- Modify: `frontend/apps/web/src/router.tsx` (route `/bang-xep-hang` dưới `layoutRoute`, không guard; chuyển `/nguoi-choi/$id` ra khỏi `authedRoute`), `frontend/apps/web/src/components/layout.tsx` (link "Xếp hạng"), `frontend/apps/web/src/pages/lobby.tsx` (thay ô "Bảng xếp hạng"), `frontend/apps/web/src/pages/shop.tsx` (dùng `Tabs`), `frontend/apps/web/src/pages/public-profile.tsx` (chạy được khi là khách)
+- Modify: `frontend/apps/web/src/router.tsx` (route `/bang-xep-hang` dưới `layoutRoute`, không guard; chuyển `/nguoi-choi/$id` ra khỏi `authedRoute`), `frontend/apps/web/src/components/layout.tsx` (link "Xếp hạng" ở desktop và thanh dưới điện thoại; "Bộ sưu tập" chuyển khỏi thanh dưới vào menu avatar — xem "Trả lời của chủ dự án" số 1), `frontend/apps/web/src/pages/lobby.tsx` (thay ô "Bảng xếp hạng"), `frontend/apps/web/src/pages/shop.tsx` (dùng `Tabs`), `frontend/apps/web/src/pages/public-profile.tsx` (chạy được khi là khách)
 - Test: `frontend/apps/web/src/pages/leaderboard.test.tsx`, `frontend/apps/web/src/components/ui/tabs.test.tsx`
 
 **Interfaces:**
@@ -299,7 +299,7 @@
 
 **Files:**
 - Create: `frontend/apps/web/src/pages/live.tsx`, `frontend/apps/web/src/components/live-preview.tsx`
-- Modify: `frontend/apps/web/src/router.tsx` (route `/xem` dưới `layoutRoute`, không guard), `frontend/apps/web/src/components/layout.tsx` (link "Xem live"), `frontend/apps/web/src/pages/lobby.tsx` (thay ô cuối cùng "Xem ván live", xoá hẳn mảng "Sắp có"), `frontend/apps/web/src/game/game-page.tsx` (link "Không tìm thấy" trỏ `/xem`), `frontend/apps/web/src/pages/auth/login.tsx` (link phụ "Xem ván đang diễn ra" và "Bảng xếp hạng" cho khách)
+- Modify: `frontend/apps/web/src/router.tsx` (route `/xem` dưới `layoutRoute`, không guard), `frontend/apps/web/src/components/layout.tsx` (link "Xem live"; thanh dưới điện thoại chốt thứ tự Sảnh, Xem live, Xếp hạng, Cửa hàng, Lịch sử), `frontend/apps/web/src/pages/lobby.tsx` (thay ô cuối cùng "Xem ván live", xoá hẳn mảng "Sắp có"), `frontend/apps/web/src/game/game-page.tsx` (link "Không tìm thấy" trỏ `/xem`), `frontend/apps/web/src/pages/auth/login.tsx` (link phụ "Xem ván đang diễn ra" và "Bảng xếp hạng" cho khách)
 - Test: `frontend/apps/web/src/pages/live.test.tsx`, cập nhật `lobby.test.tsx`
 
 **Interfaces:**
@@ -390,6 +390,9 @@
 6. **Không có số người đang xem** (backend không trả).
 7. **Thẻ xem nhanh ở sảnh:** bảng xếp hạng lấy top 5 Elo Blitz.
 
-## Câu hỏi cho chủ dự án
+## Trả lời của chủ dự án (2026-11-27: duyệt kế hoạch, theo mặc định)
 
-Xem tin nhắn kèm kế hoạch (điều hướng điện thoại, quyền báo cáo của khán giả). Trả lời được ghi lại ở đây trước khi thực thi.
+1. **Điều hướng:** desktop hiện đủ 6 link (Sảnh, Xem live, Xếp hạng, Cửa hàng, Bộ sưu tập, Lịch sử). Thanh dưới điện thoại có 5 mục: Sảnh, Xem live, Xếp hạng, Cửa hàng, Lịch sử; "Bộ sưu tập" vào menu avatar (cạnh Hồ sơ, Đăng xuất).
+2. **Báo cáo:** trên trang ván chỉ người chơi báo cáo được đối thủ; mọi người đã đăng nhập (kể cả khán giả) báo cáo từ hồ sơ công khai.
+3. **Thẻ bảng xếp hạng ở sảnh:** top 5 Elo Blitz.
+4. Các mục "Quyết định người lập kế hoạch tự chốt" ở trên được duyệt nguyên trạng.
