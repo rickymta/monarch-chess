@@ -102,6 +102,11 @@ export function UsersPage() {
           Chỉ tài khoản đã xoá
         </label>
       </div>
+      {list.data?.page && (
+        <p className="mb-3 text-sm text-muted-foreground" aria-live="polite">
+          {formatNumber(list.data.page.total)} tài khoản phù hợp
+        </p>
+      )}
       {list.error && (
         <p role="alert" className="mb-3 text-sm text-destructive">
           {errorMessage(list.error)}
