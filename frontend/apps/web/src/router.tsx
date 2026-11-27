@@ -24,7 +24,8 @@ import { HistoryPage } from "@/pages/history";
 import { LobbyPage } from "@/pages/lobby";
 import { ProfilePage } from "@/pages/profile";
 import { PublicProfilePage } from "@/pages/public-profile";
-import { PlaceholderPage } from "@/pages/placeholder";
+import { CollectionPage } from "@/pages/collection";
+import { ShopPage } from "@/pages/shop";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
 
@@ -59,17 +60,6 @@ const authPage = <P extends string>(
     component,
   });
 
-const page = <P extends string>(
-  parent: typeof layoutRoute | typeof authedRoute,
-  path: P,
-  title: string,
-) =>
-  createRoute({
-    getParentRoute: () => parent,
-    path,
-    component: () => <PlaceholderPage title={title} />,
-  });
-
 const route = <P extends string>(
   parent: typeof layoutRoute | typeof authedRoute,
   path: P,
@@ -93,7 +83,7 @@ const routeTree = rootRoute.addChildren([
   authPage("/dat-lai-mat-khau", ResetPasswordPage, tokenSearch),
   authPage("/xac-minh-email", VerifyEmailPage, tokenSearch),
   layoutRoute.addChildren([
-    page(layoutRoute, "/cua-hang", "Cửa hàng"),
+    route(layoutRoute, "/cua-hang", ShopPage),
     authedRoute.addChildren([
       route(authedRoute, "/", LobbyPage),
       route(authedRoute, "/phong/$code", JoinRoomPage),
@@ -101,7 +91,7 @@ const routeTree = rootRoute.addChildren([
       route(authedRoute, "/lich-su", HistoryPage),
       route(authedRoute, "/ho-so", ProfilePage),
       route(authedRoute, "/nguoi-choi/$id", PublicProfileRoute),
-      page(authedRoute, "/bo-suu-tap", "Bộ sưu tập"),
+      route(authedRoute, "/bo-suu-tap", CollectionPage),
     ]),
   ]),
 ]);

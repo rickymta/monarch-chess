@@ -95,7 +95,7 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
   );
 }
 
-function BoardRenderer({ mode, ...props }: BoardViewProps & { mode: BoardMode }) {
+export function BoardRenderer({ mode, ...props }: BoardViewProps & { mode: BoardMode }) {
   if (mode === "2d") return <Board2D {...props} />;
   return (
     <Board3DBoundary>
