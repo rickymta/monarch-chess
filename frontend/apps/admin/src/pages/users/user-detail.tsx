@@ -17,8 +17,9 @@ import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import { RATING_CATEGORIES, ROLE_LABEL } from "@/lib/role";
 import { BanBadge } from "./ban-badge";
-import { ROLE_LABEL, UserActions } from "./user-actions";
+import { UserActions } from "./user-actions";
 
 const TABS = [
   { value: "overview", label: "Tổng quan" },
@@ -29,11 +30,6 @@ const TABS = [
   { value: "games", label: "Ván gần đây" },
 ] as const;
 
-const CATEGORIES: [RatingCategory, string][] = [
-  [RatingCategory.BULLET, "Bullet"],
-  [RatingCategory.BLITZ, "Blitz"],
-  [RatingCategory.RAPID, "Rapid"],
-];
 const REASON_LABEL: Record<number, string> = {
   [ReportReason.CHEATING]: "Gian lận",
   [ReportReason.ABUSE]: "Lăng mạ",
@@ -60,7 +56,7 @@ function Overview({ user }: { user: AdminUser }) {
   return (
     <Card>
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        {CATEGORIES.map(([c, label]) => (
+        {RATING_CATEGORIES.map(([c, label]) => (
           <Field key={c} label={`Elo ${label}`}>
             {formatNumber(rating(c)?.rating)} ({rating(c)?.games ?? 0} ván)
           </Field>
@@ -83,7 +79,16 @@ function Overview({ user }: { user: AdminUser }) {
 /** Simple non-paged list table for the (already bounded) profile sections. */
 function Rows<T>({ columns, data, empty }: { columns: ColumnDef<T>[]; data: T[]; empty: string }) {
   return (
-    <DataTable columns={columns} data={data} page={1} pageSize={Math.max(1, data.length)} total={data.length} onPageChange={() => {}} empty={empty} />
+    <DataTable
+      columns={columns}
+      data={data}
+      page={1}
+      pageSize={Math.max(1, data.length)}
+      total={data.length}
+      onPageChange={() => {}}
+      empty={empty}
+      hidePager
+    />
   );
 }
 
@@ -104,6 +109,13 @@ function Games({ userId }: { userId: string }) {
     { header: "Đen", cell: ({ row }) => row.original.black?.displayName },
     { header: "Tạo lúc", cell: ({ row }) => formatDateTime(row.original.createdAt) },
   ];
+  if (games.error) {
+    return (
+      <p role="alert" className="text-destructive">
+        {errorMessage(games.error)}
+      </p>
+    );
+  }
   return (
     <DataTable
       columns={columns}

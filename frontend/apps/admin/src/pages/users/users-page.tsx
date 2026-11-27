@@ -9,9 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
-import { Role } from "@/lib/role";
+import { Role, ROLE_LABEL } from "@/lib/role";
 import { BanBadge } from "./ban-badge";
-import { ROLE_LABEL } from "./user-actions";
 
 const PAGE_SIZE = 20;
 const DEBOUNCE_MS = 300;

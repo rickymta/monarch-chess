@@ -1,6 +1,6 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useMutation } from "@connectrpc/connect-query";
-import { AdminUserService, type AdminUser } from "@monarch/api";
+import { AdminUserService, type UserSummary } from "@monarch/api";
 import { useState } from "react";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { useToast } from "@/components/toast";
@@ -17,17 +17,28 @@ const DURATIONS = [
   { value: "30d", label: "30 ngày", ms: 30 * 24 * HOUR },
 ] as const;
 
-type Props = { user: AdminUser; open: boolean; onOpenChange: (open: boolean) => void };
+type Props = {
+  user: Pick<UserSummary, "id" | "displayName">;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Called after the ban succeeded. */
+  onBanned?: () => void;
+};
+
+const VN_OFFSET_MS = 7 * HOUR;
+/** datetime-local has no zone; it is read as Vietnam time, like every displayed time. */
+const parseVn = (v: string) => new Date(`${v.length === 16 ? `${v}:00` : v}+07:00`);
+const nowVnInput = () => new Date(Date.now() + VN_OFFSET_MS).toISOString().slice(0, 16);
 
 /** Ban dialog shared by the user profile and the report queue. */
-export function BanDialog({ user, open, onOpenChange }: Props) {
+export function BanDialog({ user, open, onOpenChange, onBanned }: Props) {
   const [duration, setDuration] = useState<string>("24h");
   const [custom, setCustom] = useState("");
   const toast = useToast();
   const invalidate = useInvalidateUsers();
   const ban = useMutation(AdminUserService.method.banUser);
 
-  const customDate = custom ? new Date(custom) : undefined;
+  const customDate = custom ? parseVn(custom) : undefined;
   const customInvalid =
     duration === "custom" &&
     (!customDate || Number.isNaN(customDate.getTime()) || customDate.getTime() <= Date.now());
@@ -41,7 +52,7 @@ export function BanDialog({ user, open, onOpenChange }: Props) {
   const confirm = async (reason: string) => {
     const preset = DURATIONS.find((d) => d.value === duration);
     await ban.mutateAsync({
-      userId: user.user?.id ?? "",
+      userId: user.id,
       reason,
       permanent: duration === "permanent",
       until:
@@ -51,12 +62,13 @@ export function BanDialog({ user, open, onOpenChange }: Props) {
     });
     await invalidate();
     toast.show("Đã khoá người dùng", "success");
+    onBanned?.();
   };
 
   return (
     <ReasonDialog
       open={open}
-      title={`Khoá ${user.user?.displayName ?? "người dùng"}`}
+      title={`Khoá ${user.displayName || "người dùng"}`}
       confirmLabel="Khoá người dùng"
       requireReason
       confirmDisabled={customInvalid}
@@ -78,10 +90,11 @@ export function BanDialog({ user, open, onOpenChange }: Props) {
           </div>
           {duration === "custom" && (
             <div>
-              <Label htmlFor="ban-until">Khoá đến</Label>
+              <Label htmlFor="ban-until">Khoá đến (giờ Việt Nam)</Label>
               <Input
                 id="ban-until"
                 type="datetime-local"
+                min={nowVnInput()}
                 value={custom}
                 onChange={(e) => setCustom(e.target.value)}
               />

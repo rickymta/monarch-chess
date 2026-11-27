@@ -8,24 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth";
-import { hasRole, Role } from "@/lib/role";
+import { formatNumber } from "@/lib/format";
+import { hasRole, RATING_CATEGORIES, Role, ROLE_LABEL } from "@/lib/role";
 import { BanDialog } from "./ban-dialog";
 import { isBanned } from "./ban-badge";
 import { useInvalidateUsers } from "./invalidate";
 
 const MAX_DELTA = 1_000_000;
 type Action = "ban" | "unban" | "revoke" | "points" | "rating" | "verify" | "role";
-
-const ROLE_LABEL: Record<number, string> = {
-  [Role.PLAYER]: "Người chơi",
-  [Role.MODERATOR]: "Kiểm duyệt viên",
-  [Role.ADMIN]: "Quản trị viên",
-};
-const CATEGORY_LABEL: [RatingCategory, string][] = [
-  [RatingCategory.BULLET, "Bullet"],
-  [RatingCategory.BLITZ, "Blitz"],
-  [RatingCategory.RAPID, "Rapid"],
-];
 
 /** Staff may only act on other accounts with a strictly lower role (the backend enforces it too). */
 export function canActOn(actorRole: Role, actorId: string | undefined, target: AdminUser): boolean {
@@ -57,6 +47,8 @@ export function UserActions({ user }: { user: AdminUser }) {
   const close = () => {
     setOpen(undefined);
     setDelta("");
+    setCategory(RatingCategory.BLITZ);
+    setNewRole(user.user?.role ?? Role.PLAYER);
   };
   /** Runs the mutation, then refreshes the profile and confirms with a toast. */
   const done = (text: string, run: (reason: string) => Promise<unknown>) => async (reason: string) => {
@@ -102,7 +94,7 @@ export function UserActions({ user }: { user: AdminUser }) {
         </>
       )}
 
-      <BanDialog user={user} open={open === "ban"} onOpenChange={(o) => !o && close()} />
+      <BanDialog user={{ id: userId, displayName: name }} open={open === "ban"} onOpenChange={(o) => !o && close()} />
       <ReasonDialog
         open={open === "unban"}
         title={`Mở khoá ${name}`}
@@ -138,7 +130,7 @@ export function UserActions({ user }: { user: AdminUser }) {
               placeholder="Ví dụ 100 hoặc -50"
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              Khác 0, tối đa 1.000.000; số dư không được âm (hiện có {user.points.toString()}).
+              Khác 0, tối đa 1.000.000; số dư không được âm (hiện có {formatNumber(user.points)}).
             </p>
           </div>
         }
@@ -160,7 +152,7 @@ export function UserActions({ user }: { user: AdminUser }) {
               value={category}
               onChange={(e) => setCategory(Number(e.target.value) as RatingCategory)}
             >
-              {CATEGORY_LABEL.map(([value, label]) => (
+              {RATING_CATEGORIES.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -202,5 +194,3 @@ export function UserActions({ user }: { user: AdminUser }) {
     </div>
   );
 }
-
-export { ROLE_LABEL };

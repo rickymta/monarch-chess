@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { timestampDate } from "@bufbuild/protobuf/wkt";
+import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
   AdminGameService,
@@ -15,6 +15,7 @@ import {
   type AdjustPointsRequest,
   type BanUserRequest,
   type ListUsersRequest,
+  type UnbanUserRequest,
 } from "@monarch/api";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createTestTransport, renderAdmin } from "@/test/render";
@@ -34,6 +35,8 @@ function setup(opts: {
   onList?: (r: ListUsersRequest) => void;
   onBan?: (r: BanUserRequest) => void;
   onAdjust?: (r: AdjustPointsRequest) => void;
+  onUnban?: (r: UnbanUserRequest) => void;
+  gamesError?: boolean;
 }) {
   return createTestTransport({
     role: opts.role,
@@ -51,13 +54,20 @@ function setup(opts: {
           opts.onBan?.(req);
           return create(BanUserResponseSchema, { user: opts.target });
         },
+        unbanUser: (req) => {
+          opts.onUnban?.(req);
+          return { user: opts.target };
+        },
         adjustPoints: (req) => {
           opts.onAdjust?.(req);
           return { balance: 0n };
         },
       });
       service(AdminGameService, {
-        listGames: () => create(ListGamesResponseSchema, {}),
+        listGames: () => {
+          if (opts.gamesError) throw new ConnectError("Không tải được ván", Code.Internal);
+          return create(ListGamesResponseSchema, {});
+        },
       });
     },
   });
@@ -146,4 +156,71 @@ it("lets an admin adjust points", async () => {
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]!.delta).toBe(-50n);
   expect(sent[0]!.reason).toBe("Hoàn tác");
+});
+
+it("opens a profile with the keyboard", async () => {
+  renderAdmin("/admin/users", setup({ target: player, role: Role.ADMIN }));
+  const row = (await screen.findByText("Alice")).closest("tr")!;
+  expect(row).toHaveAttribute("tabindex", "0");
+  fireEvent.keyDown(row, { key: "Enter" });
+  expect(await screen.findByRole("tab", { name: "Tổng quan" })).toBeInTheDocument();
+});
+
+it("shows the error when the games tab fails to load", async () => {
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN, gamesError: true }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Ván gần đây" }));
+  expect(await screen.findByText("Không tải được ván")).toBeInTheDocument();
+});
+
+it("sends a permanent ban without a deadline", async () => {
+  const sent: BanUserRequest[] = [];
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN, onBan: (r) => sent.push(r) }));
+  fireEvent.click(await screen.findByRole("button", { name: "Khoá" }));
+  fireEvent.change(screen.getByLabelText("Thời hạn"), { target: { value: "permanent" } });
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Gian lận" } });
+  fireEvent.click(screen.getByRole("button", { name: "Khoá người dùng" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]!.permanent).toBe(true);
+  expect(sent[0]!.until).toBeUndefined();
+});
+
+it("reads a custom ban date as Vietnam time", async () => {
+  const sent: BanUserRequest[] = [];
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN, onBan: (r) => sent.push(r) }));
+  fireEvent.click(await screen.findByRole("button", { name: "Khoá" }));
+  fireEvent.change(screen.getByLabelText("Thời hạn"), { target: { value: "custom" } });
+  fireEvent.change(screen.getByLabelText(/Khoá đến/), { target: { value: "2099-01-01T10:00" } });
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "x" } });
+  fireEvent.click(screen.getByRole("button", { name: "Khoá người dùng" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(timestampDate(sent[0]!.until!).toISOString()).toBe("2099-01-01T03:00:00.000Z");
+});
+
+it("gives an admin no actions on their own profile", async () => {
+  const self = adminUser("u1", "Me", Role.MODERATOR);
+  renderAdmin("/admin/users/u1", setup({ target: self, role: Role.ADMIN }));
+  await screen.findByRole("tab", { name: "Tổng quan" });
+  expect(screen.queryByRole("button", { name: "Khoá" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Đổi vai trò" })).not.toBeInTheDocument();
+});
+
+it("keeps role change disabled until the role differs", async () => {
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.ADMIN }));
+  fireEvent.click(await screen.findByRole("button", { name: "Đổi vai trò" }));
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "x" } });
+  const confirm = screen.getAllByRole("button", { name: "Đổi vai trò" }).at(-1)!;
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Vai trò mới"), { target: { value: String(Role.MODERATOR) } });
+  expect(confirm).toBeEnabled();
+});
+
+it("unbans with the typed reason", async () => {
+  const banned = create(AdminUserSchema, { ...player, bannedUntil: timestampFromDate(new Date(Date.now() + HOUR)) });
+  const sent: UnbanUserRequest[] = [];
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: banned, role: Role.MODERATOR, onUnban: (r) => sent.push(r) }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mở khoá" }));
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Nhầm lẫn" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Mở khoá" }).at(-1)!);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]!.reason).toBe("Nhầm lẫn");
 });

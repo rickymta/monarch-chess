@@ -27,7 +27,11 @@ type Props<T> = {
   empty?: string;
   /** Makes each row clickable when set. */
   onRowClick?: (row: T) => void;
+  /** Hides the pager, for lists that are already bounded. */
+  hidePager?: boolean;
 };
+
+const INTERACTIVE = "a,button,input,select,textarea,label";
 
 /** Table with server-side pagination ("Trang x / y"); the caller fetches each page. */
 export function DataTable<T>({
@@ -40,6 +44,7 @@ export function DataTable<T>({
   loading,
   empty = "Không có dữ liệu",
   onRowClick,
+  hidePager,
 }: Props<T>) {
   const table = useReactTable({ columns, data, getCoreRowModel: getCoreRowModel() });
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -61,8 +66,25 @@ export function DataTable<T>({
           {table.getRowModel().rows.map((row) => (
             <TableRow
               key={row.id}
-              className={onRowClick ? "cursor-pointer" : undefined}
-              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+              className={onRowClick ? "cursor-pointer hover:bg-white/5 focus-visible:bg-white/5" : undefined}
+              tabIndex={onRowClick ? 0 : undefined}
+              onClick={
+                onRowClick
+                  ? (e) => {
+                      if (!(e.target as HTMLElement).closest(INTERACTIVE)) onRowClick(row.original);
+                    }
+                  : undefined
+              }
+              onKeyDown={
+                onRowClick
+                  ? (e) => {
+                      if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                        e.preventDefault();
+                        onRowClick(row.original);
+                      }
+                    }
+                  : undefined
+              }
             >
               {row.getVisibleCells().map((c) => (
                 <TableCell key={c.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>
@@ -78,6 +100,7 @@ export function DataTable<T>({
           )}
         </TableBody>
       </Table>
+      {!hidePager && (
       <div className="mt-3 flex items-center justify-end gap-3 text-sm">
         <Button
           variant="outline"
@@ -99,6 +122,7 @@ export function DataTable<T>({
           Trang sau
         </Button>
       </div>
+      )}
     </div>
   );
 }
