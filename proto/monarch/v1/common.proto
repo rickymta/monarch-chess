@@ -139,4 +139,29 @@ message Game {
   RatingCategory category = 20;
 }
 
+enum RankTier {
+  RANK_TIER_UNSPECIFIED = 0;
+  RANK_TIER_PAWN = 1;
+  RANK_TIER_KNIGHT = 2;
+  RANK_TIER_BISHOP = 3;
+  RANK_TIER_ROOK = 4;
+  RANK_TIER_QUEEN = 5;
+  RANK_TIER_KING = 6;
+}
+
+message Progress {
+  uint32 level = 1;
+  int64 xp = 2;
+  int64 xp_into_level = 3;
+  int64 xp_for_next_level = 4;
+}
+
+message SeasonRank {
+  RatingCategory category = 1;
+  RankTier tier = 2;
+  uint32 division = 3;
+  int32 points = 4;
+  uint32 games = 5;
+}
+
 message Empty {}

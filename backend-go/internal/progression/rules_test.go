@@ -3,6 +3,9 @@ package progression
 import (
 	"testing"
 	"time"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/settings"
 )
 
 var defParams = Params{XPWin: 30, XPDraw: 20, XPLoss: 10, RankWin: 20, RankDraw: 3, RankLoss: 15, UpsetPerTier: 5, UpsetMax: 15, RankMinPly: 20}
@@ -135,5 +138,27 @@ func TestTierKeys(t *testing.T) {
 	}
 	if _, ok := TierFromKey("x"); ok {
 		t.Error("x should be invalid")
+	}
+}
+
+func TestTierProto(t *testing.T) {
+	want := map[Tier]monarchv1.RankTier{
+		Pawn: monarchv1.RankTier_RANK_TIER_PAWN, Knight: monarchv1.RankTier_RANK_TIER_KNIGHT,
+		Bishop: monarchv1.RankTier_RANK_TIER_BISHOP, Rook: monarchv1.RankTier_RANK_TIER_ROOK,
+		Queen: monarchv1.RankTier_RANK_TIER_QUEEN, King: monarchv1.RankTier_RANK_TIER_KING,
+	}
+	for tier, w := range want {
+		if got := tier.Proto(); got != w {
+			t.Errorf("%v.Proto() = %v, want %v", tier, got, w)
+		}
+	}
+	if Tier(99).Proto() != monarchv1.RankTier_RANK_TIER_UNSPECIFIED {
+		t.Error("out-of-range tier should be UNSPECIFIED")
+	}
+}
+
+func TestParamsFrom(t *testing.T) {
+	if got := ParamsFrom(settings.Defaults()); got != defParams {
+		t.Fatalf("ParamsFrom(Defaults()) = %+v, want %+v", got, defParams)
 	}
 }

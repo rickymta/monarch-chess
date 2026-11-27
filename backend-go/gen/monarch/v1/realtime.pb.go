@@ -130,6 +130,9 @@ type ServerEvent struct {
 	//	*ServerEvent_AccountBanned
 	//	*ServerEvent_Announcement
 	//	*ServerEvent_AdminStats
+	//	*ServerEvent_ProgressionUpdated
+	//	*ServerEvent_RewardGranted
+	//	*ServerEvent_RewardRevoked
 	Payload       isServerEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -303,6 +306,33 @@ func (x *ServerEvent) GetAdminStats() *AdminStats {
 	return nil
 }
 
+func (x *ServerEvent) GetProgressionUpdated() *ProgressionUpdated {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEvent_ProgressionUpdated); ok {
+			return x.ProgressionUpdated
+		}
+	}
+	return nil
+}
+
+func (x *ServerEvent) GetRewardGranted() *RewardGranted {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEvent_RewardGranted); ok {
+			return x.RewardGranted
+		}
+	}
+	return nil
+}
+
+func (x *ServerEvent) GetRewardRevoked() *RewardRevoked {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEvent_RewardRevoked); ok {
+			return x.RewardRevoked
+		}
+	}
+	return nil
+}
+
 type isServerEvent_Payload interface {
 	isServerEvent_Payload()
 }
@@ -359,6 +389,18 @@ type ServerEvent_AdminStats struct {
 	AdminStats *AdminStats `protobuf:"bytes,22,opt,name=admin_stats,json=adminStats,proto3,oneof"`
 }
 
+type ServerEvent_ProgressionUpdated struct {
+	ProgressionUpdated *ProgressionUpdated `protobuf:"bytes,23,opt,name=progression_updated,json=progressionUpdated,proto3,oneof"`
+}
+
+type ServerEvent_RewardGranted struct {
+	RewardGranted *RewardGranted `protobuf:"bytes,24,opt,name=reward_granted,json=rewardGranted,proto3,oneof"`
+}
+
+type ServerEvent_RewardRevoked struct {
+	RewardRevoked *RewardRevoked `protobuf:"bytes,25,opt,name=reward_revoked,json=rewardRevoked,proto3,oneof"`
+}
+
 func (*ServerEvent_Hello) isServerEvent_Payload() {}
 
 func (*ServerEvent_GameStarted) isServerEvent_Payload() {}
@@ -384,6 +426,12 @@ func (*ServerEvent_AccountBanned) isServerEvent_Payload() {}
 func (*ServerEvent_Announcement) isServerEvent_Payload() {}
 
 func (*ServerEvent_AdminStats) isServerEvent_Payload() {}
+
+func (*ServerEvent_ProgressionUpdated) isServerEvent_Payload() {}
+
+func (*ServerEvent_RewardGranted) isServerEvent_Payload() {}
+
+func (*ServerEvent_RewardRevoked) isServerEvent_Payload() {}
 
 type Hello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1149,6 +1197,234 @@ func (x *AdminStats) GetQueueLength() uint32 {
 	return 0
 }
 
+type ProgressionUpdated struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	GameId         string                 `protobuf:"bytes,1,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
+	XpGained       int64                  `protobuf:"varint,2,opt,name=xp_gained,json=xpGained,proto3" json:"xp_gained,omitempty"`
+	Level          uint32                 `protobuf:"varint,3,opt,name=level,proto3" json:"level,omitempty"`
+	LevelUp        bool                   `protobuf:"varint,4,opt,name=level_up,json=levelUp,proto3" json:"level_up,omitempty"`
+	Category       RatingCategory         `protobuf:"varint,5,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
+	RankDelta      int32                  `protobuf:"varint,6,opt,name=rank_delta,json=rankDelta,proto3" json:"rank_delta,omitempty"`
+	RankPoints     int32                  `protobuf:"varint,7,opt,name=rank_points,json=rankPoints,proto3" json:"rank_points,omitempty"`
+	Tier           RankTier               `protobuf:"varint,8,opt,name=tier,proto3,enum=monarch.v1.RankTier" json:"tier,omitempty"`
+	Division       uint32                 `protobuf:"varint,9,opt,name=division,proto3" json:"division,omitempty"`
+	GrantedItemIds []string               `protobuf:"bytes,10,rep,name=granted_item_ids,json=grantedItemIds,proto3" json:"granted_item_ids,omitempty"`
+	RevokedItemIds []string               `protobuf:"bytes,11,rep,name=revoked_item_ids,json=revokedItemIds,proto3" json:"revoked_item_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ProgressionUpdated) Reset() {
+	*x = ProgressionUpdated{}
+	mi := &file_monarch_v1_realtime_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProgressionUpdated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProgressionUpdated) ProtoMessage() {}
+
+func (x *ProgressionUpdated) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_realtime_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProgressionUpdated.ProtoReflect.Descriptor instead.
+func (*ProgressionUpdated) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_realtime_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ProgressionUpdated) GetGameId() string {
+	if x != nil {
+		return x.GameId
+	}
+	return ""
+}
+
+func (x *ProgressionUpdated) GetXpGained() int64 {
+	if x != nil {
+		return x.XpGained
+	}
+	return 0
+}
+
+func (x *ProgressionUpdated) GetLevel() uint32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *ProgressionUpdated) GetLevelUp() bool {
+	if x != nil {
+		return x.LevelUp
+	}
+	return false
+}
+
+func (x *ProgressionUpdated) GetCategory() RatingCategory {
+	if x != nil {
+		return x.Category
+	}
+	return RatingCategory_RATING_CATEGORY_UNSPECIFIED
+}
+
+func (x *ProgressionUpdated) GetRankDelta() int32 {
+	if x != nil {
+		return x.RankDelta
+	}
+	return 0
+}
+
+func (x *ProgressionUpdated) GetRankPoints() int32 {
+	if x != nil {
+		return x.RankPoints
+	}
+	return 0
+}
+
+func (x *ProgressionUpdated) GetTier() RankTier {
+	if x != nil {
+		return x.Tier
+	}
+	return RankTier_RANK_TIER_UNSPECIFIED
+}
+
+func (x *ProgressionUpdated) GetDivision() uint32 {
+	if x != nil {
+		return x.Division
+	}
+	return 0
+}
+
+func (x *ProgressionUpdated) GetGrantedItemIds() []string {
+	if x != nil {
+		return x.GrantedItemIds
+	}
+	return nil
+}
+
+func (x *ProgressionUpdated) GetRevokedItemIds() []string {
+	if x != nil {
+		return x.RevokedItemIds
+	}
+	return nil
+}
+
+type RewardGranted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	SourceRef     string                 `protobuf:"bytes,2,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RewardGranted) Reset() {
+	*x = RewardGranted{}
+	mi := &file_monarch_v1_realtime_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewardGranted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewardGranted) ProtoMessage() {}
+
+func (x *RewardGranted) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_realtime_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewardGranted.ProtoReflect.Descriptor instead.
+func (*RewardGranted) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_realtime_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *RewardGranted) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *RewardGranted) GetSourceRef() string {
+	if x != nil {
+		return x.SourceRef
+	}
+	return ""
+}
+
+type RewardRevoked struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	SourceRef     string                 `protobuf:"bytes,2,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RewardRevoked) Reset() {
+	*x = RewardRevoked{}
+	mi := &file_monarch_v1_realtime_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RewardRevoked) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RewardRevoked) ProtoMessage() {}
+
+func (x *RewardRevoked) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_realtime_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RewardRevoked.ProtoReflect.Descriptor instead.
+func (*RewardRevoked) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_realtime_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *RewardRevoked) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *RewardRevoked) GetSourceRef() string {
+	if x != nil {
+		return x.SourceRef
+	}
+	return ""
+}
+
 var File_monarch_v1_realtime_proto protoreflect.FileDescriptor
 
 const file_monarch_v1_realtime_proto_rawDesc = "" +
@@ -1159,7 +1435,7 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\x13IssueTicketResponse\x12\x16\n" +
 	"\x06ticket\x18\x01 \x01(\tR\x06ticket\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xde\x06\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xb9\b\n" +
 	"\vServerEvent\x12\x14\n" +
 	"\x05topic\x18\x01 \x01(\tR\x05topic\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12)\n" +
@@ -1179,7 +1455,10 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\x0eaccount_banned\x18\x14 \x01(\v2\x19.monarch.v1.AccountBannedH\x00R\raccountBanned\x12>\n" +
 	"\fannouncement\x18\x15 \x01(\v2\x18.monarch.v1.AnnouncementH\x00R\fannouncement\x129\n" +
 	"\vadmin_stats\x18\x16 \x01(\v2\x16.monarch.v1.AdminStatsH\x00R\n" +
-	"adminStatsB\t\n" +
+	"adminStats\x12Q\n" +
+	"\x13progression_updated\x18\x17 \x01(\v2\x1e.monarch.v1.ProgressionUpdatedH\x00R\x12progressionUpdated\x12B\n" +
+	"\x0ereward_granted\x18\x18 \x01(\v2\x19.monarch.v1.RewardGrantedH\x00R\rrewardGranted\x12B\n" +
+	"\x0ereward_revoked\x18\x19 \x01(\v2\x19.monarch.v1.RewardRevokedH\x00R\rrewardRevokedB\t\n" +
 	"\apayload\"i\n" +
 	"\x05Hello\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12;\n" +
@@ -1234,7 +1513,30 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"AdminStats\x12!\n" +
 	"\fonline_users\x18\x01 \x01(\rR\vonlineUsers\x12!\n" +
 	"\factive_games\x18\x02 \x01(\rR\vactiveGames\x12!\n" +
-	"\fqueue_length\x18\x03 \x01(\rR\vqueueLength2a\n" +
+	"\fqueue_length\x18\x03 \x01(\rR\vqueueLength\"\x8d\x03\n" +
+	"\x12ProgressionUpdated\x12\x17\n" +
+	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x1b\n" +
+	"\txp_gained\x18\x02 \x01(\x03R\bxpGained\x12\x14\n" +
+	"\x05level\x18\x03 \x01(\rR\x05level\x12\x19\n" +
+	"\blevel_up\x18\x04 \x01(\bR\alevelUp\x126\n" +
+	"\bcategory\x18\x05 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\x12\x1d\n" +
+	"\n" +
+	"rank_delta\x18\x06 \x01(\x05R\trankDelta\x12\x1f\n" +
+	"\vrank_points\x18\a \x01(\x05R\n" +
+	"rankPoints\x12(\n" +
+	"\x04tier\x18\b \x01(\x0e2\x14.monarch.v1.RankTierR\x04tier\x12\x1a\n" +
+	"\bdivision\x18\t \x01(\rR\bdivision\x12(\n" +
+	"\x10granted_item_ids\x18\n" +
+	" \x03(\tR\x0egrantedItemIds\x12(\n" +
+	"\x10revoked_item_ids\x18\v \x03(\tR\x0erevokedItemIds\"G\n" +
+	"\rRewardGranted\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1d\n" +
+	"\n" +
+	"source_ref\x18\x02 \x01(\tR\tsourceRef\"G\n" +
+	"\rRewardRevoked\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1d\n" +
+	"\n" +
+	"source_ref\x18\x02 \x01(\tR\tsourceRef2a\n" +
 	"\x0fRealtimeService\x12N\n" +
 	"\vIssueTicket\x12\x1e.monarch.v1.IssueTicketRequest\x1a\x1f.monarch.v1.IssueTicketResponseB*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
 
@@ -1250,7 +1552,7 @@ func file_monarch_v1_realtime_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_realtime_proto_rawDescData
 }
 
-var file_monarch_v1_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_monarch_v1_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_monarch_v1_realtime_proto_goTypes = []any{
 	(*IssueTicketRequest)(nil),    // 0: monarch.v1.IssueTicketRequest
 	(*IssueTicketResponse)(nil),   // 1: monarch.v1.IssueTicketResponse
@@ -1268,16 +1570,21 @@ var file_monarch_v1_realtime_proto_goTypes = []any{
 	(*AccountBanned)(nil),         // 13: monarch.v1.AccountBanned
 	(*Announcement)(nil),          // 14: monarch.v1.Announcement
 	(*AdminStats)(nil),            // 15: monarch.v1.AdminStats
-	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
-	(*Game)(nil),                  // 17: monarch.v1.Game
-	(*Move)(nil),                  // 18: monarch.v1.Move
-	(*Clock)(nil),                 // 19: monarch.v1.Clock
-	(Color)(0),                    // 20: monarch.v1.Color
-	(GameResult)(0),               // 21: monarch.v1.GameResult
-	(Termination)(0),              // 22: monarch.v1.Termination
+	(*ProgressionUpdated)(nil),    // 16: monarch.v1.ProgressionUpdated
+	(*RewardGranted)(nil),         // 17: monarch.v1.RewardGranted
+	(*RewardRevoked)(nil),         // 18: monarch.v1.RewardRevoked
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*Game)(nil),                  // 20: monarch.v1.Game
+	(*Move)(nil),                  // 21: monarch.v1.Move
+	(*Clock)(nil),                 // 22: monarch.v1.Clock
+	(Color)(0),                    // 23: monarch.v1.Color
+	(GameResult)(0),               // 24: monarch.v1.GameResult
+	(Termination)(0),              // 25: monarch.v1.Termination
+	(RatingCategory)(0),           // 26: monarch.v1.RatingCategory
+	(RankTier)(0),                 // 27: monarch.v1.RankTier
 }
 var file_monarch_v1_realtime_proto_depIdxs = []int32{
-	16, // 0: monarch.v1.IssueTicketResponse.expires_at:type_name -> google.protobuf.Timestamp
+	19, // 0: monarch.v1.IssueTicketResponse.expires_at:type_name -> google.protobuf.Timestamp
 	3,  // 1: monarch.v1.ServerEvent.hello:type_name -> monarch.v1.Hello
 	4,  // 2: monarch.v1.ServerEvent.game_started:type_name -> monarch.v1.GameStarted
 	5,  // 3: monarch.v1.ServerEvent.move_made:type_name -> monarch.v1.MoveMade
@@ -1291,24 +1598,29 @@ var file_monarch_v1_realtime_proto_depIdxs = []int32{
 	13, // 11: monarch.v1.ServerEvent.account_banned:type_name -> monarch.v1.AccountBanned
 	14, // 12: monarch.v1.ServerEvent.announcement:type_name -> monarch.v1.Announcement
 	15, // 13: monarch.v1.ServerEvent.admin_stats:type_name -> monarch.v1.AdminStats
-	16, // 14: monarch.v1.Hello.server_time:type_name -> google.protobuf.Timestamp
-	17, // 15: monarch.v1.GameStarted.game:type_name -> monarch.v1.Game
-	18, // 16: monarch.v1.MoveMade.move:type_name -> monarch.v1.Move
-	19, // 17: monarch.v1.MoveMade.clock:type_name -> monarch.v1.Clock
-	16, // 18: monarch.v1.MoveMade.server_time:type_name -> google.protobuf.Timestamp
-	20, // 19: monarch.v1.DrawOffered.by:type_name -> monarch.v1.Color
-	20, // 20: monarch.v1.DrawDeclined.by:type_name -> monarch.v1.Color
-	21, // 21: monarch.v1.GameEnded.result:type_name -> monarch.v1.GameResult
-	22, // 22: monarch.v1.GameEnded.termination:type_name -> monarch.v1.Termination
-	20, // 23: monarch.v1.OpponentPresence.color:type_name -> monarch.v1.Color
-	16, // 24: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
-	0,  // 25: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
-	1,  // 26: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
-	26, // [26:27] is the sub-list for method output_type
-	25, // [25:26] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	16, // 14: monarch.v1.ServerEvent.progression_updated:type_name -> monarch.v1.ProgressionUpdated
+	17, // 15: monarch.v1.ServerEvent.reward_granted:type_name -> monarch.v1.RewardGranted
+	18, // 16: monarch.v1.ServerEvent.reward_revoked:type_name -> monarch.v1.RewardRevoked
+	19, // 17: monarch.v1.Hello.server_time:type_name -> google.protobuf.Timestamp
+	20, // 18: monarch.v1.GameStarted.game:type_name -> monarch.v1.Game
+	21, // 19: monarch.v1.MoveMade.move:type_name -> monarch.v1.Move
+	22, // 20: monarch.v1.MoveMade.clock:type_name -> monarch.v1.Clock
+	19, // 21: monarch.v1.MoveMade.server_time:type_name -> google.protobuf.Timestamp
+	23, // 22: monarch.v1.DrawOffered.by:type_name -> monarch.v1.Color
+	23, // 23: monarch.v1.DrawDeclined.by:type_name -> monarch.v1.Color
+	24, // 24: monarch.v1.GameEnded.result:type_name -> monarch.v1.GameResult
+	25, // 25: monarch.v1.GameEnded.termination:type_name -> monarch.v1.Termination
+	23, // 26: monarch.v1.OpponentPresence.color:type_name -> monarch.v1.Color
+	19, // 27: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
+	26, // 28: monarch.v1.ProgressionUpdated.category:type_name -> monarch.v1.RatingCategory
+	27, // 29: monarch.v1.ProgressionUpdated.tier:type_name -> monarch.v1.RankTier
+	0,  // 30: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
+	1,  // 31: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
+	31, // [31:32] is the sub-list for method output_type
+	30, // [30:31] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_realtime_proto_init() }
@@ -1331,6 +1643,9 @@ func file_monarch_v1_realtime_proto_init() {
 		(*ServerEvent_AccountBanned)(nil),
 		(*ServerEvent_Announcement)(nil),
 		(*ServerEvent_AdminStats)(nil),
+		(*ServerEvent_ProgressionUpdated)(nil),
+		(*ServerEvent_RewardGranted)(nil),
+		(*ServerEvent_RewardRevoked)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1338,7 +1653,7 @@ func file_monarch_v1_realtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_realtime_proto_rawDesc), len(file_monarch_v1_realtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

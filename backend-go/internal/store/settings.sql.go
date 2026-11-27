@@ -9,6 +9,30 @@ import (
 	"context"
 )
 
+const listRewardOnlyItemIDs = `-- name: ListRewardOnlyItemIDs :many
+SELECT id FROM catalog_items WHERE reward_only
+`
+
+func (q *Queries) ListRewardOnlyItemIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRewardOnlyItemIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSettings = `-- name: ListSettings :many
 SELECT key, value FROM settings
 `

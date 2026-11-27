@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+service SeasonService {
+  rpc GetCurrentSeason(GetCurrentSeasonRequest) returns (GetCurrentSeasonResponse);
+}
+
+message Season {
+  string id = 1;
+  google.protobuf.Timestamp starts_at = 2;
+  google.protobuf.Timestamp ends_at = 3;
+}
+
+message GetCurrentSeasonRequest {}
+
+message GetCurrentSeasonResponse {
+  Season season = 1;
+}

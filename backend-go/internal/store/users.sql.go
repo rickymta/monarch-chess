@@ -25,7 +25,7 @@ func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, display_name, role, avatar)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id
+RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp
 `
 
 type CreateUserParams struct {
@@ -64,12 +64,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CurrentGameID,
+		&i.Xp,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id FROM users WHERE email = $1
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -92,12 +93,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CurrentGameID,
+		&i.Xp,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id FROM users WHERE id = $1
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -120,6 +122,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CurrentGameID,
+		&i.Xp,
 	)
 	return i, err
 }
@@ -169,7 +172,7 @@ func (q *Queries) SetUserRole(ctx context.Context, arg SetUserRoleParams) error 
 const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE users SET display_name = $1, avatar = $2, updated_at = now()
 WHERE id = $3
-RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id
+RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp
 `
 
 type UpdateUserProfileParams struct {
@@ -198,6 +201,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CurrentGameID,
+		&i.Xp,
 	)
 	return i, err
 }

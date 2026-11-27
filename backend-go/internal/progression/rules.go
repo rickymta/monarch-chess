@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"time"
 	_ "time/tzdata" // Asia/Ho_Chi_Minh must resolve in minimal images
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/settings"
 )
 
 // Result is a game outcome from one player's point of view.
@@ -46,6 +49,14 @@ func TierFromKey(s string) (Tier, bool) {
 		}
 	}
 	return 0, false
+}
+
+// Proto maps the tier to its API enum.
+func (t Tier) Proto() monarchv1.RankTier {
+	if t < Pawn || t > King {
+		return monarchv1.RankTier_RANK_TIER_UNSPECIFIED
+	}
+	return monarchv1.RankTier(int32(t) + 1)
 }
 
 // Params are the tunable progression settings.
@@ -179,4 +190,14 @@ func RewardTiers(peak int) []Tier {
 		out = append(out, t)
 	}
 	return out
+}
+
+// ParamsFrom extracts the progression parameters from a settings snapshot.
+func ParamsFrom(s settings.Snapshot) Params {
+	return Params{
+		XPWin: s.XPWin, XPDraw: s.XPDraw, XPLoss: s.XPLoss,
+		RankWin: s.RankWin, RankDraw: s.RankDraw, RankLoss: s.RankLoss,
+		UpsetPerTier: s.RankUpsetBonusPerTier, UpsetMax: s.RankUpsetBonusMax,
+		RankMinPly: s.RankMinPly,
+	}
 }

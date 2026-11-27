@@ -85,6 +85,7 @@ type CatalogItem struct {
 	SortOrder     int32                  `protobuf:"varint,6,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
 	Owned         bool                   `protobuf:"varint,7,opt,name=owned,proto3" json:"owned,omitempty"`
 	IsDefault     bool                   `protobuf:"varint,8,opt,name=is_default,json=isDefault,proto3" json:"is_default,omitempty"`
+	RewardOnly    bool                   `protobuf:"varint,9,opt,name=reward_only,json=rewardOnly,proto3" json:"reward_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -171,6 +172,13 @@ func (x *CatalogItem) GetOwned() bool {
 func (x *CatalogItem) GetIsDefault() bool {
 	if x != nil {
 		return x.IsDefault
+	}
+	return false
+}
+
+func (x *CatalogItem) GetRewardOnly() bool {
+	if x != nil {
+		return x.RewardOnly
 	}
 	return false
 }
@@ -536,7 +544,7 @@ var File_monarch_v1_shop_proto protoreflect.FileDescriptor
 const file_monarch_v1_shop_proto_rawDesc = "" +
 	"\n" +
 	"\x15monarch/v1/shop.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xe2\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x83\x02\n" +
 	"\vCatalogItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.monarch.v1.CatalogKindR\x04kind\x12\x12\n" +
@@ -547,7 +555,9 @@ const file_monarch_v1_shop_proto_rawDesc = "" +
 	"sort_order\x18\x06 \x01(\x05R\tsortOrder\x12\x14\n" +
 	"\x05owned\x18\a \x01(\bR\x05owned\x12\x1d\n" +
 	"\n" +
-	"is_default\x18\b \x01(\bR\tisDefault\"\x9d\x01\n" +
+	"is_default\x18\b \x01(\bR\tisDefault\x12\x1f\n" +
+	"\vreward_only\x18\t \x01(\bR\n" +
+	"rewardOnly\"\x9d\x01\n" +
 	"\x10PointTransaction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05delta\x18\x02 \x01(\x03R\x05delta\x12\x16\n" +

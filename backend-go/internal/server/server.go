@@ -41,6 +41,8 @@ type Deps struct {
 	Account monarchv1connect.AccountServiceHandler
 	// Realtime serves RealtimeService; nil mounts the Unimplemented handler.
 	Realtime monarchv1connect.RealtimeServiceHandler
+	// Season serves SeasonService; nil mounts the Unimplemented handler.
+	Season monarchv1connect.SeasonServiceHandler
 	// WS serves GET /ws; nil answers 501.
 	WS http.Handler
 	// Origins are the browser origins allowed to send the session cookie.
@@ -79,6 +81,11 @@ func NewHandler(d Deps) http.Handler {
 		realtimeH = d.Realtime
 	}
 	mount(monarchv1connect.NewRealtimeServiceHandler(realtimeH, opts))
+	var seasonH monarchv1connect.SeasonServiceHandler = monarchv1connect.UnimplementedSeasonServiceHandler{}
+	if d.Season != nil {
+		seasonH = d.Season
+	}
+	mount(monarchv1connect.NewSeasonServiceHandler(seasonH, opts))
 	mount(monarchv1connect.NewAdminUserServiceHandler(monarchv1connect.UnimplementedAdminUserServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminGameServiceHandler(monarchv1connect.UnimplementedAdminGameServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminReportServiceHandler(monarchv1connect.UnimplementedAdminReportServiceHandler{}, opts))

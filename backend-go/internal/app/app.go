@@ -23,6 +23,7 @@ import (
 	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/server"
+	"monarch/backend/internal/settings"
 	"monarch/backend/internal/store"
 	"monarch/backend/internal/validation"
 )
@@ -61,6 +62,8 @@ type App struct {
 	Handler http.Handler
 	Hub     *realtime.Hub
 	Bus     *realtime.Bus
+	// Settings is the shared runtime settings store.
+	Settings *settings.Store
 
 	workers        []Worker
 	disableWorkers bool
@@ -80,6 +83,7 @@ func New(o Options) (*App, error) {
 	}
 	queries := store.New(o.Pool)
 	sessions := auth.NewSessions(queries, o.Now)
+	settingsStore := settings.NewStore(queries, 0, o.Log)
 	bus := realtime.NewBus(o.Redis)
 	tickets := realtime.NewTickets(o.Redis, 0)
 	hub := realtime.NewHub(realtime.HubOptions{
@@ -121,7 +125,7 @@ func New(o Options) (*App, error) {
 		WS:           hub,
 		Origins:      o.PublicOrigins,
 	})
-	return &App{Handler: handler, Hub: hub, Bus: bus, disableWorkers: o.DisableWorkers}, nil
+	return &App{Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, disableWorkers: o.DisableWorkers}, nil
 }
 
 // Run drives the realtime hub and every registered worker (unless workers are

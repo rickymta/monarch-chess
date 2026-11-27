@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/common.proto.
  */
 export const file_monarch_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("Chdtb25hcmNoL3YxL2NvbW1vbi5wcm90bxIKbW9uYXJjaC52MSJVCgtUaW1lQ29udHJvbBIhCg9pbml0aWFsX3NlY29uZHMYASABKA1CCLpIBSoDGLBUEiMKEWluY3JlbWVudF9zZWNvbmRzGAIgASgNQgi6SAUqAxi0ASI3CgtQYWdlUmVxdWVzdBIMCgRwYWdlGAEgASgNEhoKCXBhZ2Vfc2l6ZRgCIAEoDUIHukgEKgIYMiI6CghQYWdlSW5mbxIMCgRwYWdlGAEgASgNEhEKCXBhZ2Vfc2l6ZRgCIAEoDRINCgV0b3RhbBgDIAEoDSJfCgtVc2VyU3VtbWFyeRIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDgoGYXZhdGFyGAMgASgJEh4KBHJvbGUYBCABKA4yEC5tb25hcmNoLnYxLlJvbGUiWQoHTG9hZG91dBIaCglwaWVjZXNfM2QYASABKAlCB7pIBHICGEASGgoJcGllY2VzXzJkGAIgASgJQge6SARyAhhAEhYKBWJvYXJkGAMgASgJQge6SARyAhhAIoABCgtHYW1lTG9hZG91dBIXCg93aGl0ZV9waWVjZXNfM2QYASABKAkSFwoPd2hpdGVfcGllY2VzXzJkGAIgASgJEhcKD2JsYWNrX3BpZWNlc18zZBgDIAEoCRIXCg9ibGFja19waWVjZXNfMmQYBCABKAkSDQoFYm9hcmQYBSABKAkiKwoFQ2xvY2sSEAoId2hpdGVfbXMYASABKAMSEAoIYmxhY2tfbXMYAiABKAMiVQoGUmF0aW5nEiwKCGNhdGVnb3J5GAEgASgOMhoubW9uYXJjaC52MS5SYXRpbmdDYXRlZ29yeRIOCgZyYXRpbmcYAiABKAUSDQoFZ2FtZXMYAyABKA0ibwoETW92ZRILCgNwbHkYASABKA0SCwoDdWNpGAIgASgJEgsKA3NhbhgDIAEoCRIQCghjbG9ja19tcxgEIAEoAxIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLSBQoER2FtZRIKCgJpZBgBIAEoCRIMCgRjb2RlGAIgASgJEiYKBXdoaXRlGAMgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRImCgVibGFjaxgEIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSLQoMdGltZV9jb250cm9sGAUgASgLMhcubW9uYXJjaC52MS5UaW1lQ29udHJvbBINCgVyYXRlZBgGIAEoCBImCgZzdGF0dXMYByABKA4yFi5tb25hcmNoLnYxLkdhbWVTdGF0dXMSJgoGcmVzdWx0GAggASgOMhYubW9uYXJjaC52MS5HYW1lUmVzdWx0EiwKC3Rlcm1pbmF0aW9uGAkgASgOMhcubW9uYXJjaC52MS5UZXJtaW5hdGlvbhILCgNmZW4YCiABKAkSIAoFY2xvY2sYCyABKAsyES5tb25hcmNoLnYxLkNsb2NrEjMKD3R1cm5fc3RhcnRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZGVhZGxpbmVfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3ZlcnNpb24YDiABKAQSHwoFbW92ZXMYDyADKAsyEC5tb25hcmNoLnYxLk1vdmUSLgoKY3JlYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoHbG9hZG91dBgSIAEoCzIXLm1vbmFyY2gudjEuR2FtZUxvYWRvdXQSJQoKZHJhd19vZmZlchgTIAEoDjIRLm1vbmFyY2gudjEuQ29sb3ISLAoIY2F0ZWdvcnkYFCABKA4yGi5tb25hcmNoLnYxLlJhdGluZ0NhdGVnb3J5IgcKBUVtcHR5KlEKBFJvbGUSFAoQUk9MRV9VTlNQRUNJRklFRBAAEg8KC1JPTEVfUExBWUVSEAESEgoOUk9MRV9NT0RFUkFUT1IQAhIOCgpST0xFX0FETUlOEAMqgwEKDlJhdGluZ0NhdGVnb3J5Eh8KG1JBVElOR19DQVRFR09SWV9VTlNQRUNJRklFRBAAEhoKFlJBVElOR19DQVRFR09SWV9CVUxMRVQQARIZChVSQVRJTkdfQ0FURUdPUllfQkxJVFoQAhIZChVSQVRJTkdfQ0FURUdPUllfUkFQSUQQAyqNAQoKR2FtZVN0YXR1cxIbChdHQU1FX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE0dBTUVfU1RBVFVTX1dBSVRJTkcQARIWChJHQU1FX1NUQVRVU19BQ1RJVkUQAhIYChRHQU1FX1NUQVRVU19GSU5JU0hFRBADEhcKE0dBTUVfU1RBVFVTX0FCT1JURUQQBCp3CgpHYW1lUmVzdWx0EhsKF0dBTUVfUkVTVUxUX1VOU1BFQ0lGSUVEEAASGgoWR0FNRV9SRVNVTFRfV0hJVEVfV0lOUxABEhoKFkdBTUVfUkVTVUxUX0JMQUNLX1dJTlMQAhIUChBHQU1FX1JFU1VMVF9EUkFXEAMqzwIKC1Rlcm1pbmF0aW9uEhsKF1RFUk1JTkFUSU9OX1VOU1BFQ0lGSUVEEAASGQoVVEVSTUlOQVRJT05fQ0hFQ0tNQVRFEAESFgoSVEVSTUlOQVRJT05fUkVTSUdOEAISFwoTVEVSTUlOQVRJT05fVElNRU9VVBADEhcKE1RFUk1JTkFUSU9OX0FCQU5ET04QBBIZChVURVJNSU5BVElPTl9TVEFMRU1BVEUQBRIaChZURVJNSU5BVElPTl9SRVBFVElUSU9OEAYSGwoXVEVSTUlOQVRJT05fRklGVFlfTU9WRVMQBxIcChhURVJNSU5BVElPTl9JTlNVRkZJQ0lFTlQQCBIZChVURVJNSU5BVElPTl9BR1JFRU1FTlQQCRIXChNURVJNSU5BVElPTl9BQk9SVEVEEAoSGAoUVEVSTUlOQVRJT05fQU5OVUxMRUQQCypACgVDb2xvchIVChFDT0xPUl9VTlNQRUNJRklFRBAAEg8KC0NPTE9SX1dISVRFEAESDwoLQ09MT1JfQkxBQ0sQAkIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Chdtb25hcmNoL3YxL2NvbW1vbi5wcm90bxIKbW9uYXJjaC52MSJVCgtUaW1lQ29udHJvbBIhCg9pbml0aWFsX3NlY29uZHMYASABKA1CCLpIBSoDGLBUEiMKEWluY3JlbWVudF9zZWNvbmRzGAIgASgNQgi6SAUqAxi0ASI3CgtQYWdlUmVxdWVzdBIMCgRwYWdlGAEgASgNEhoKCXBhZ2Vfc2l6ZRgCIAEoDUIHukgEKgIYMiI6CghQYWdlSW5mbxIMCgRwYWdlGAEgASgNEhEKCXBhZ2Vfc2l6ZRgCIAEoDRINCgV0b3RhbBgDIAEoDSJfCgtVc2VyU3VtbWFyeRIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDgoGYXZhdGFyGAMgASgJEh4KBHJvbGUYBCABKA4yEC5tb25hcmNoLnYxLlJvbGUiWQoHTG9hZG91dBIaCglwaWVjZXNfM2QYASABKAlCB7pIBHICGEASGgoJcGllY2VzXzJkGAIgASgJQge6SARyAhhAEhYKBWJvYXJkGAMgASgJQge6SARyAhhAIoABCgtHYW1lTG9hZG91dBIXCg93aGl0ZV9waWVjZXNfM2QYASABKAkSFwoPd2hpdGVfcGllY2VzXzJkGAIgASgJEhcKD2JsYWNrX3BpZWNlc18zZBgDIAEoCRIXCg9ibGFja19waWVjZXNfMmQYBCABKAkSDQoFYm9hcmQYBSABKAkiKwoFQ2xvY2sSEAoId2hpdGVfbXMYASABKAMSEAoIYmxhY2tfbXMYAiABKAMiVQoGUmF0aW5nEiwKCGNhdGVnb3J5GAEgASgOMhoubW9uYXJjaC52MS5SYXRpbmdDYXRlZ29yeRIOCgZyYXRpbmcYAiABKAUSDQoFZ2FtZXMYAyABKA0ibwoETW92ZRILCgNwbHkYASABKA0SCwoDdWNpGAIgASgJEgsKA3NhbhgDIAEoCRIQCghjbG9ja19tcxgEIAEoAxIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLSBQoER2FtZRIKCgJpZBgBIAEoCRIMCgRjb2RlGAIgASgJEiYKBXdoaXRlGAMgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRImCgVibGFjaxgEIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSLQoMdGltZV9jb250cm9sGAUgASgLMhcubW9uYXJjaC52MS5UaW1lQ29udHJvbBINCgVyYXRlZBgGIAEoCBImCgZzdGF0dXMYByABKA4yFi5tb25hcmNoLnYxLkdhbWVTdGF0dXMSJgoGcmVzdWx0GAggASgOMhYubW9uYXJjaC52MS5HYW1lUmVzdWx0EiwKC3Rlcm1pbmF0aW9uGAkgASgOMhcubW9uYXJjaC52MS5UZXJtaW5hdGlvbhILCgNmZW4YCiABKAkSIAoFY2xvY2sYCyABKAsyES5tb25hcmNoLnYxLkNsb2NrEjMKD3R1cm5fc3RhcnRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZGVhZGxpbmVfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3ZlcnNpb24YDiABKAQSHwoFbW92ZXMYDyADKAsyEC5tb25hcmNoLnYxLk1vdmUSLgoKY3JlYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoHbG9hZG91dBgSIAEoCzIXLm1vbmFyY2gudjEuR2FtZUxvYWRvdXQSJQoKZHJhd19vZmZlchgTIAEoDjIRLm1vbmFyY2gudjEuQ29sb3ISLAoIY2F0ZWdvcnkYFCABKA4yGi5tb25hcmNoLnYxLlJhdGluZ0NhdGVnb3J5IlcKCFByb2dyZXNzEg0KBWxldmVsGAEgASgNEgoKAnhwGAIgASgDEhUKDXhwX2ludG9fbGV2ZWwYAyABKAMSGQoReHBfZm9yX25leHRfbGV2ZWwYBCABKAMijwEKClNlYXNvblJhbmsSLAoIY2F0ZWdvcnkYASABKA4yGi5tb25hcmNoLnYxLlJhdGluZ0NhdGVnb3J5EiIKBHRpZXIYAiABKA4yFC5tb25hcmNoLnYxLlJhbmtUaWVyEhAKCGRpdmlzaW9uGAMgASgNEg4KBnBvaW50cxgEIAEoBRINCgVnYW1lcxgFIAEoDSIHCgVFbXB0eSpRCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIPCgtST0xFX1BMQVlFUhABEhIKDlJPTEVfTU9ERVJBVE9SEAISDgoKUk9MRV9BRE1JThADKoMBCg5SYXRpbmdDYXRlZ29yeRIfChtSQVRJTkdfQ0FURUdPUllfVU5TUEVDSUZJRUQQABIaChZSQVRJTkdfQ0FURUdPUllfQlVMTEVUEAESGQoVUkFUSU5HX0NBVEVHT1JZX0JMSVRaEAISGQoVUkFUSU5HX0NBVEVHT1JZX1JBUElEEAMqjQEKCkdhbWVTdGF0dXMSGwoXR0FNRV9TVEFUVVNfVU5TUEVDSUZJRUQQABIXChNHQU1FX1NUQVRVU19XQUlUSU5HEAESFgoSR0FNRV9TVEFUVVNfQUNUSVZFEAISGAoUR0FNRV9TVEFUVVNfRklOSVNIRUQQAxIXChNHQU1FX1NUQVRVU19BQk9SVEVEEAQqdwoKR2FtZVJlc3VsdBIbChdHQU1FX1JFU1VMVF9VTlNQRUNJRklFRBAAEhoKFkdBTUVfUkVTVUxUX1dISVRFX1dJTlMQARIaChZHQU1FX1JFU1VMVF9CTEFDS19XSU5TEAISFAoQR0FNRV9SRVNVTFRfRFJBVxADKs8CCgtUZXJtaW5hdGlvbhIbChdURVJNSU5BVElPTl9VTlNQRUNJRklFRBAAEhkKFVRFUk1JTkFUSU9OX0NIRUNLTUFURRABEhYKElRFUk1JTkFUSU9OX1JFU0lHThACEhcKE1RFUk1JTkFUSU9OX1RJTUVPVVQQAxIXChNURVJNSU5BVElPTl9BQkFORE9OEAQSGQoVVEVSTUlOQVRJT05fU1RBTEVNQVRFEAUSGgoWVEVSTUlOQVRJT05fUkVQRVRJVElPThAGEhsKF1RFUk1JTkFUSU9OX0ZJRlRZX01PVkVTEAcSHAoYVEVSTUlOQVRJT05fSU5TVUZGSUNJRU5UEAgSGQoVVEVSTUlOQVRJT05fQUdSRUVNRU5UEAkSFwoTVEVSTUlOQVRJT05fQUJPUlRFRBAKEhgKFFRFUk1JTkFUSU9OX0FOTlVMTEVEEAsqQAoFQ29sb3ISFQoRQ09MT1JfVU5TUEVDSUZJRUQQABIPCgtDT0xPUl9XSElURRABEg8KC0NPTE9SX0JMQUNLEAIqogEKCFJhbmtUaWVyEhkKFVJBTktfVElFUl9VTlNQRUNJRklFRBAAEhIKDlJBTktfVElFUl9QQVdOEAESFAoQUkFOS19USUVSX0tOSUdIVBACEhQKEFJBTktfVElFUl9CSVNIT1AQAxISCg5SQU5LX1RJRVJfUk9PSxAEEhMKD1JBTktfVElFUl9RVUVFThAFEhIKDlJBTktfVElFUl9LSU5HEAZCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * TimeControl with both fields zero means unlimited (private rooms only).
@@ -387,6 +387,75 @@ export const GameSchema: GenMessage<Game> = /*@__PURE__*/
   messageDesc(file_monarch_v1_common, 9);
 
 /**
+ * @generated from message monarch.v1.Progress
+ */
+export type Progress = Message<"monarch.v1.Progress"> & {
+  /**
+   * @generated from field: uint32 level = 1;
+   */
+  level: number;
+
+  /**
+   * @generated from field: int64 xp = 2;
+   */
+  xp: bigint;
+
+  /**
+   * @generated from field: int64 xp_into_level = 3;
+   */
+  xpIntoLevel: bigint;
+
+  /**
+   * @generated from field: int64 xp_for_next_level = 4;
+   */
+  xpForNextLevel: bigint;
+};
+
+/**
+ * Describes the message monarch.v1.Progress.
+ * Use `create(ProgressSchema)` to create a new message.
+ */
+export const ProgressSchema: GenMessage<Progress> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_common, 10);
+
+/**
+ * @generated from message monarch.v1.SeasonRank
+ */
+export type SeasonRank = Message<"monarch.v1.SeasonRank"> & {
+  /**
+   * @generated from field: monarch.v1.RatingCategory category = 1;
+   */
+  category: RatingCategory;
+
+  /**
+   * @generated from field: monarch.v1.RankTier tier = 2;
+   */
+  tier: RankTier;
+
+  /**
+   * @generated from field: uint32 division = 3;
+   */
+  division: number;
+
+  /**
+   * @generated from field: int32 points = 4;
+   */
+  points: number;
+
+  /**
+   * @generated from field: uint32 games = 5;
+   */
+  games: number;
+};
+
+/**
+ * Describes the message monarch.v1.SeasonRank.
+ * Use `create(SeasonRankSchema)` to create a new message.
+ */
+export const SeasonRankSchema: GenMessage<SeasonRank> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_common, 11);
+
+/**
  * @generated from message monarch.v1.Empty
  */
 export type Empty = Message<"monarch.v1.Empty"> & {
@@ -397,7 +466,7 @@ export type Empty = Message<"monarch.v1.Empty"> & {
  * Use `create(EmptySchema)` to create a new message.
  */
 export const EmptySchema: GenMessage<Empty> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_common, 10);
+  messageDesc(file_monarch_v1_common, 12);
 
 /**
  * @generated from enum monarch.v1.Role
@@ -624,4 +693,50 @@ export enum Color {
  */
 export const ColorSchema: GenEnum<Color> = /*@__PURE__*/
   enumDesc(file_monarch_v1_common, 5);
+
+/**
+ * @generated from enum monarch.v1.RankTier
+ */
+export enum RankTier {
+  /**
+   * @generated from enum value: RANK_TIER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: RANK_TIER_PAWN = 1;
+   */
+  PAWN = 1,
+
+  /**
+   * @generated from enum value: RANK_TIER_KNIGHT = 2;
+   */
+  KNIGHT = 2,
+
+  /**
+   * @generated from enum value: RANK_TIER_BISHOP = 3;
+   */
+  BISHOP = 3,
+
+  /**
+   * @generated from enum value: RANK_TIER_ROOK = 4;
+   */
+  ROOK = 4,
+
+  /**
+   * @generated from enum value: RANK_TIER_QUEEN = 5;
+   */
+  QUEEN = 5,
+
+  /**
+   * @generated from enum value: RANK_TIER_KING = 6;
+   */
+  KING = 6,
+}
+
+/**
+ * Describes the enum monarch.v1.RankTier.
+ */
+export const RankTierSchema: GenEnum<RankTier> = /*@__PURE__*/
+  enumDesc(file_monarch_v1_common, 6);
 

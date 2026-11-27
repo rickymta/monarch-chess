@@ -18,13 +18,14 @@ type AssetVersion struct {
 }
 
 type CatalogItem struct {
-	ID        string
-	Kind      string
-	Name      string
-	Price     int32
-	SortOrder int32
-	Enabled   bool
-	IsDefault bool
+	ID         string
+	Kind       string
+	Name       string
+	Price      int32
+	SortOrder  int32
+	Enabled    bool
+	IsDefault  bool
+	RewardOnly bool
 }
 
 type EmailToken struct {
@@ -77,6 +78,17 @@ type GameMove struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ItemGrant struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	ItemID    string
+	Source    string
+	Ref       string
+	Price     int32
+	GrantedAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
 type PointTransaction struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID
@@ -87,11 +99,27 @@ type PointTransaction struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-type Purchase struct {
-	UserID    pgtype.UUID
-	ItemID    string
-	Price     int32
-	CreatedAt pgtype.Timestamptz
+type ProgressionOutbox struct {
+	GameID        pgtype.UUID
+	Kind          string
+	CreatedAt     pgtype.Timestamptz
+	ProcessedAt   pgtype.Timestamptz
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+}
+
+type RankChange struct {
+	GameID       pgtype.UUID
+	UserID       pgtype.UUID
+	OpponentID   pgtype.UUID
+	SeasonID     string
+	Category     string
+	PointsBefore int32
+	Delta        int32
+	PointsAfter  int32
+	CreatedAt    pgtype.Timestamptz
+	AnnulledAt   pgtype.Timestamptz
 }
 
 type Rating struct {
@@ -110,6 +138,25 @@ type RatingChange struct {
 	RatingAfter  int32
 	Delta        int32
 	CreatedAt    pgtype.Timestamptz
+}
+
+type Season struct {
+	ID       string
+	StartsAt pgtype.Timestamptz
+	EndsAt   pgtype.Timestamptz
+	Status   string
+	ClosedAt pgtype.Timestamptz
+}
+
+type SeasonRank struct {
+	SeasonID    string
+	UserID      pgtype.UUID
+	Category    string
+	Points      int32
+	PeakPoints  int32
+	StartPoints int32
+	Games       int32
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type Session struct {
@@ -148,4 +195,13 @@ type User struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	CurrentGameID   pgtype.UUID
+	Xp              int64
+}
+
+type XpAward struct {
+	GameID     pgtype.UUID
+	UserID     pgtype.UUID
+	Xp         int32
+	CreatedAt  pgtype.Timestamptz
+	AnnulledAt pgtype.Timestamptz
 }

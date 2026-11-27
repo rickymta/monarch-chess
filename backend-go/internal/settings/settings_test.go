@@ -92,3 +92,98 @@ func TestAllows(t *testing.T) {
 		t.Fatal("61+0 should not be allowed")
 	}
 }
+
+func TestProgressionDefaults(t *testing.T) {
+	env := testenv.New(t)
+	got, err := settings.NewStore(env.Queries, 0, slog.Default()).Get(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ints := map[string][2]int{
+		"XPWin": {got.XPWin, 30}, "XPDraw": {got.XPDraw, 20}, "XPLoss": {got.XPLoss, 10},
+		"DailyXPCap": {got.DailyXPCap, 300}, "RankWin": {got.RankWin, 20}, "RankDraw": {got.RankDraw, 3},
+		"RankLoss": {got.RankLoss, 15}, "UpsetPerTier": {got.RankUpsetBonusPerTier, 5},
+		"UpsetMax": {got.RankUpsetBonusMax, 15}, "SeasonMinGames": {got.SeasonMinGames, 10},
+		"RankMinPly": {got.RankMinPly, 20}, "PerOpponent": {got.RankDailyGamesPerOpponent, 3},
+	}
+	for name, v := range ints {
+		if v[0] != v[1] {
+			t.Errorf("%s = %d, want %d", name, v[0], v[1])
+		}
+	}
+	if len(got.LevelRewards) != 0 || len(got.SeasonRewards) != 0 {
+		t.Fatalf("rewards should default empty: %+v %+v", got.LevelRewards, got.SeasonRewards)
+	}
+}
+
+func TestRewardSettingsValidation(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	log := slog.Default()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := env.Pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func(key, val string) {
+		exec(`INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+		      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, val)
+	}
+	get := func() settings.Snapshot {
+		t.Helper()
+		s, err := settings.NewStore(env.Queries, 0, log).Get(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	exec(`INSERT INTO catalog_items (id, kind, name, price, sort_order) VALUES ('rw1', 'boards', 'r', 0, 1)`)
+	set("level_rewards", `[{"level": 5, "item_id": "rw1"}]`)
+	set("season_rewards", `{"xe": "rw1"}`)
+
+	s := get()
+	if len(s.LevelRewards) != 0 || len(s.SeasonRewards) != 0 {
+		t.Fatalf("non reward_only item accepted: %+v %+v", s.LevelRewards, s.SeasonRewards)
+	}
+	exec(`UPDATE catalog_items SET reward_only = true WHERE id = 'rw1'`)
+	s = get()
+	if len(s.LevelRewards) != 1 || s.LevelRewards[0] != (settings.LevelReward{Level: 5, ItemID: "rw1"}) {
+		t.Fatalf("LevelRewards = %+v", s.LevelRewards)
+	}
+	if s.SeasonRewards["xe"] != "rw1" {
+		t.Fatalf("SeasonRewards = %+v", s.SeasonRewards)
+	}
+
+	set("season_rewards", `{"tot": "rw1"}`)
+	if s := get(); len(s.SeasonRewards) != 0 {
+		t.Fatalf("tier tot accepted: %+v", s.SeasonRewards)
+	}
+	set("level_rewards", `[{"level": 1, "item_id": "rw1"}]`)
+	if s := get(); len(s.LevelRewards) != 0 {
+		t.Fatalf("level 1 accepted: %+v", s.LevelRewards)
+	}
+	set("level_rewards", `[{"level": 3, "item_id": "nope"}]`)
+	if s := get(); len(s.LevelRewards) != 0 {
+		t.Fatalf("unknown item accepted: %+v", s.LevelRewards)
+	}
+}
+
+func TestInvalidateRereads(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	st := settings.NewStore(env.Queries, time.Hour, slog.Default())
+	if s, _ := st.Get(ctx); s.XPWin != 30 {
+		t.Fatalf("XPWin = %d", s.XPWin)
+	}
+	if _, err := env.Pool.Exec(ctx, `INSERT INTO settings (key, value, updated_at) VALUES ('xp_win', '50', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := st.Get(ctx); s.XPWin != 30 {
+		t.Fatal("cache not honoured")
+	}
+	st.Invalidate()
+	if s, _ := st.Get(ctx); s.XPWin != 50 {
+		t.Fatalf("after Invalidate XPWin = %d", s.XPWin)
+	}
+}

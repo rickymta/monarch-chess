@@ -2,6 +2,7 @@ package migrations_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5/stdlib"
@@ -73,5 +74,113 @@ func TestPointTransactionsAppendOnly(t *testing.T) {
 		`INSERT INTO point_transactions (id, user_id, delta, reason, created_at)
 		 VALUES ('00000000-0000-7000-8000-000000000003', $1, 0, 'game_win', now())`, uid); err == nil {
 		t.Error("delta 0 should be rejected")
+	}
+}
+
+func TestMigrationsUpDownProgression(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	db := stdlib.OpenDBFromPool(env.Pool)
+	defer db.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, err := p.GetDBVersion(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cur < 5 {
+		t.Fatalf("expected migrations applied through 00005, got version %d", cur)
+	}
+	if _, err := p.DownTo(ctx, 4); err != nil {
+		t.Fatalf("down to 4: %v", err)
+	}
+	var n int
+	if err := env.Pool.QueryRow(ctx,
+		`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('item_grants','seasons','progression_outbox')`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatal("progression tables still exist after down")
+	}
+	if err := env.Pool.QueryRow(ctx,
+		`SELECT count(*) FROM information_schema.tables WHERE table_name = 'purchases'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("purchases not restored: n=%d err=%v", n, err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}
+
+func TestItemGrantsConstraints(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	const uid = "00000000-0000-7000-8000-000000000001"
+	if _, err := env.Pool.Exec(ctx,
+		`INSERT INTO users (id, email, display_name) VALUES ($1, 'a@example.com', 'a')`, uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.Pool.Exec(ctx,
+		`INSERT INTO catalog_items (id, kind, name, price, sort_order) VALUES ('it1', 'boards', 'x', 0, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	grant := func(source, ref string) error {
+		n++
+		_, err := env.Pool.Exec(ctx,
+			`INSERT INTO item_grants (id, user_id, item_id, source, ref, granted_at)
+			 VALUES ($1, $2, 'it1', $3, $4, now())`,
+			fmt.Sprintf("00000000-0000-7000-8000-0000000001%02d", n), uid, source, ref)
+		return err
+	}
+	if err := grant("purchase", "purchase"); err != nil {
+		t.Fatalf("first purchase: %v", err)
+	}
+	if err := grant("purchase", "purchase2"); err == nil {
+		t.Error("second purchase of the same item should be rejected")
+	}
+	if err := grant("reward", "level:10"); err != nil {
+		t.Errorf("reward: %v", err)
+	}
+	if err := grant("reward", "season:2026-12:blitz:xe"); err != nil {
+		t.Errorf("reward from another ref: %v", err)
+	}
+	if err := grant("reward", "level:10"); err == nil {
+		t.Error("same (user, ref, item) should be rejected")
+	}
+	if err := grant("gift", "x"); err == nil {
+		t.Error("unknown source should be rejected")
+	}
+}
+
+func TestOneActiveSeason(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	ctx := context.Background()
+	ins := func(id, status string) error {
+		_, err := env.Pool.Exec(ctx,
+			`INSERT INTO seasons (id, starts_at, ends_at, status) VALUES ($1, now(), now(), $2)`, id, status)
+		return err
+	}
+	if err := ins("2026-11", "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ins("2026-12", "active"); err == nil {
+		t.Error("second active season should be rejected")
+	}
+	if err := ins("2026-10", "closed"); err != nil {
+		t.Errorf("closed season: %v", err)
+	}
+	if err := ins("26-1", "closed"); err == nil {
+		t.Error("bad season id should be rejected")
 	}
 }
