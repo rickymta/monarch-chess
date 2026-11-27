@@ -9,10 +9,10 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
+import { Tabs } from "@/components/ui/tabs";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
-import { cn } from "@/lib/utils";
 
 function ItemCard({
   item,
@@ -92,42 +92,30 @@ export function ShopPage() {
         <h1 className="font-heading text-xl text-primary">Cửa hàng</h1>
         {me ? <span className="text-sm">Điểm: {me.points.toString()}</span> : null}
       </div>
-      <div role="tablist" aria-label="Loại vật phẩm" className="flex gap-2">
-        {KIND_TABS.map((t) => (
-          <button
-            key={t.kind}
-            type="button"
-            role="tab"
-            aria-selected={kind === t.kind}
-            onClick={() => setKind(t.kind)}
-            className={cn(
-              "h-9 rounded-md border px-3 text-sm font-semibold",
-              kind === t.kind
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border hover:bg-white/5",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {catalog.isError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(catalog.error)}
-        </p>
-      ) : catalog.isLoading ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Đang tải cửa hàng
-        </p>
-      ) : shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào.</p>
-      ) : (
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-          {shown.map((i) => (
-            <ItemCard key={i.id} item={i} points={me?.points} guest={isGuest} onBuy={onBuy} />
-          ))}
-        </ul>
-      )}
+      <Tabs
+        label="Loại vật phẩm"
+        value={String(kind)}
+        options={KIND_TABS.map((t) => ({ value: String(t.kind), label: t.label }))}
+        onChange={(v) => setKind(Number(v) as CatalogKind)}
+      >
+        {catalog.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errorMessage(catalog.error)}
+          </p>
+        ) : catalog.isLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Đang tải cửa hàng
+          </p>
+        ) : shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào.</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+            {shown.map((i) => (
+              <ItemCard key={i.id} item={i} points={me?.points} guest={isGuest} onBuy={onBuy} />
+            ))}
+          </ul>
+        )}
+      </Tabs>
       <Dialog open={!!pending} title="Xác nhận mua" onClose={() => setPending(undefined)}>
         <p className="mb-4 text-sm">
           Mua {pending?.name} với {pending?.price.toString()} điểm?

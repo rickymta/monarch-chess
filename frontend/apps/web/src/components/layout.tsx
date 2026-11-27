@@ -2,7 +2,7 @@ import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { AuthService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Crown, History, Home, Store, User } from "lucide-react";
+import { BookOpen, Crown, History, Home, Store, Trophy, User } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useToast } from "@/components/toast";
 import { VerifyBanner } from "@/components/verify-banner";
@@ -17,10 +17,13 @@ import { cn } from "@/lib/utils";
 
 const links = [
   { to: "/", label: "Sảnh", icon: Home },
+  { to: "/bang-xep-hang", label: "Xếp hạng", icon: Trophy },
   { to: "/cua-hang", label: "Cửa hàng", icon: Store },
   { to: "/bo-suu-tap", label: "Bộ sưu tập", icon: BookOpen },
   { to: "/lich-su", label: "Lịch sử", icon: History },
 ] as const;
+// "Bộ sưu tập" lives in the avatar menu on phones to keep the bottom bar to four items.
+const tabLinks = links.filter((l) => l.to !== "/bo-suu-tap");
 
 function AvatarMenu({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
@@ -77,6 +80,13 @@ function AvatarMenu({ name }: { name: string }) {
             onClick={() => setOpen(false)}
           >
             Hồ sơ
+          </Link>
+          <Link
+            to="/bo-suu-tap"
+            className="block rounded px-3 py-2 hover:bg-white/5 md:hidden"
+            onClick={() => setOpen(false)}
+          >
+            Bộ sưu tập
           </Link>
           <button
             type="button"
@@ -168,7 +178,7 @@ export function Layout() {
         aria-label="Thanh tab"
         className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card md:hidden"
       >
-        {links.map(({ to, label, icon: Icon }) => (
+        {tabLinks.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
             to={to}

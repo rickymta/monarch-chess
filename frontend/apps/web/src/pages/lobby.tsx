@@ -2,6 +2,7 @@ import { useMutation } from "@connectrpc/connect-query";
 import { Color, GameService } from "@monarch/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { LeaderboardPreview } from "@/components/leaderboard-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -210,12 +211,11 @@ export function LobbyPage() {
         <JoinCard />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        {["Xem ván live", "Bảng xếp hạng"].map((t) => (
-          <Card key={t} aria-disabled="true" className="opacity-50">
-            <div className="font-semibold">{t}</div>
-            <div className="text-xs text-muted-foreground">Sắp có</div>
-          </Card>
-        ))}
+        <Card aria-disabled="true" className="opacity-50">
+          <div className="font-semibold">Xem ván live</div>
+          <div className="text-xs text-muted-foreground">Sắp có</div>
+        </Card>
+        <LeaderboardPreview />
       </div>
     </div>
   );

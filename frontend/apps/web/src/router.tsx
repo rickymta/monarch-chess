@@ -7,6 +7,7 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  useNavigate,
   useParams,
   type RouterHistory,
 } from "@tanstack/react-router";
@@ -25,6 +26,7 @@ import { HistoryPage } from "@/pages/history";
 import { LobbyPage } from "@/pages/lobby";
 import { ProfilePage } from "@/pages/profile";
 import { PublicProfilePage } from "@/pages/public-profile";
+import { LeaderboardPage, validateLeaderboardSearch } from "@/pages/leaderboard";
 import { CollectionPage } from "@/pages/collection";
 import { ShopPage } from "@/pages/shop";
 
@@ -87,6 +89,22 @@ function PublicProfileRoute() {
   return <PublicProfilePage key={id} id={id} />;
 }
 
+const leaderboardRoute = createRoute({
+  getParentRoute: () => layoutRoute,
+  path: "/bang-xep-hang",
+  validateSearch: validateLeaderboardSearch,
+  component: function LeaderboardRoute() {
+    const search = leaderboardRoute.useSearch();
+    const navigate = useNavigate();
+    return (
+      <LeaderboardPage
+        search={search}
+        onSearch={(next) => void navigate({ to: "/bang-xep-hang", search: next })}
+      />
+    );
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   authPage("/dang-nhap", LoginPage),
   authPage("/dang-ky", RegisterPage),
@@ -95,13 +113,14 @@ const routeTree = rootRoute.addChildren([
   authPage("/xac-minh-email", VerifyEmailPage, tokenSearch),
   layoutRoute.addChildren([
     route(layoutRoute, "/cua-hang", ShopPage),
+    leaderboardRoute,
+    route(layoutRoute, "/nguoi-choi/$id", PublicProfileRoute),
     authedRoute.addChildren([
       route(authedRoute, "/", LobbyPage),
       route(authedRoute, "/phong/$code", JoinRoomRoute),
       route(authedRoute, "/van/$id", GameRoute),
       route(authedRoute, "/lich-su", HistoryPage),
       route(authedRoute, "/ho-so", ProfilePage),
-      route(authedRoute, "/nguoi-choi/$id", PublicProfileRoute),
       route(authedRoute, "/bo-suu-tap", CollectionPage),
     ]),
   ]),

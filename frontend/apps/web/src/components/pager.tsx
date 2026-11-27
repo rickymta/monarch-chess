@@ -6,13 +6,15 @@ export const PAGE_SIZE = 20;
 export function Pager({
   page,
   total,
+  pageSize = PAGE_SIZE,
   onChange,
 }: {
   page: number;
   total: number;
+  pageSize?: number;
   onChange: (page: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   if (pages <= 1) return null;
   return (
     <div className="mt-3 flex items-center justify-center gap-3 text-sm">

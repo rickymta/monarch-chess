@@ -7,7 +7,7 @@ import {
   LeaderboardService,
   MeSchema,
   PageInfoSchema,
-  ProfileSchema,
+  PublicProfileSchema,
   RankTier,
   RatingCategory,
   RealtimeService,
@@ -69,7 +69,7 @@ function transport(
       getPublicProfile:
         opts.getPublicProfile ??
         (() => ({
-          profile: create(ProfileSchema, { user: user("u9", "Lan") }),
+          profile: create(PublicProfileSchema, { user: user("u9", "Lan") }),
         })),
     } as never);
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
