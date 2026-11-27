@@ -1,6 +1,10 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@connectrpc/connect-query";
 import { AdminStatsService, StatsMetric, type TimePoint } from "@monarch/api";
+import { Link } from "@tanstack/react-router";
+import { Activity, Flag, Settings2, Swords, UsersRound } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { hasRole, Role } from "@/lib/role";
 import { useMemo, useState, type ReactElement } from "react";
 import {
   Bar,
@@ -21,6 +25,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import { useAdminStats } from "@/realtime/use-admin-stats";
+import { OperationsOverview } from "./operations-overview";
 
 const RANGES = [7, 30, 90] as const;
 const DAY_MS = 24 * 3600 * 1000;
@@ -159,6 +164,7 @@ function BarCard({
 }
 
 export function DashboardPage() {
+  const { role } = useAuth();
   const { stats, live, error: statsError } = useAdminStats();
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
   const statsMsg = statsError ? errorMessage(statsError) : undefined;
@@ -172,6 +178,41 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <section className="relative overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-[#28362c] via-[#19251f] to-card p-6 sm:p-8">
+        <Activity
+          aria-hidden="true"
+          className="pointer-events-none absolute right-6 top-4 size-28 text-primary/15"
+        />
+        <h1 className="relative font-heading text-3xl text-primary sm:text-4xl">
+          Vận hành Monarch
+        </h1>
+        <p className="relative mt-2 text-sm text-foreground">
+          {live
+            ? "Đang nhận dữ liệu trực tiếp"
+            : stats
+              ? "Số liệu từ lần cập nhật gần nhất"
+              : "Đang kết nối dữ liệu vận hành"}
+        </p>
+        <nav aria-label="Quản lý game" className="relative mt-5 flex flex-wrap gap-2">
+          {[
+            { to: "/users", label: "Người chơi", icon: UsersRound },
+            { to: "/games", label: "Ván đấu", icon: Swords },
+            { to: "/reports", label: "Báo cáo", icon: Flag },
+            ...(hasRole(role, Role.ADMIN)
+              ? ([{ to: "/settings", label: "Mốc thưởng, mùa và rank", icon: Settings2 }] as const)
+              : []),
+          ].map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              className="inline-flex items-center gap-2 rounded-md border border-primary/35 bg-background/60 px-3 py-2 text-sm hover:border-primary"
+            >
+              <Icon aria-hidden="true" size={16} />
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </section>
       <PageHeader
         title="Dashboard"
         actions={
@@ -213,6 +254,7 @@ export function DashboardPage() {
           error={statsMsg}
         />
       </div>
+      <OperationsOverview admin={hasRole(role, Role.ADMIN)} />
       <div className="grid gap-4 lg:grid-cols-2">
         <BarCard title="Đăng ký mới mỗi ngày" label="Đăng ký" query={signups} />
         <BarCard title="Ván mỗi ngày" label="Ván" query={games} />
