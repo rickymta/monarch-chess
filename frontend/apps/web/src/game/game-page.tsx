@@ -40,13 +40,8 @@ export function GamePage({ id }: { id: string }) {
   const active = game?.status === GameStatus.ACTIVE;
   const timed = hasTimeLimit(game?.timeControl);
   // Not seated and the player query settled: watch live instead of playing.
-  // A refetching `getMe` drops its error (so `isGuest` blips off, and re-mounted observers
-  // refetch it again): remember that this viewer is a guest instead of flapping.
-  const [sawGuest, setSawGuest] = useState(false);
-  if (isGuest && !sawGuest) setSawGuest(true);
-  const guest = isGuest || sawGuest;
-  const meSettled = !!me || guest || !meLoading;
-  const spectator = !!game && meSettled && (me ? myColor === Color.UNSPECIFIED : guest);
+  const meSettled = !!me || isGuest || !meLoading;
+  const spectator = !!game && meSettled && (me ? myColor === Color.UNSPECIFIED : isGuest);
   useWatchGame(id, spectator && active);
   const now = useNow(100, active && (timed || (game?.moves.length ?? 0) < 2));
 

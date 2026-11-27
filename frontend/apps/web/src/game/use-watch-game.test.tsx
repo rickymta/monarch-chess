@@ -13,7 +13,7 @@ import {
   type ServerEvent,
 } from "@monarch/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RealtimeProvider } from "@/realtime/realtime-provider";
@@ -150,7 +150,7 @@ it("does not watch while disabled and ignores WatchGame errors", async () => {
   const watchGame = vi.fn(() => {
     throw new ConnectError("busy", Code.FailedPrecondition);
   });
-  const { tree } = setup(watchGame);
+  const { tree, unwatchGame } = setup(watchGame);
   const view = render(tree(false));
   await new Promise((r) => setTimeout(r, 30));
   expect(FakeWebSocket.instances).toHaveLength(0);
@@ -159,7 +159,7 @@ it("does not watch while disabled and ignores WatchGame errors", async () => {
   await waitFor(() => expect(watchGame).toHaveBeenCalledTimes(1));
   await new Promise((r) => setTimeout(r, 30));
   expect(watchGame).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(unwatchGame).not.toHaveBeenCalled();
 });
 
 it("a re-run for the same connection under StrictMode ends watched", async () => {

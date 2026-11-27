@@ -434,15 +434,16 @@ function setupGuest(
   meGate?: Promise<void>,
 ) {
   const watchGame = vi.fn(() => ({}));
+  const getMe = vi.fn(() => {
+    const fail = () => new ConnectError("no session", Code.Unauthenticated);
+    if (!meGate) throw fail();
+    return meGate.then(() => {
+      throw fail();
+    });
+  });
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, {
-      getMe: () => {
-        const fail = () => new ConnectError("no session", Code.Unauthenticated);
-        if (!meGate) throw fail();
-        return meGate.then(() => {
-          throw fail();
-        });
-      },
+      getMe,
       getPublicProfile: (req: { userId: string }) => ({
         profile: {
           ratings: [
@@ -465,7 +466,7 @@ function setupGuest(
       ...rpc,
     } as never);
   });
-  return { watchGame, ...renderApp(`/van/${GUEST_GAME_ID}`, transport) };
+  return { watchGame, getMe, ...renderApp(`/van/${GUEST_GAME_ID}`, transport) };
 }
 
 function helloEvent(connectionId: string, guest: boolean) {
@@ -487,7 +488,7 @@ const liveGame = (extra: Record<string, unknown> = {}) =>
   });
 
 it("guest watches an active game", async () => {
-  const { watchGame, router } = setupGuest(liveGame());
+  const { watchGame, getMe, router } = setupGuest(liveGame());
   const grid = await screen.findByRole("grid", { name: "Bàn cờ" });
   expect(grid).toHaveAttribute("aria-disabled", "true");
   expect(router.state.location.pathname).toBe("/van/g1");
@@ -514,6 +515,7 @@ it("guest watches an active game", async () => {
     ),
   );
   ws.emit(moveMade(1n, 3n, { uci: "g1f3", san: "Nf3" }, AFTER_NF3));
+  expect(getMe.mock.calls.length).toBeLessThanOrEqual(2);
   expect(
     await within(screen.getByLabelText("Danh sách nước đi")).findByText("Nf3"),
   ).toBeInTheDocument();
@@ -594,4 +596,22 @@ it("shows no player actions to a guest on an active game while GetMe is loading"
   expect(screen.queryByRole("button", { name: "Đầu hàng" })).not.toBeInTheDocument();
   await act(async () => release());
   expect(await screen.findByText("Đang xem trực tiếp")).toBeInTheDocument();
+});
+
+it("a failing GetMe is not refetched without end and the page does not flicker", async () => {
+  const getMe = vi.fn(() => {
+    throw new ConnectError("down", Code.Unavailable);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe, getPublicProfile: () => ({}) } as never);
+    service(RealtimeService, { issueTicket: () => ({ ticket: "g" }) });
+    service(GameService, {
+      getGame: () => ({ game: liveGame(), serverTime: timestampFromMs(Date.now()) }),
+    } as never);
+  });
+  renderApp("/van/g1", transport);
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  await new Promise((r) => setTimeout(r, 400));
+  expect(getMe.mock.calls.length).toBeLessThanOrEqual(2);
+  expect(screen.getByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
 });

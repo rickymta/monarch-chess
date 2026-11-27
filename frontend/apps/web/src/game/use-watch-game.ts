@@ -1,4 +1,4 @@
-import { createClient } from "@connectrpc/connect";
+import { createClient, type Transport } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { GameService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -6,9 +6,25 @@ import { useEffect } from "react";
 import { queryKeys } from "@/lib/query-keys";
 import { useConnectionId, useGuestRealtime } from "@/realtime/realtime-provider";
 
-/** One registration per (game, connection); the unwatch is deferred so a re-run can cancel it. */
-type Session = { ready: Promise<void>; unwatchTimer?: ReturnType<typeof setTimeout> };
-const sessions = new Map<string, Session>();
+/**
+ * Per (game, connection) state. `tail` chains every Watch/Unwatch RPC for that key, so the
+ * server always sees them in the order they were decided; `unwatchTimer` defers an unwatch so
+ * an immediate re-watch (an effect re-run) can cancel it instead of sending both.
+ */
+type Entry = {
+  tail: Promise<void>;
+  watching: boolean;
+  unwatchTimer?: ReturnType<typeof setTimeout>;
+};
+
+// Keyed by transport so separate apps (and tests) never share state.
+const registries = new WeakMap<Transport, Map<string, Entry>>();
+
+function registry(transport: Transport): Map<string, Entry> {
+  let reg = registries.get(transport);
+  if (!reg) registries.set(transport, (reg = new Map()));
+  return reg;
+}
 
 /**
  * Registers this socket as a spectator of `gameId` while `enabled` (the viewer is not
@@ -17,8 +33,8 @@ const sessions = new Map<string, Session>();
  * Failures are not surfaced: the next connection retries.
  *
  * An effect re-run for the same game and connection (StrictMode, Fast Refresh, `enabled`
- * flipping) must not leave the server unwatched, so cleanup only schedules the unwatch
- * and a re-run for the same key cancels it instead of watching twice.
+ * flipping) must not leave the server unwatched: cleanup only schedules the unwatch, a re-run
+ * cancels it, and any later watch is ordered after the previous unwatch.
  */
 export function useWatchGame(gameId: string, enabled: boolean): void {
   useGuestRealtime(enabled);
@@ -28,23 +44,25 @@ export function useWatchGame(gameId: string, enabled: boolean): void {
   useEffect(() => {
     if (!enabled || !connectionId) return;
     const client = createClient(GameService, transport);
+    const reg = registry(transport);
     const key = `${gameId}:${connectionId}`;
-    let session = sessions.get(key);
-    if (session?.unwatchTimer !== undefined) {
-      clearTimeout(session.unwatchTimer);
-      session.unwatchTimer = undefined;
-    } else if (!session) {
-      session = {
-        ready: client.watchGame({ gameId, connectionId }).then(
+    let entry = reg.get(key);
+    if (!entry) reg.set(key, (entry = { tail: Promise.resolve(), watching: false }));
+    const current = entry;
+    if (current.unwatchTimer !== undefined) {
+      clearTimeout(current.unwatchTimer);
+      current.unwatchTimer = undefined;
+    } else if (!current.watching) {
+      current.watching = true;
+      current.tail = current.tail.then(() =>
+        client.watchGame({ gameId, connectionId }).then(
           () => {},
           () => {},
         ),
-      };
-      sessions.set(key, session);
+      );
     }
-    const current = session;
     let cancelled = false;
-    void current.ready.then(() => {
+    void current.tail.then(() => {
       if (!cancelled) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.game(transport, gameId) });
       }
@@ -52,8 +70,17 @@ export function useWatchGame(gameId: string, enabled: boolean): void {
     return () => {
       cancelled = true;
       current.unwatchTimer = setTimeout(() => {
-        sessions.delete(key);
-        void current.ready.then(() => client.unwatchGame({ gameId, connectionId }).catch(() => {}));
+        current.unwatchTimer = undefined;
+        current.watching = false;
+        const done = (current.tail = current.tail.then(() =>
+          client.unwatchGame({ gameId, connectionId }).then(
+            () => {},
+            () => {},
+          ),
+        ));
+        void done.then(() => {
+          if (!current.watching && current.tail === done) reg.delete(key);
+        });
       }, 0);
     };
   }, [enabled, connectionId, gameId, transport, queryClient]);
