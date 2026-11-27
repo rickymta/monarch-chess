@@ -1,0 +1,17 @@
+/* Card hover lift; disabled when the user prefers reduced motion. */
+.shop-card {
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease;
+}
+.shop-card:hover {
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-card {
+    transition: none;
+  }
+  .shop-card:hover {
+    transform: none;
+  }
+}

@@ -57,7 +57,7 @@ function Switch({ checked, onChange }: { checked: boolean; onChange: () => void 
 export function MatchmakingPanel() {
   const { me } = useMe();
   const maintenance = useMaintenance();
-  const { queue, join, leave, pending, error } = useQueue();
+  const { queue, join, leave, pending } = useQueue();
   const pool = usePoolSize();
   const waited = useWaitedLabel(queue?.joinedAtMs);
   const [tab, setTab] = useState<Tab>("don");
@@ -68,11 +68,6 @@ export function MatchmakingPanel() {
     : me?.activeGameId
       ? "Bạn đang có ván dở, hãy kết thúc ván đó trước."
       : undefined;
-  const errorNote = error ? (
-    <p role="alert" className="text-sm text-destructive">
-      {error}
-    </p>
-  ) : null;
 
   if (queue) {
     return (
@@ -84,7 +79,6 @@ export function MatchmakingPanel() {
         {pool !== undefined ? (
           <p className="text-sm text-muted-foreground">{pool} người trong hàng đợi</p>
         ) : null}
-        {errorNote}
         <Button variant="ghost" className="w-full" disabled={pending} onClick={() => void leave()}>
           Huỷ tìm
         </Button>
@@ -129,7 +123,6 @@ export function MatchmakingPanel() {
               </div>
             )}
             {blocked ? <p className="text-sm text-muted-foreground">{blocked}</p> : null}
-            {errorNote}
             <Button
               className="w-full"
               disabled={pending || !!blocked}

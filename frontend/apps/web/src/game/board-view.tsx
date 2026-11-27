@@ -55,7 +55,7 @@ interface Props {
  */
 export function BoardView({ game, myColor, controllerProps, renderBar, toolbarEnd }: Props) {
   const { me } = useMe();
-  const display = useRoomDisplay(me?.user?.id ?? "", game.loadout);
+  const display = useRoomDisplay(me?.user?.id ?? "", game.id, game.loadout);
   const theme = useBoardTheme(display.currentBoard());
   const { view, pendingPromotion, choosePromotion, cancelPromotion, flip } = useBoardController({
     ...controllerProps,

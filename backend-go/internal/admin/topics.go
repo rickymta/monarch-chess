@@ -8,11 +8,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"monarch/backend/internal/principal"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/store"
 )
 
-// StaffTopics adds the admin topic to the topics of moderators and admins.
+// StaffTopics gives the admin app's sockets the admin topic (staff only) and
+// the web app's sockets the inner topics only: the two never mix.
 type StaffTopics struct {
 	Inner   realtime.TopicLookup
 	Queries *store.Queries
@@ -21,24 +23,22 @@ type StaffTopics struct {
 var _ realtime.TopicLookup = StaffTopics{}
 
 // UserTopics implements realtime.TopicLookup.
-func (s StaffTopics) UserTopics(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	var topics []string
-	if s.Inner != nil {
-		t, err := s.Inner.UserTopics(ctx, userID)
-		if err != nil {
-			return nil, err
+func (s StaffTopics) UserTopics(ctx context.Context, userID uuid.UUID, scope principal.Scope) ([]string, error) {
+	if scope != principal.ScopeAdmin {
+		if s.Inner == nil {
+			return nil, nil
 		}
-		topics = t
+		return s.Inner.UserTopics(ctx, userID, scope)
 	}
 	u, err := s.Queries.GetUserByID(ctx, pgtype.UUID{Bytes: userID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return topics, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	if u.Role == "moderator" || u.Role == "admin" {
-		topics = append(topics, realtime.AdminTopic)
+		return []string{realtime.AdminTopic}, nil
 	}
-	return topics, nil
+	return nil, nil
 }

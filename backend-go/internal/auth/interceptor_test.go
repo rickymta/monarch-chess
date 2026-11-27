@@ -50,7 +50,7 @@ func (s *stubAccount) GetMe(ctx context.Context, _ *connect.Request[monarchv1.Ge
 func TestInterceptor(t *testing.T) {
 	env, s, _, uid := setup(t)
 	ctx := context.Background()
-	raw, sid, err := s.Create(ctx, uid, "ua", "")
+	raw, sid, err := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestInterceptor(t *testing.T) {
 func TestInterceptorSlidingCookie(t *testing.T) {
 	_, s, clk, uid := setup(t)
 	ctx := context.Background()
-	raw, _, err := s.Create(ctx, uid, "ua", "")
+	raw, _, err := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,15 +184,15 @@ func TestInterceptorSlidingCookie(t *testing.T) {
 
 func TestInterceptorKeepsHandlerSessionCookie(t *testing.T) {
 	cases := map[string]*http.Cookie{
-		"login":  auth.SessionCookie("new-token", true),
-		"logout": auth.ClearSessionCookie(true),
+		"login":  auth.SessionCookie(auth.ScopePlayer, "new-token", true),
+		"logout": auth.ClearSessionCookie(auth.ScopePlayer, true),
 	}
 	for name, hc := range cases {
 		for _, fail := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
 				_, s, clk, uid := setup(t)
 				ctx := context.Background()
-				raw, _, err := s.Create(ctx, uid, "ua", "")
+				raw, _, err := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -97,7 +97,7 @@ export function createAppRouter(history?: RouterHistory, deps: Partial<RouterCon
     history,
     context: {
       queryClient: deps.queryClient ?? createQueryClient(),
-      transport: deps.transport ?? createMonarchTransport(),
+      transport: deps.transport ?? createMonarchTransport({ scope: "admin" }),
     },
   });
 }

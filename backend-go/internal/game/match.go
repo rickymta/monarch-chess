@@ -19,7 +19,8 @@ import (
 	"monarch/backend/internal/store"
 )
 
-// MatchRequest asks for a game between two queued players.
+// MatchRequest asks for a game between two queued players. A joined the queue
+// first and plays white; B plays black. The board is A's.
 type MatchRequest struct {
 	A, B  uuid.UUID
 	TC    settings.TimeControl
@@ -33,24 +34,6 @@ type ErrUnavailable struct{ Users []uuid.UUID }
 
 func (e ErrUnavailable) Error() string {
 	return fmt.Sprintf("game: players unavailable: %v", e.Users)
-}
-
-// ChooseWhite reports whether A plays white: the player with the smaller
-// recent colour balance (white games minus black games) takes white, and equal
-// balances are decided by coin.
-func ChooseWhite(balanceA, balanceB int, coin func() bool) bool {
-	switch {
-	case balanceA < balanceB:
-		return true
-	case balanceA > balanceB:
-		return false
-	}
-	return coin()
-}
-
-func coinFlip() bool {
-	n, err := randIndex(2)
-	return err != nil || n == 0
 }
 
 // unavailable reports whether u cannot start a game: soft-deleted or banned.
@@ -115,18 +98,7 @@ func (s *Service) StartMatch(ctx context.Context, r MatchRequest, snap settings.
 		return nil, ErrUnavailable{Users: blocked}
 	}
 
-	balA, err := q.RecentColorBalance(ctx, pg(r.A))
-	if err != nil {
-		return nil, s.internal(err)
-	}
-	balB, err := q.RecentColorBalance(ctx, pg(r.B))
-	if err != nil {
-		return nil, s.internal(err)
-	}
-	whiteID, blackID := r.B, r.A
-	if ChooseWhite(int(balA), int(balB), coinFlip) {
-		whiteID, blackID = r.A, r.B
-	}
+	whiteID, blackID := r.A, r.B
 	white, black := users[whiteID], users[blackID]
 	wl, err := effectiveLoadout(ctx, q, white)
 	if err != nil {

@@ -65,10 +65,12 @@ func TestStartMatch(t *testing.T) {
 	if got, want := g.DeadlineAt.AsTime(), clk.Now().Add(settings.Defaults().FirstMoveTimeout); !got.Equal(want) {
 		t.Fatalf("deadline %v, want %v", got, want)
 	}
-	// The board follows the white player.
-	wantBoard := g.Loadout.Board
-	if (g.White.Id == a.ID.String()) != (wantBoard == board) {
-		t.Fatalf("white=%s board=%s, a's board=%s", g.White.Id, wantBoard, board)
+	// A (the first in the queue) plays white; the board follows the white player.
+	if g.White.Id != a.ID.String() || g.Black.Id != b.ID.String() {
+		t.Fatalf("white=%s black=%s, want A white", g.White.Id, g.Black.Id)
+	}
+	if g.Loadout.Board != board {
+		t.Fatalf("board=%s, want white player's %s", g.Loadout.Board, board)
 	}
 	var source string
 	var creator uuid.UUID

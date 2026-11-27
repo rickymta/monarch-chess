@@ -7,8 +7,8 @@ import { errorMessage } from "@/lib/errors";
 export function VerifyBanner() {
   const toast = useToast();
   const resend = useMutation(AuthService.method.resendVerificationEmail, {
-    onSuccess: () => toast.show("Đã gửi lại thư xác minh", "success"),
-    onError: (e) => toast.show(errorMessage(e), "error"),
+    onSuccess: () => toast.success("Đã gửi lại thư xác minh"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <div className="flex flex-wrap items-center justify-center gap-3 border-b border-primary/40 bg-primary/10 px-4 py-2 text-sm">

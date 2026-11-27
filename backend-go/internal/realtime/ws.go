@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/principal"
 )
 
 const (
@@ -27,6 +28,7 @@ type conn struct {
 	id        uuid.UUID // the connection_id sent in hello
 	userID    uuid.UUID
 	sessionID uuid.UUID
+	scope     principal.Scope
 	send      chan []byte
 	topics    map[string]struct{} // guarded by Hub.mu
 	playing   map[string]struct{} // topics held as a player (join_topic); guarded by Hub.mu
@@ -38,10 +40,10 @@ type conn struct {
 	reason   string
 }
 
-func newConn(userID, sessionID uuid.UUID, buf int) *conn {
+func newConn(userID, sessionID uuid.UUID, scope principal.Scope, buf int) *conn {
 	id, _ := uuid.NewV7()
 	return &conn{
-		id: id, userID: userID, sessionID: sessionID, send: make(chan []byte, buf),
+		id: id, userID: userID, sessionID: sessionID, scope: scope, send: make(chan []byte, buf),
 		topics: map[string]struct{}{}, playing: map[string]struct{}{}, watched: map[string]struct{}{},
 		kicked: make(chan struct{}),
 	}
@@ -84,7 +86,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "origin not allowed", http.StatusForbidden)
 		return
 	}
-	userID, sessionID, err := h.o.Tickets.Redeem(r.Context(), r.URL.Query().Get("ticket"))
+	userID, sessionID, scope, err := h.o.Tickets.Redeem(r.Context(), r.URL.Query().Get("ticket"))
 	if errors.Is(err, ErrBadTicket) {
 		http.Error(w, "invalid ticket", http.StatusUnauthorized)
 		return
@@ -99,7 +101,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if userID != uuid.Nil { // guests have no session or account to check
-		active, err := h.o.Users.SessionActive(r.Context(), sessionID)
+		active, err := h.o.Users.SessionActive(r.Context(), sessionID, scope)
 		if err != nil {
 			h.o.Log.Error("realtime: session lookup", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -126,13 +128,13 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept already replied
 	}
-	h.serve(r.Context(), ws, userID, sessionID)
+	h.serve(r.Context(), ws, userID, sessionID, scope)
 }
 
-func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionID uuid.UUID) {
+func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionID uuid.UUID, scope principal.Scope) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(reqCtx))
 	defer cancel()
-	c := newConn(userID, sessionID, h.o.SendBuffer)
+	c := newConn(userID, sessionID, scope, h.o.SendBuffer)
 
 	hello, err := protojson.Marshal(&monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_Hello{
 		Hello: &monarchv1.Hello{ConnectionId: c.id.String(), ServerTime: timestamppb.Now(), Guest: c.guest()},
@@ -158,7 +160,7 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	// The connection is visible to join_topic now, so a join that lands while
 	// the lookup runs is applied; the lookup result is added idempotently.
 	if h.o.Topics != nil && !c.guest() {
-		extra, err := h.o.Topics.UserTopics(ctx, userID)
+		extra, err := h.o.Topics.UserTopics(ctx, userID, scope)
 		if err != nil {
 			h.o.Log.Error("realtime: user topics", "err", err)
 			_ = ws.Close(websocket.StatusInternalError, "internal error")

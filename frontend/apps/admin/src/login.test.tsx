@@ -66,3 +66,22 @@ it("shows the server message for a wrong password", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Email hoặc mật khẩu không đúng.");
   await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
 });
+
+it("shows the server message when the account is not staff", async () => {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => {
+        throw new ConnectError("Bạn cần đăng nhập", Code.Unauthenticated);
+      },
+    });
+    service(AuthService, {
+      login: () => {
+        throw new ConnectError("Tài khoản không có quyền quản trị.", Code.PermissionDenied);
+      },
+    });
+  });
+  const { router } = renderAdmin("/admin/login", transport);
+  await fillAndSubmit();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Tài khoản không có quyền quản trị.");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+});

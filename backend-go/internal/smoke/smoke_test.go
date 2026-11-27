@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"regexp"
 	"strings"
@@ -31,7 +32,28 @@ var (
 	mailpit       = flag.String("mailpit", "http://localhost:8025", "Mailpit base URL")
 	adminEmail    = flag.String("admin-email", "", "optional: existing admin account to check ROLE_ADMIN for")
 	adminPassword = flag.String("admin-password", "", "password of -admin-email")
+	origin        = flag.String("origin", "http://localhost:5173", "Origin header for browser-like tests (must be in PUBLIC_ORIGINS)")
 )
+
+// scopeAdmin is the X-Monarch-Scope value the admin app sends.
+const scopeAdmin = "admin"
+
+// loginAdmin logs in with the admin scope (the admin app sends the header).
+func loginAdmin(ctx context.Context, hc *http.Client, email, password string) (*connect.Response[monarchv1.LoginResponse], error) {
+	req := connect.NewRequest(&monarchv1.LoginRequest{Email: email, Password: password})
+	req.Header().Set("X-Monarch-Scope", scopeAdmin)
+	return monarchv1connect.NewAuthServiceClient(hc, *base).Login(ctx, req)
+}
+
+// scoped adds the admin scope header to every request, like the admin app.
+func scoped() connect.Option {
+	return connect.WithInterceptors(connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
+		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			req.Header().Set("X-Monarch-Scope", scopeAdmin)
+			return next(ctx, req)
+		}
+	}))
+}
 
 var tokenRe = regexp.MustCompile(`xac-minh-email\?token=([A-Za-z0-9_\-%.]+)`)
 
@@ -153,6 +175,15 @@ func TestSmokeFlow(t *testing.T) {
 type account struct {
 	email, name, session string
 	id                   string
+	admin                bool // session has the admin scope
+}
+
+// opts authenticates a client as a (bearer, plus the scope header for admins).
+func (a account) opts() []connect.ClientOption {
+	if a.admin {
+		return []connect.ClientOption{bearer(a.session), scoped()}
+	}
+	return []connect.ClientOption{bearer(a.session)}
 }
 
 func newAccount(t *testing.T, ctx context.Context, hc *http.Client, tag string) account {
@@ -182,7 +213,7 @@ func newAccount(t *testing.T, ctx context.Context, hc *http.Client, tag string) 
 
 func getMe(t *testing.T, ctx context.Context, hc *http.Client, a account) *monarchv1.Me {
 	t.Helper()
-	r, err := monarchv1connect.NewAccountServiceClient(hc, *base, bearer(a.session)).
+	r, err := monarchv1connect.NewAccountServiceClient(hc, *base, a.opts()...).
 		GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
 	if err != nil {
 		t.Fatalf("GetMe: %v", err)
@@ -193,7 +224,7 @@ func getMe(t *testing.T, ctx context.Context, hc *http.Client, a account) *monar
 // openEvents dials the WebSocket and streams decoded ServerEvents (hello skipped).
 func openEvents(t *testing.T, ctx context.Context, hc *http.Client, a account) <-chan *monarchv1.ServerEvent {
 	t.Helper()
-	tk, err := monarchv1connect.NewRealtimeServiceClient(hc, *base, bearer(a.session)).
+	tk, err := monarchv1connect.NewRealtimeServiceClient(hc, *base, a.opts()...).
 		IssueTicket(ctx, connect.NewRequest(&monarchv1.IssueTicketRequest{}))
 	if err != nil {
 		t.Fatalf("IssueTicket: %v", err)
@@ -381,12 +412,11 @@ func TestAdminRole(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	hc := &http.Client{Timeout: 15 * time.Second}
-	login, err := monarchv1connect.NewAuthServiceClient(hc, *base).
-		Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: *adminEmail, Password: *adminPassword}))
+	login, err := loginAdmin(ctx, hc, *adminEmail, *adminPassword)
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	me, err := monarchv1connect.NewAccountServiceClient(hc, *base, bearer(login.Msg.SessionToken)).
+	me, err := monarchv1connect.NewAccountServiceClient(hc, *base, bearer(login.Msg.SessionToken), scoped()).
 		GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
 	if err != nil {
 		t.Fatalf("GetMe: %v", err)
@@ -556,12 +586,11 @@ func TestSmokeAdmin(t *testing.T) {
 	defer cancel()
 	hc := &http.Client{Timeout: 15 * time.Second}
 
-	login, err := monarchv1connect.NewAuthServiceClient(hc, *base).
-		Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: *adminEmail, Password: *adminPassword}))
+	login, err := loginAdmin(ctx, hc, *adminEmail, *adminPassword)
 	if err != nil {
 		t.Fatalf("admin Login: %v", err)
 	}
-	adm := account{email: *adminEmail, session: login.Msg.SessionToken}
+	adm := account{email: *adminEmail, session: login.Msg.SessionToken, admin: true}
 	stats := monarchv1connect.NewAdminStatsServiceClient(hc, *base, bearer(adm.session))
 	adminGame := monarchv1connect.NewAdminGameServiceClient(hc, *base, bearer(adm.session))
 	adminUser := monarchv1connect.NewAdminUserServiceClient(hc, *base, bearer(adm.session))
@@ -703,5 +732,92 @@ func TestSmokeAdmin(t *testing.T) {
 		if !found {
 			t.Errorf("audit log missing %s", action)
 		}
+	}
+}
+
+// originRT makes a real browser-like client: same Origin on every request and,
+// for the admin app, the scope header.
+type originRT struct {
+	origin string
+	admin  bool
+}
+
+func (o originRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Origin", o.origin)
+	if o.admin {
+		r.Header.Set("X-Monarch-Scope", scopeAdmin)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// TestSmokeSplitSessions checks that one browser (one cookie jar) can be
+// signed in to the admin app as A and the web app as B at once, and that
+// logging out of one leaves the other signed in. Needs -admin-email (a staff
+// account) and, behind a proxy, -origin; skipped otherwise.
+func TestSmokeSplitSessions(t *testing.T) {
+	if *adminEmail == "" || *adminPassword == "" {
+		t.Skip("-admin-email/-admin-password not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	org := *origin
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := &http.Client{Timeout: 15 * time.Second, Jar: jar, Transport: originRT{origin: org}}
+	adm := &http.Client{Timeout: 15 * time.Second, Jar: jar, Transport: originRT{origin: org, admin: true}}
+	webAuth := monarchv1connect.NewAuthServiceClient(web, *base)
+	admAuth := monarchv1connect.NewAuthServiceClient(adm, *base)
+	webMe := monarchv1connect.NewAccountServiceClient(web, *base)
+	admMe := monarchv1connect.NewAccountServiceClient(adm, *base)
+	email := func(c monarchv1connect.AccountServiceClient) (string, error) {
+		r, err := c.GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+		if err != nil {
+			return "", err
+		}
+		return r.Msg.Me.Email, nil
+	}
+
+	// Admin app: sign in as the staff account A.
+	if _, err := admAuth.Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: *adminEmail, Password: *adminPassword})); err != nil {
+		t.Fatalf("admin Login: %v", err)
+	}
+	// Web app: register and use player B in the same browser.
+	bEmail := fmt.Sprintf("smoke-split-%s-%d@example.com", uuid.NewString()[:8], time.Now().Unix())
+	if _, err := webAuth.Register(ctx, connect.NewRequest(&monarchv1.RegisterRequest{
+		Email: bEmail, Password: "Smoke-Test-Pass-1", DisplayName: "Sp" + uuid.NewString()[:8],
+	})); err != nil {
+		t.Fatalf("Register B: %v", err)
+	}
+
+	if got, err := email(admMe); err != nil || !strings.EqualFold(got, *adminEmail) {
+		t.Fatalf("admin GetMe = %q, %v; want %q", got, err, *adminEmail)
+	}
+	if got, err := email(webMe); err != nil || got != bEmail {
+		t.Fatalf("web GetMe = %q, %v; want %q", got, err, bEmail)
+	}
+	if _, err := monarchv1connect.NewAdminStatsServiceClient(adm, *base).GetDashboard(ctx, connect.NewRequest(&monarchv1.GetDashboardRequest{})); err != nil {
+		t.Fatalf("admin GetDashboard: %v", err)
+	}
+	// Without any cookie the console stays closed.
+	if _, err := monarchv1connect.NewAdminStatsServiceClient(&http.Client{Transport: originRT{origin: org}}, *base).
+		GetDashboard(ctx, connect.NewRequest(&monarchv1.GetDashboardRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("no-cookie admin RPC: %v", err)
+	}
+
+	// Logging out of the admin app keeps the web session.
+	if _, err := admAuth.Logout(ctx, connect.NewRequest(&monarchv1.LogoutRequest{})); err != nil {
+		t.Fatalf("admin Logout: %v", err)
+	}
+	if _, err := email(admMe); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("admin GetMe after logout: %v", err)
+	}
+	if got, err := email(webMe); err != nil || got != bEmail {
+		t.Fatalf("web GetMe after admin logout = %q, %v", got, err)
+	}
+	if _, err := webAuth.Logout(ctx, connect.NewRequest(&monarchv1.LogoutRequest{})); err != nil {
+		t.Fatalf("web Logout: %v", err)
 	}
 }

@@ -13,9 +13,9 @@ import (
 )
 
 const createSession = `-- name: CreateSession :one
-INSERT INTO sessions (id, user_id, token_hash, user_agent, ip, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at
+INSERT INTO sessions (id, user_id, token_hash, user_agent, ip, expires_at, scope)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at, scope
 `
 
 type CreateSessionParams struct {
@@ -25,6 +25,7 @@ type CreateSessionParams struct {
 	UserAgent string
 	Ip        *netip.Addr
 	ExpiresAt pgtype.Timestamptz
+	Scope     string
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error) {
@@ -35,6 +36,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		arg.UserAgent,
 		arg.Ip,
 		arg.ExpiresAt,
+		arg.Scope,
 	)
 	var i Session
 	err := row.Scan(
@@ -47,12 +49,13 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		&i.LastSeenAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.Scope,
 	)
 	return i, err
 }
 
 const getActiveSession = `-- name: GetActiveSession :one
-SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at FROM sessions
+SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at, scope FROM sessions
 WHERE id = $1 AND revoked_at IS NULL AND expires_at > $2
 `
 
@@ -74,13 +77,14 @@ func (q *Queries) GetActiveSession(ctx context.Context, arg GetActiveSessionPara
 		&i.LastSeenAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.Scope,
 	)
 	return i, err
 }
 
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT s.id, s.user_id, s.token_hash, s.user_agent, s.ip, s.created_at,
-       s.last_seen_at, s.expires_at, s.revoked_at,
+       s.last_seen_at, s.expires_at, s.revoked_at, s.scope,
        u.role, u.banned_until, u.ban_reason, u.deleted_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
@@ -97,6 +101,7 @@ type GetSessionByTokenHashRow struct {
 	LastSeenAt  pgtype.Timestamptz
 	ExpiresAt   pgtype.Timestamptz
 	RevokedAt   pgtype.Timestamptz
+	Scope       string
 	Role        string
 	BannedUntil pgtype.Timestamptz
 	BanReason   pgtype.Text
@@ -116,6 +121,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (
 		&i.LastSeenAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.Scope,
 		&i.Role,
 		&i.BannedUntil,
 		&i.BanReason,
@@ -125,7 +131,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (
 }
 
 const listActiveSessions = `-- name: ListActiveSessions :many
-SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at FROM sessions
+SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at, scope FROM sessions
 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
 ORDER BY last_seen_at DESC
 `
@@ -154,6 +160,7 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 			&i.LastSeenAt,
 			&i.ExpiresAt,
 			&i.RevokedAt,
+			&i.Scope,
 		); err != nil {
 			return nil, err
 		}

@@ -63,6 +63,8 @@ const (
 	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
 	MsgCannotAnnul        = "Chỉ annul được ván đã kết thúc và chưa bị annul."
 
+	MsgStaffOnly = "Tài khoản này không có quyền vào trang quản trị."
+
 	MsgForbidden = "Bạn không có quyền thực hiện thao tác này."
 
 	MsgCannotActOnSelf = "Bạn không thể thao tác với tài khoản của chính mình."

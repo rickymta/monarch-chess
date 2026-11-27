@@ -5,6 +5,7 @@ import type { BoardMode } from "@/board/use-board-mode";
 import { useBoardTheme } from "@/catalog/assets";
 import { BoardRenderer } from "@/game/board-view";
 import { START_FEN } from "@/game/use-game";
+import { cn } from "@/lib/utils";
 
 const noMove = () => {};
 
@@ -15,14 +16,16 @@ interface Props {
   webgl: boolean;
   /** Shown instead of the board (e.g. a 3D set on a device without WebGL). */
   unavailable?: string;
+  /** "lg" fills its container instead of capping at a small card width. */
+  size?: "md" | "lg";
 }
 
 /** Live starting-position board with the given loadout applied. The caller owns the 2D/3D mode. */
-export function LoadoutPreview({ loadout, mode, setMode, webgl, unavailable }: Props) {
+export function LoadoutPreview({ loadout, mode, setMode, webgl, unavailable, size = "md" }: Props) {
   const theme = useBoardTheme(loadout.board);
   const { view } = useBoardController({ fen: START_FEN, canMove: false, onMove: noMove });
   return (
-    <div className="mx-auto w-full max-w-sm space-y-2">
+    <div className={cn("mx-auto w-full space-y-2", size === "md" && "max-w-sm")}>
       {unavailable ? (
         <p
           role="status"

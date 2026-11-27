@@ -2,6 +2,7 @@ package realtime_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/principal"
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
@@ -26,14 +28,16 @@ import (
 
 type fakeUsers struct{ banned, revoked sync.Map }
 
-func (f *fakeUsers) SessionActive(_ context.Context, id uuid.UUID) (bool, error) {
+func (f *fakeUsers) SessionActive(_ context.Context, id uuid.UUID, _ principal.Scope) (bool, error) {
 	_, revoked := f.revoked.Load(id)
 	return !revoked, nil
 }
 
 type fakeTopics struct{ topics []string }
 
-func (f fakeTopics) UserTopics(context.Context, uuid.UUID) ([]string, error) { return f.topics, nil }
+func (f fakeTopics) UserTopics(context.Context, uuid.UUID, principal.Scope) ([]string, error) {
+	return f.topics, nil
+}
 
 func (f *fakeUsers) IsBanned(_ context.Context, id uuid.UUID) (bool, error) {
 	_, ok := f.banned.Load(id)
@@ -98,7 +102,7 @@ func (i *instance) dial(t *testing.T, ticket, origin string) (*websocket.Conn, *
 // connect issues a ticket for a user and opens a connection without Origin.
 func (i *instance) connect(t *testing.T, env *testenv.Env, user uuid.UUID) *websocket.Conn {
 	t.Helper()
-	tk, _, err := i.tickets.Issue(context.Background(), user, uuid.New())
+	tk, _, err := i.tickets.Issue(context.Background(), user, uuid.New(), principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +185,7 @@ func TestTicketSingleUseAndExpiry(t *testing.T) {
 	env := testenv.New(t)
 	b := newInstance(t, env, nil)
 	user := uuid.New()
-	tk, _, err := b.tickets.Issue(context.Background(), user, uuid.New())
+	tk, _, err := b.tickets.Issue(context.Background(), user, uuid.New(), principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +197,7 @@ func TestTicketSingleUseAndExpiry(t *testing.T) {
 	}
 
 	short := realtime.NewTickets(env.Redis, time.Second)
-	tk2, exp, err := short.Issue(context.Background(), user, uuid.New())
+	tk2, exp, err := short.Issue(context.Background(), user, uuid.New(), principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +221,7 @@ func TestRejectsBadOriginAndBannedUser(t *testing.T) {
 	env := testenv.New(t)
 	b := newInstance(t, env, nil)
 	user := uuid.New()
-	tk, _, _ := b.tickets.Issue(context.Background(), user, uuid.New())
+	tk, _, _ := b.tickets.Issue(context.Background(), user, uuid.New(), principal.ScopePlayer)
 	if _, resp, err := b.dial(t, tk, "http://evil.example"); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("bad origin: err=%v resp=%v, want 403", err, resp)
 	}
@@ -225,12 +229,12 @@ func TestRejectsBadOriginAndBannedUser(t *testing.T) {
 	if _, _, err := b.dial(t, tk, ""); err != nil {
 		t.Fatalf("no Origin + valid ticket: %v", err)
 	}
-	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New())
+	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New(), principal.ScopePlayer)
 	if _, _, err := b.dial(t, tk, testenv.BrowserOrigin); err != nil {
 		t.Fatalf("allowed Origin: %v", err)
 	}
 	b.users.banned.Store(user, true)
-	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New())
+	tk, _, _ = b.tickets.Issue(context.Background(), user, uuid.New(), principal.ScopePlayer)
 	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("banned: err=%v resp=%v, want 403", err, resp)
 	}
@@ -397,7 +401,7 @@ func TestTicketRejectedAfterSessionRevoked(t *testing.T) {
 	env := testenv.New(t)
 	b := newInstance(t, env, nil)
 	user, session := uuid.New(), uuid.New()
-	tk, _, err := b.tickets.Issue(context.Background(), user, session)
+	tk, _, err := b.tickets.Issue(context.Background(), user, session, principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,6 +426,7 @@ func TestTicketSessionCheckAgainstDB(t *testing.T) {
 		sid, _ := uuid.NewV7()
 		_, err := env.Queries.CreateSession(ctx, store.CreateSessionParams{
 			ID: pgtype.UUID{Bytes: sid, Valid: true}, UserID: pgUID, TokenHash: sid[:],
+			Scope:     "player",
 			ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
 		})
 		if err != nil {
@@ -431,7 +436,7 @@ func TestTicketSessionCheckAgainstDB(t *testing.T) {
 	}
 	// positive control
 	active := newSession()
-	tk, _, _ := b.tickets.Issue(ctx, uid, active)
+	tk, _, _ := b.tickets.Issue(ctx, uid, active, principal.ScopePlayer)
 	c, _, err := b.dial(t, tk, "")
 	if err != nil {
 		t.Fatalf("active session dial: %v", err)
@@ -444,12 +449,12 @@ func TestTicketSessionCheckAgainstDB(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tk, _, _ = b.tickets.Issue(ctx, uid, revoked)
+	tk, _, _ = b.tickets.Issue(ctx, uid, revoked, principal.ScopePlayer)
 	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("revoked dial = %v, %v; want 401", resp, err)
 	}
 	// unknown session
-	tk, _, _ = b.tickets.Issue(ctx, uid, uuid.New())
+	tk, _, _ = b.tickets.Issue(ctx, uid, uuid.New(), principal.ScopePlayer)
 	if _, resp, err := b.dial(t, tk, ""); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unknown dial = %v, %v; want 401", resp, err)
 	}
@@ -543,7 +548,7 @@ type lateJoinTopics struct {
 	topic string
 }
 
-func (l lateJoinTopics) UserTopics(ctx context.Context, user uuid.UUID) ([]string, error) {
+func (l lateJoinTopics) UserTopics(ctx context.Context, user uuid.UUID, _ principal.Scope) ([]string, error) {
 	if err := l.bus.JoinTopic(ctx, user, l.topic); err != nil {
 		return nil, err
 	}
@@ -642,7 +647,7 @@ func TestDisconnectUser(t *testing.T) {
 
 func (i *instance) connectSession(t *testing.T, user, session uuid.UUID) *websocket.Conn {
 	t.Helper()
-	tk, _, err := i.tickets.Issue(context.Background(), user, session)
+	tk, _, err := i.tickets.Issue(context.Background(), user, session, principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -695,7 +700,7 @@ func TestHubShutdownClosesConnections(t *testing.T) {
 	go func() { defer close(done); _ = hub.Run(ctx) }()
 	srv := httptest.NewServer(hub)
 	defer srv.Close()
-	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New(), principal.ScopePlayer)
 	dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer dcancel()
 	c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
@@ -802,7 +807,7 @@ func TestShutdownRacingNewConnections(t *testing.T) {
 		srv := httptest.NewServer(hub)
 		var wg sync.WaitGroup
 		for i := 0; i < 10; i++ {
-			tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+			tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New(), principal.ScopePlayer)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -874,7 +879,7 @@ func TestRegisterNotBlockedBySlowPresence(t *testing.T) {
 
 	first := make(chan *monarchv1.ServerEvent, 1)
 	c1 := func() *websocket.Conn {
-		tk, _, err := b.tickets.Issue(context.Background(), u1, uuid.New())
+		tk, _, err := b.tickets.Issue(context.Background(), u1, uuid.New(), principal.ScopePlayer)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -924,7 +929,7 @@ type blockingTopics struct {
 	release chan struct{}
 }
 
-func (b blockingTopics) UserTopics(context.Context, uuid.UUID) ([]string, error) {
+func (b blockingTopics) UserTopics(context.Context, uuid.UUID, principal.Scope) ([]string, error) {
 	close(b.entered)
 	<-b.release
 	return []string{realtime.GameTopic(uuid.New())}, nil
@@ -945,7 +950,7 @@ func TestShutdownCloseCode(t *testing.T) {
 	go func() { defer close(done); _ = hub.Run(ctx) }()
 	srv := httptest.NewServer(hub)
 	defer srv.Close()
-	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New(), principal.ScopePlayer)
 	dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer dcancel()
 	c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
@@ -996,7 +1001,7 @@ func helloConnID(t *testing.T, c *websocket.Conn) uuid.UUID {
 // connectGuest opens a guest connection (nil ids) and returns it with its id.
 func (i *instance) connectGuest(t *testing.T) (*websocket.Conn, uuid.UUID) {
 	t.Helper()
-	tk, _, err := i.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil)
+	tk, _, err := i.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil, principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1357,7 +1362,7 @@ func TestHelloGuestFlag(t *testing.T) {
 	a := newInstance(t, env, nil)
 	g, _ := a.connectGuest(t) // hello consumed; reconnect to inspect it
 	_ = g
-	tk, _, err := a.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil)
+	tk, _, err := a.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil, principal.ScopePlayer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1371,5 +1376,210 @@ func TestHelloGuestFlag(t *testing.T) {
 	uc := a.connect(t, env, uuid.New())
 	if h := readEvent(t, uc).GetHello(); h == nil || h.Guest {
 		t.Fatalf("user hello = %v, want guest=false", h)
+	}
+}
+
+func TestTicketCarriesScope(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	ctx := context.Background()
+	user, session := uuid.New(), uuid.New()
+
+	for _, sc := range []principal.Scope{principal.ScopePlayer, principal.ScopeAdmin} {
+		tk, _, err := b.tickets.Issue(ctx, user, session, sc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, s, got, err := b.tickets.Redeem(ctx, tk)
+		if err != nil || u != user || s != session || got != sc {
+			t.Fatalf("redeem = %v %v %q %v, want scope %q", u, s, got, err, sc)
+		}
+		if _, _, _, err := b.tickets.Redeem(ctx, tk); !errors.Is(err, realtime.ErrBadTicket) {
+			t.Fatalf("second redeem = %v", err)
+		}
+	}
+
+	// A ticket stored before scopes existed has two parts and is a player ticket.
+	if err := realtime.SetRawTicket(ctx, b.tickets, "legacy", user.String()+":"+session.String()); err != nil {
+		t.Fatal(err)
+	}
+	if u, s, sc, err := b.tickets.Redeem(ctx, "legacy"); err != nil || u != user || s != session || sc != principal.ScopePlayer {
+		t.Fatalf("legacy redeem = %v %v %q %v", u, s, sc, err)
+	}
+	// Garbage scope is rejected.
+	if err := realtime.SetRawTicket(ctx, b.tickets, "bad", user.String()+":"+session.String()+":root"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := b.tickets.Redeem(ctx, "bad"); !errors.Is(err, realtime.ErrBadTicket) {
+		t.Fatalf("bad scope redeem = %v", err)
+	}
+}
+
+func TestUserTopicsReceivesTicketScope(t *testing.T) {
+	env := testenv.New(t)
+	var got sync.Map
+	topics := scopeRecorder{&got}
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.Topics = topics })
+	ctx := context.Background()
+	for _, sc := range []principal.Scope{principal.ScopePlayer, principal.ScopeAdmin} {
+		user := uuid.New()
+		tk, _, err := b.tickets.Issue(ctx, user, uuid.New(), sc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _, err := b.dial(t, tk, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		readEvent(t, c)
+		if v, _ := got.Load(user); v != sc {
+			t.Fatalf("UserTopics scope = %v, want %q", v, sc)
+		}
+	}
+}
+
+type scopeRecorder struct{ m *sync.Map }
+
+func (s scopeRecorder) UserTopics(_ context.Context, id uuid.UUID, sc principal.Scope) ([]string, error) {
+	s.m.Store(id, sc)
+	return nil, nil
+}
+
+func TestIssueNormalisesAndValidatesScope(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	ctx := context.Background()
+	user, session := uuid.New(), uuid.New()
+	tk, _, err := b.tickets.Issue(ctx, user, session, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, sc, err := b.tickets.Redeem(ctx, tk); err != nil || sc != principal.ScopePlayer {
+		t.Fatalf("empty scope redeemed as %q, %v", sc, err)
+	}
+	if _, _, err := b.tickets.Issue(ctx, user, session, "root"); err == nil {
+		t.Fatal("invalid scope accepted")
+	}
+}
+
+// A ticket whose scope differs from its session's scope is refused at the
+// handshake, in both directions.
+func TestTicketScopeMustMatchSession(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	b := newInstance(t, env, func(o *realtime.HubOptions) { o.Users = realtimeDBUsers{realtime.StoreUsers{Queries: env.Queries}} })
+	uid, _ := uuid.NewV7()
+	pgUID := pgtype.UUID{Bytes: uid, Valid: true}
+	if _, err := env.Queries.CreateUser(ctx, store.CreateUserParams{ID: pgUID, Email: uid.String() + "@example.test", DisplayName: "rt", Role: "admin", Avatar: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	newSession := func(scope string) uuid.UUID {
+		sid, _ := uuid.NewV7()
+		if _, err := env.Queries.CreateSession(ctx, store.CreateSessionParams{
+			ID: pgtype.UUID{Bytes: sid, Valid: true}, UserID: pgUID, TokenHash: sid[:], Scope: scope,
+			ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return sid
+	}
+	player, adm := newSession("player"), newSession("admin")
+	try := func(session uuid.UUID, scope principal.Scope) (*http.Response, error) {
+		tk := "raw-" + uuid.NewString()
+		if err := realtime.SetRawTicket(ctx, b.tickets, tk, uid.String()+":"+session.String()+":"+string(scope)); err != nil {
+			t.Fatal(err)
+		}
+		c, resp, err := b.dial(t, tk, "")
+		if err == nil {
+			readEvent(t, c)
+		}
+		return resp, err
+	}
+	if _, err := try(player, principal.ScopePlayer); err != nil {
+		t.Fatalf("player/player: %v", err)
+	}
+	if _, err := try(adm, principal.ScopeAdmin); err != nil {
+		t.Fatalf("admin/admin: %v", err)
+	}
+	for name, c := range map[string]struct {
+		s  uuid.UUID
+		sc principal.Scope
+	}{"player session, admin ticket": {player, principal.ScopeAdmin}, "admin session, player ticket": {adm, principal.ScopePlayer}} {
+		if resp, err := try(c.s, c.sc); err == nil || resp == nil || resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s: resp=%v err=%v, want 401", name, resp, err)
+		}
+	}
+}
+
+func (i *instance) connectScoped(t *testing.T, user uuid.UUID, scope principal.Scope) *websocket.Conn {
+	t.Helper()
+	tk, _, err := i.tickets.Issue(context.Background(), user, uuid.New(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := i.dial(t, tk, "")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	return c
+}
+
+// The admin app's socket is not a player: no presence, no game topics. It is
+// still the user's connection, so DisconnectUser closes it.
+func TestAdminSocketIsNotPlayerPresence(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	ctx := context.Background()
+	user := uuid.New()
+
+	adm := b.connectScoped(t, user, principal.ScopeAdmin)
+	readEvent(t, adm)
+	if _, ok, err := b.hub.PresenceScore(ctx, user); err != nil || ok {
+		t.Fatalf("admin socket made the user present: ok=%v err=%v", ok, err)
+	}
+
+	topic := realtime.GameTopic(uuid.New())
+	if err := b.bus.JoinTopic(ctx, user, topic); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond) // let the control message land
+	for i := 0; i < 5; i++ {
+		if err := b.bus.Publish(ctx, topic, pointsEvent("g")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ev, ok := received(adm, 500*time.Millisecond); ok {
+		t.Fatalf("admin socket got game event %v", ev)
+	}
+	adm = b.connectScoped(t, user, principal.ScopeAdmin) // the timed-out read killed the old one
+	readEvent(t, adm)
+
+	// A web socket of the same user does make them present and joins the game.
+	web := b.connectScoped(t, user, principal.ScopePlayer)
+	readEvent(t, web)
+	if _, ok, err := b.hub.PresenceScore(ctx, user); err != nil || !ok {
+		t.Fatalf("web socket: present=%v err=%v", ok, err)
+	}
+	// Closing the web socket ends presence although the admin one remains.
+	web.CloseNow()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		_, ok, _ := b.hub.PresenceScore(ctx, user)
+		if !ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("presence stayed after the web socket closed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	// DisconnectUser still reaches the admin socket.
+	if err := b.bus.DisconnectUser(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	received(adm, 5*time.Second) // returns early when the server closes the socket
+	if time.Since(start) > 3*time.Second {
+		t.Fatal("DisconnectUser did not close the admin socket")
 	}
 }

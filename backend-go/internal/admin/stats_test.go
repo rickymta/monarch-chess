@@ -37,7 +37,7 @@ func TestStaffGetsAdminTopic(t *testing.T) {
 	mod.SetRole(t, "moderator")
 	player := api.NewPlayer(t, "Plain")
 
-	modWS := mod.Dial(t)
+	modWS := mod.DialAdmin(t)
 	playerWS := player.Dial(t)
 
 	if err := newStatsWorker(env, api).Tick(context.Background()); err != nil {
@@ -62,7 +62,7 @@ func TestStatsWorkerSingleLeader(t *testing.T) {
 	api := testenv.StartAPI(t, env)
 	mod := api.NewPlayer(t, "Mod")
 	mod.SetRole(t, "admin")
-	ws := mod.Dial(t)
+	ws := mod.DialAdmin(t)
 
 	a, b := newStatsWorker(env, api), newStatsWorker(env, api)
 	ctx := context.Background()

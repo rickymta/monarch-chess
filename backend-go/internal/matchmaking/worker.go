@@ -315,6 +315,9 @@ func (w *Worker) startPair(ctx context.Context, pool Pool, a, b Entry, snap sett
 	if w.afterClaim != nil {
 		w.afterClaim()
 	}
+	if older(b, a) { // the first to join the queue plays white
+		a, b = b, a
+	}
 	_, err = w.d.Game.StartMatch(ctx, game.MatchRequest{A: a.UserID, B: b.UserID, TC: pool.TC, Rated: pool.Rated}, snap)
 	var un game.ErrUnavailable
 	switch {
