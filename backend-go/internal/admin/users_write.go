@@ -14,6 +14,7 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/audit"
+	"monarch/backend/internal/leaderboard"
 	"monarch/backend/internal/points"
 	"monarch/backend/internal/principal"
 	"monarch/backend/internal/rating"
@@ -120,6 +121,14 @@ func (s *UserService) afterCommit(ctx context.Context, what string, fn func(ctx 
 	if err := fn(bg); err != nil {
 		s.d.Log.Error("admin user side effect", "what", what, "err", err)
 	}
+}
+
+// dropLeaderboardCache makes a delete/restore visible on the public
+// leaderboards at once instead of after the cache TTL.
+func (s *UserService) dropLeaderboardCache(ctx context.Context) {
+	s.afterCommit(ctx, "leaderboard cache", func(c context.Context) error {
+		return leaderboard.InvalidateCache(c, s.d.Redis)
+	})
 }
 
 func (s *UserService) disconnect(ctx context.Context, id uuid.UUID) {
@@ -631,6 +640,7 @@ func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monar
 			return err
 		})
 	}
+	s.dropLeaderboardCache(ctx)
 	return connect.NewResponse(&monarchv1.DeleteUserResponse{User: out}), nil
 }
 
@@ -670,5 +680,6 @@ func (s *UserService) RestoreUser(ctx context.Context, req *connect.Request[mona
 	if err != nil {
 		return nil, err
 	}
+	s.dropLeaderboardCache(ctx)
 	return connect.NewResponse(&monarchv1.RestoreUserResponse{User: out}), nil
 }

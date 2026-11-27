@@ -354,3 +354,40 @@ func TestDeleteUserAbortsWaitingRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Delete and restore show up on the (cached) leaderboard immediately.
+func TestDeleteRestoreRefreshLeaderboardCache(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env)
+	adm := api.NewPlayer(t, "Adm")
+	adm.SetRole(t, "admin")
+	star := api.NewPlayer(t, "Star")
+	mustExec(t, env, `INSERT INTO ratings (user_id, category, rating, games, updated_at) VALUES ($1, 'blitz', 1800, 20, now())`, star.ID)
+	ctx := context.Background()
+	board := func() int {
+		res, err := api.Guest().Leaderboard.GetLeaderboard(ctx, connect.NewRequest(&monarchv1.GetLeaderboardRequest{
+			Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Kind: monarchv1.LeaderboardKind_LEADERBOARD_KIND_ELO}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(res.Msg.Entries)
+	}
+	if n := board(); n != 1 { // primes the cache
+		t.Fatalf("entries before = %d", n)
+	}
+	if _, err := deleteUser(adm, star); err != nil {
+		t.Fatal(err)
+	}
+	if n := board(); n != 0 {
+		t.Fatalf("entries after delete = %d, want 0 (cache must be dropped)", n)
+	}
+	if _, err := restoreUser(adm, star); err != nil {
+		t.Fatal(err)
+	}
+	if n := board(); n != 1 {
+		t.Fatalf("entries after restore = %d, want 1", n)
+	}
+}

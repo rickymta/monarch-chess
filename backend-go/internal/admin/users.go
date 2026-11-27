@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
@@ -39,7 +40,9 @@ type UserDeps struct {
 	Pool    *pgxpool.Pool
 	Queries *store.Queries
 	// Bus, Queue and Sessions are used by the write RPCs (bans, revocation).
-	Bus      *realtime.Bus
+	Bus *realtime.Bus
+	// Redis is used to drop the leaderboard cache when an account is hidden or restored.
+	Redis    *redis.Client
 	Queue    game.QueueLeaver
 	Sessions *auth.Sessions
 	Now      func() time.Time
