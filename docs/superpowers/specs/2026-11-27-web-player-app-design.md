@@ -82,7 +82,7 @@ Thành công = mở hai trình duyệt, hai tài khoản, một người tạo p
 
 Ghi chú: `GetPublicProfile`, `ListCatalog`, `GetCurrentSeason`, `GetLeaderboard`, `ListLiveGames`, `GetGame` (ván không ở trạng thái chờ) là RPC công khai (`backend-go/internal/auth/interceptor.go`). Từ web-community, `/xem`, `/bang-xep-hang`, `/van/$id`, `/nguoi-choi/$id` mở cho khách; sảnh `/` vẫn cần đăng nhập. Khách chỉ mở socket khi đang xem một ván (`useGuestRealtime`).
 
-Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-nhap?next=<đường dẫn cũ>`; đăng nhập xong quay lại `next` (chỉ nhận đường dẫn nội bộ bắt đầu bằng `/`). Trạng thái đăng nhập = kết quả `GetMe` (lỗi `Unauthenticated` → coi là khách). Email chưa xác minh: hiện dải nhắc + nút gửi lại. Backend **chỉ chặn ván tính Elo**: `CreateRoom`/`JoinRoom` trả `PermissionDenied` (`MsgVerifyForRated`, `backend-go/internal/game/room.go:113,212`); ván casual vẫn chơi được. Sảnh khoá công tắc "Tính Elo" khi chưa xác minh, kèm lời nhắc.
+Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-nhap?next=<đường dẫn cũ>`; đăng nhập xong quay lại `next` (chỉ nhận đường dẫn nội bộ bắt đầu bằng `/`). Trạng thái đăng nhập = kết quả `GetMe` (lỗi `Unauthenticated` → coi là khách). Email chưa xác minh: hiện dải nhắc + nút gửi lại. Chưa xác minh email vẫn chơi được cả ván tính Elo (đã bỏ ràng buộc `MsgVerifyForRated`); sảnh không khoá công tắc "Tính Elo" theo xác minh.
 
 ### 6.2 Khung trang
 - Thanh trên: logo Monarch, liên kết Sảnh / Xem live / Xếp hạng / Cửa hàng / Bộ sưu tập / Lịch sử, chỉ báo đang tìm trận, số điểm, level, avatar → menu (Hồ sơ, Bộ sưu tập trên điện thoại, Đăng xuất). Trên điện thoại: thanh dưới 5 mục Sảnh, Xem live, Xếp hạng, Cửa hàng, Lịch sử (chủ dự án chốt khi duyệt kế hoạch web-community).

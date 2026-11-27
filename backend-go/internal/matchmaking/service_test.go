@@ -113,13 +113,15 @@ func TestJoinQueueValidation(t *testing.T) {
 
 	wantErr(t, join(ok, 0, 0, false), connect.CodeInvalidArgument, apperr.MsgBadTimeControl)
 	wantErr(t, join(ok, 7, 7, false), connect.CodeInvalidArgument, apperr.MsgBadTimeControl)
-	wantErr(t, join(unverified, 300, 0, true), connect.CodePermissionDenied, apperr.MsgVerifyForRated)
 	wantErr(t, join(busy, 300, 0, false), connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
 	if err := join(unverified, 300, 0, false); err != nil {
 		t.Fatalf("casual unverified: %v", err)
 	}
 	if err := join(ok, 300, 0, true); err != nil {
 		t.Fatalf("rated verified: %v", err)
+	}
+	if err := join(unverified, 300, 0, true); err != nil {
+		t.Fatalf("rated unverified: %v", err)
 	}
 	if _, err := ok.Matchmaking.JoinQueue(ctx, connect.NewRequest(&monarchv1.JoinQueueRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("missing time control: %v", err)

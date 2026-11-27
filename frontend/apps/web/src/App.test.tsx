@@ -72,7 +72,7 @@ it("publishes the banner stack height so the board can leave room for it", async
     service(AccountService, { getMe: () => ({ me }) });
   });
   renderApp("/", transport);
-  await screen.findByText("Email chưa xác minh — chỉ chơi được ván không tính Elo");
+  await screen.findByText("Email chưa xác minh — xác minh để có thể khôi phục mật khẩu khi cần");
   const root = screen.getByRole("banner").parentElement!;
   expect(root.style.getPropertyValue("--mk-banner-h")).toBe("49px");
   vi.restoreAllMocks();

@@ -22,8 +22,7 @@ export function MatchmakingCard() {
   const waited = useWaitedLabel(queue?.joinedAtMs);
   const [choice, setChoice] = useState<TimePreset>(DEFAULT_PRESET);
   const [ratedPref, setRatedPref] = useState(true);
-  const verified = !!me?.emailVerified;
-  const rated = ratedPref && verified;
+  const rated = ratedPref;
   const blocked = maintenance
     ? "Đang bảo trì, tạm thời chưa thể ghép trận."
     : me?.activeGameId
@@ -64,7 +63,6 @@ export function MatchmakingCard() {
               role="switch"
               aria-label="Tính Elo"
               aria-checked={rated}
-              disabled={!verified}
               onClick={() => setRatedPref((r) => !r)}
               className={cn(
                 "h-6 w-11 rounded-full border p-0.5 transition-colors disabled:opacity-50",
@@ -80,9 +78,6 @@ export function MatchmakingCard() {
             </button>
             <span className="text-sm">Tính Elo</span>
           </div>
-          {!verified ? (
-            <p className="text-xs text-muted-foreground">Xác minh email để chơi ván tính Elo</p>
-          ) : null}
           {blocked ? <p className="text-sm text-muted-foreground">{blocked}</p> : null}
           {error ? (
             <p role="alert" className="text-sm text-destructive">
