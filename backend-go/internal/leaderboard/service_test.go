@@ -249,3 +249,48 @@ func TestLeaderboardHidesDeletedUsers(t *testing.T) {
 		t.Fatalf("elo entries = %v, want %v", got, want)
 	}
 }
+
+const lookJSON = `{"body":"nu","outfit":"hoang-gia","top":"#3d7a6c","bottom":"#2b3440","hair":"#1c1714","skin":"#e3b48d"}`
+
+func TestLeaderboardEntriesCarryAppearance(t *testing.T) {
+	a := start(t)
+	day := 24 * time.Hour
+	with, without, broken := addUser(t, a, "with"), addUser(t, a, "without"), addUser(t, a, "broken")
+	for i, id := range []string{with, without, broken} {
+		addRating(t, a, id, 1500-i, 12, t0.Add(-day))
+	}
+	exec(t, a, `UPDATE users SET avatar_appearance = $2::jsonb WHERE id = $1`, with, lookJSON)
+	// An outfit that no longer exists must be dropped, not break the list.
+	exec(t, a, `UPDATE users SET avatar_appearance = '{"body":"nam","outfit":"gone"}'::jsonb WHERE id = $1`, broken)
+
+	res := get(t, a.Guest().Leaderboard, blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_ELO))
+	if got := names(res); !eq(got, []string{"with", "without", "broken"}) {
+		t.Fatalf("entries = %v", got)
+	}
+	if ap := res.Entries[0].Appearance; ap == nil || ap.Body != "nu" || ap.Outfit != "hoang-gia" || ap.SkinColor != "#e3b48d" {
+		t.Fatalf("appearance = %v", ap)
+	}
+	if res.Entries[1].Appearance != nil || res.Entries[2].Appearance != nil {
+		t.Fatalf("expected no appearance: %v / %v", res.Entries[1].Appearance, res.Entries[2].Appearance)
+	}
+}
+
+func TestSeasonLeaderboardCarriesAppearance(t *testing.T) {
+	a := start(t)
+	var sid string
+	if err := a.Env.Pool.QueryRow(context.Background(), `SELECT id FROM seasons WHERE status = 'active'`).Scan(&sid); err != nil {
+		exec(t, a, `INSERT INTO seasons (id, starts_at, ends_at, status) VALUES ('2026-11', '2026-10-31T17:00:00Z', '2026-11-30T17:00:00Z', 'active')`)
+		sid = "2026-11"
+	}
+	id := addUser(t, a, "seasoned")
+	exec(t, a, `UPDATE users SET avatar_appearance = $2::jsonb WHERE id = $1`, id, lookJSON)
+	exec(t, a, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
+		VALUES ($1, $2, 'blitz', 120, 120, 0, 3, $3)`, sid, id, t0)
+	res := get(t, a.Guest().Leaderboard, blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_SEASON_RANK))
+	if len(res.Entries) != 1 {
+		t.Fatalf("entries = %v", res.Entries)
+	}
+	if ap := res.Entries[0].Appearance; ap == nil || ap.Outfit != "hoang-gia" {
+		t.Fatalf("appearance = %v", ap)
+	}
+}

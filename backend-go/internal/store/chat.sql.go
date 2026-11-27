@@ -40,7 +40,7 @@ func (q *Queries) AdminCountChatMessages(ctx context.Context, arg AdminCountChat
 
 const adminListChatMessages = `-- name: AdminListChatMessages :many
 SELECT m.id, m.channel, m.body, m.created_at, m.deleted_at, m.deleted_by,
-       u.id, u.email, u.password_hash, u.display_name, u.role, u.avatar, u.points, u.loadout_pieces3d, u.loadout_pieces2d, u.loadout_board, u.email_verified_at, u.banned_until, u.ban_reason, u.created_at, u.updated_at, u.current_game_id, u.xp, u.deleted_at, u.loadout_chat_frame, u.loadout_nameplate, mu.muted_until AS sender_muted_until
+       u.id, u.email, u.password_hash, u.display_name, u.role, u.avatar, u.points, u.loadout_pieces3d, u.loadout_pieces2d, u.loadout_board, u.email_verified_at, u.banned_until, u.ban_reason, u.created_at, u.updated_at, u.current_game_id, u.xp, u.deleted_at, u.avatar_appearance, u.loadout_chat_frame, u.loadout_nameplate, mu.muted_until AS sender_muted_until
 FROM chat_messages m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN chat_mutes mu ON mu.user_id = m.user_id AND mu.muted_until > $1
@@ -116,6 +116,7 @@ func (q *Queries) AdminListChatMessages(ctx context.Context, arg AdminListChatMe
 			&i.User.CurrentGameID,
 			&i.User.Xp,
 			&i.User.DeletedAt,
+			&i.User.AvatarAppearance,
 			&i.User.LoadoutChatFrame,
 			&i.User.LoadoutNameplate,
 			&i.SenderMutedUntil,
@@ -270,7 +271,7 @@ func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessagePa
 }
 
 const listChatHistory = `-- name: ListChatHistory :many
-SELECT m.id, m.channel, m.body, m.created_at, u.id, u.email, u.password_hash, u.display_name, u.role, u.avatar, u.points, u.loadout_pieces3d, u.loadout_pieces2d, u.loadout_board, u.email_verified_at, u.banned_until, u.ban_reason, u.created_at, u.updated_at, u.current_game_id, u.xp, u.deleted_at, u.loadout_chat_frame, u.loadout_nameplate
+SELECT m.id, m.channel, m.body, m.created_at, u.id, u.email, u.password_hash, u.display_name, u.role, u.avatar, u.points, u.loadout_pieces3d, u.loadout_pieces2d, u.loadout_board, u.email_verified_at, u.banned_until, u.ban_reason, u.created_at, u.updated_at, u.current_game_id, u.xp, u.deleted_at, u.avatar_appearance, u.loadout_chat_frame, u.loadout_nameplate
 FROM chat_messages m
 JOIN users u ON u.id = m.user_id
 WHERE m.channel = $1
@@ -329,6 +330,7 @@ func (q *Queries) ListChatHistory(ctx context.Context, arg ListChatHistoryParams
 			&i.User.CurrentGameID,
 			&i.User.Xp,
 			&i.User.DeletedAt,
+			&i.User.AvatarAppearance,
 			&i.User.LoadoutChatFrame,
 			&i.User.LoadoutNameplate,
 		); err != nil {

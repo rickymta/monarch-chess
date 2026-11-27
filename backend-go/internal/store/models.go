@@ -260,6 +260,7 @@ type User struct {
 	CurrentGameID    pgtype.UUID
 	Xp               int64
 	DeletedAt        pgtype.Timestamptz
+	AvatarAppearance []byte
 	LoadoutChatFrame pgtype.Text
 	LoadoutNameplate pgtype.Text
 }

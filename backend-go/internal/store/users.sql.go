@@ -25,7 +25,7 @@ func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, display_name, role, avatar)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, loadout_chat_frame, loadout_nameplate
+RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance, loadout_chat_frame, loadout_nameplate
 `
 
 type CreateUserParams struct {
@@ -66,6 +66,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CurrentGameID,
 		&i.Xp,
 		&i.DeletedAt,
+		&i.AvatarAppearance,
 		&i.LoadoutChatFrame,
 		&i.LoadoutNameplate,
 	)
@@ -73,7 +74,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, loadout_chat_frame, loadout_nameplate FROM users WHERE email = $1
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance, loadout_chat_frame, loadout_nameplate FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -98,6 +99,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CurrentGameID,
 		&i.Xp,
 		&i.DeletedAt,
+		&i.AvatarAppearance,
 		&i.LoadoutChatFrame,
 		&i.LoadoutNameplate,
 	)
@@ -105,7 +107,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, loadout_chat_frame, loadout_nameplate FROM users WHERE id = $1
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance, loadout_chat_frame, loadout_nameplate FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -130,6 +132,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.CurrentGameID,
 		&i.Xp,
 		&i.DeletedAt,
+		&i.AvatarAppearance,
 		&i.LoadoutChatFrame,
 		&i.LoadoutNameplate,
 	)
@@ -137,7 +140,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 }
 
 const listUsersByIDs = `-- name: ListUsersByIDs :many
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, loadout_chat_frame, loadout_nameplate FROM users WHERE id = ANY($1::uuid[])
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance, loadout_chat_frame, loadout_nameplate FROM users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListUsersByIDs(ctx context.Context, ids []pgtype.UUID) ([]User, error) {
@@ -168,6 +171,7 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, ids []pgtype.UUID) ([]User
 			&i.CurrentGameID,
 			&i.Xp,
 			&i.DeletedAt,
+			&i.AvatarAppearance,
 			&i.LoadoutChatFrame,
 			&i.LoadoutNameplate,
 		); err != nil {
@@ -207,6 +211,24 @@ type RestoreDeletedUserParams struct {
 func (q *Queries) RestoreDeletedUser(ctx context.Context, arg RestoreDeletedUserParams) error {
 	_, err := q.db.Exec(ctx, restoreDeletedUser, arg.Now, arg.ID)
 	return err
+}
+
+const setUserAppearance = `-- name: SetUserAppearance :execrows
+UPDATE users SET avatar_appearance = $1, updated_at = now()
+WHERE id = $2 AND deleted_at IS NULL
+`
+
+type SetUserAppearanceParams struct {
+	AvatarAppearance []byte
+	ID               pgtype.UUID
+}
+
+func (q *Queries) SetUserAppearance(ctx context.Context, arg SetUserAppearanceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setUserAppearance, arg.AvatarAppearance, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec
@@ -255,7 +277,7 @@ func (q *Queries) SoftDeleteUser(ctx context.Context, arg SoftDeleteUserParams) 
 const updateUserProfile = `-- name: UpdateUserProfile :one
 UPDATE users SET display_name = $1, avatar = $2, updated_at = now()
 WHERE id = $3
-RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, loadout_chat_frame, loadout_nameplate
+RETURNING id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance, loadout_chat_frame, loadout_nameplate
 `
 
 type UpdateUserProfileParams struct {
@@ -286,6 +308,7 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.CurrentGameID,
 		&i.Xp,
 		&i.DeletedAt,
+		&i.AvatarAppearance,
 		&i.LoadoutChatFrame,
 		&i.LoadoutNameplate,
 	)

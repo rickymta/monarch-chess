@@ -38,6 +38,9 @@ const (
 	// AccountServiceUpdateProfileProcedure is the fully-qualified name of the AccountService's
 	// UpdateProfile RPC.
 	AccountServiceUpdateProfileProcedure = "/monarch.v1.AccountService/UpdateProfile"
+	// AccountServiceSetAppearanceProcedure is the fully-qualified name of the AccountService's
+	// SetAppearance RPC.
+	AccountServiceSetAppearanceProcedure = "/monarch.v1.AccountService/SetAppearance"
 	// AccountServiceSetLoadoutProcedure is the fully-qualified name of the AccountService's SetLoadout
 	// RPC.
 	AccountServiceSetLoadoutProcedure = "/monarch.v1.AccountService/SetLoadout"
@@ -50,6 +53,7 @@ const (
 type AccountServiceClient interface {
 	GetMe(context.Context, *connect.Request[v1.GetMeRequest]) (*connect.Response[v1.GetMeResponse], error)
 	UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error)
+	SetAppearance(context.Context, *connect.Request[v1.SetAppearanceRequest]) (*connect.Response[v1.SetAppearanceResponse], error)
 	SetLoadout(context.Context, *connect.Request[v1.SetLoadoutRequest]) (*connect.Response[v1.SetLoadoutResponse], error)
 	GetPublicProfile(context.Context, *connect.Request[v1.GetPublicProfileRequest]) (*connect.Response[v1.GetPublicProfileResponse], error)
 }
@@ -77,6 +81,12 @@ func NewAccountServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(accountServiceMethods.ByName("UpdateProfile")),
 			connect.WithClientOptions(opts...),
 		),
+		setAppearance: connect.NewClient[v1.SetAppearanceRequest, v1.SetAppearanceResponse](
+			httpClient,
+			baseURL+AccountServiceSetAppearanceProcedure,
+			connect.WithSchema(accountServiceMethods.ByName("SetAppearance")),
+			connect.WithClientOptions(opts...),
+		),
 		setLoadout: connect.NewClient[v1.SetLoadoutRequest, v1.SetLoadoutResponse](
 			httpClient,
 			baseURL+AccountServiceSetLoadoutProcedure,
@@ -96,6 +106,7 @@ func NewAccountServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 type accountServiceClient struct {
 	getMe            *connect.Client[v1.GetMeRequest, v1.GetMeResponse]
 	updateProfile    *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
+	setAppearance    *connect.Client[v1.SetAppearanceRequest, v1.SetAppearanceResponse]
 	setLoadout       *connect.Client[v1.SetLoadoutRequest, v1.SetLoadoutResponse]
 	getPublicProfile *connect.Client[v1.GetPublicProfileRequest, v1.GetPublicProfileResponse]
 }
@@ -108,6 +119,11 @@ func (c *accountServiceClient) GetMe(ctx context.Context, req *connect.Request[v
 // UpdateProfile calls monarch.v1.AccountService.UpdateProfile.
 func (c *accountServiceClient) UpdateProfile(ctx context.Context, req *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error) {
 	return c.updateProfile.CallUnary(ctx, req)
+}
+
+// SetAppearance calls monarch.v1.AccountService.SetAppearance.
+func (c *accountServiceClient) SetAppearance(ctx context.Context, req *connect.Request[v1.SetAppearanceRequest]) (*connect.Response[v1.SetAppearanceResponse], error) {
+	return c.setAppearance.CallUnary(ctx, req)
 }
 
 // SetLoadout calls monarch.v1.AccountService.SetLoadout.
@@ -124,6 +140,7 @@ func (c *accountServiceClient) GetPublicProfile(ctx context.Context, req *connec
 type AccountServiceHandler interface {
 	GetMe(context.Context, *connect.Request[v1.GetMeRequest]) (*connect.Response[v1.GetMeResponse], error)
 	UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error)
+	SetAppearance(context.Context, *connect.Request[v1.SetAppearanceRequest]) (*connect.Response[v1.SetAppearanceResponse], error)
 	SetLoadout(context.Context, *connect.Request[v1.SetLoadoutRequest]) (*connect.Response[v1.SetLoadoutResponse], error)
 	GetPublicProfile(context.Context, *connect.Request[v1.GetPublicProfileRequest]) (*connect.Response[v1.GetPublicProfileResponse], error)
 }
@@ -147,6 +164,12 @@ func NewAccountServiceHandler(svc AccountServiceHandler, opts ...connect.Handler
 		connect.WithSchema(accountServiceMethods.ByName("UpdateProfile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	accountServiceSetAppearanceHandler := connect.NewUnaryHandler(
+		AccountServiceSetAppearanceProcedure,
+		svc.SetAppearance,
+		connect.WithSchema(accountServiceMethods.ByName("SetAppearance")),
+		connect.WithHandlerOptions(opts...),
+	)
 	accountServiceSetLoadoutHandler := connect.NewUnaryHandler(
 		AccountServiceSetLoadoutProcedure,
 		svc.SetLoadout,
@@ -165,6 +188,8 @@ func NewAccountServiceHandler(svc AccountServiceHandler, opts ...connect.Handler
 			accountServiceGetMeHandler.ServeHTTP(w, r)
 		case AccountServiceUpdateProfileProcedure:
 			accountServiceUpdateProfileHandler.ServeHTTP(w, r)
+		case AccountServiceSetAppearanceProcedure:
+			accountServiceSetAppearanceHandler.ServeHTTP(w, r)
 		case AccountServiceSetLoadoutProcedure:
 			accountServiceSetLoadoutHandler.ServeHTTP(w, r)
 		case AccountServiceGetPublicProfileProcedure:
@@ -184,6 +209,10 @@ func (UnimplementedAccountServiceHandler) GetMe(context.Context, *connect.Reques
 
 func (UnimplementedAccountServiceHandler) UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AccountService.UpdateProfile is not implemented"))
+}
+
+func (UnimplementedAccountServiceHandler) SetAppearance(context.Context, *connect.Request[v1.SetAppearanceRequest]) (*connect.Response[v1.SetAppearanceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AccountService.SetAppearance is not implemented"))
 }
 
 func (UnimplementedAccountServiceHandler) SetLoadout(context.Context, *connect.Request[v1.SetLoadoutRequest]) (*connect.Response[v1.SetLoadoutResponse], error) {

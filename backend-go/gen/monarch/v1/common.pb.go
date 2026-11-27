@@ -724,6 +724,92 @@ func (x *UserSummary) GetDeleted() bool {
 	return false
 }
 
+// AvatarAppearance is the look of a player's 3D avatar. The body and outfit ids
+// match the web client's wardrobe; colours are lowercase #rrggbb.
+type AvatarAppearance struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Body          string                 `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
+	Outfit        string                 `protobuf:"bytes,2,opt,name=outfit,proto3" json:"outfit,omitempty"`
+	TopColor      string                 `protobuf:"bytes,3,opt,name=top_color,json=topColor,proto3" json:"top_color,omitempty"`
+	BottomColor   string                 `protobuf:"bytes,4,opt,name=bottom_color,json=bottomColor,proto3" json:"bottom_color,omitempty"`
+	HairColor     string                 `protobuf:"bytes,5,opt,name=hair_color,json=hairColor,proto3" json:"hair_color,omitempty"`
+	SkinColor     string                 `protobuf:"bytes,6,opt,name=skin_color,json=skinColor,proto3" json:"skin_color,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AvatarAppearance) Reset() {
+	*x = AvatarAppearance{}
+	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AvatarAppearance) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AvatarAppearance) ProtoMessage() {}
+
+func (x *AvatarAppearance) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AvatarAppearance.ProtoReflect.Descriptor instead.
+func (*AvatarAppearance) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AvatarAppearance) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *AvatarAppearance) GetOutfit() string {
+	if x != nil {
+		return x.Outfit
+	}
+	return ""
+}
+
+func (x *AvatarAppearance) GetTopColor() string {
+	if x != nil {
+		return x.TopColor
+	}
+	return ""
+}
+
+func (x *AvatarAppearance) GetBottomColor() string {
+	if x != nil {
+		return x.BottomColor
+	}
+	return ""
+}
+
+func (x *AvatarAppearance) GetHairColor() string {
+	if x != nil {
+		return x.HairColor
+	}
+	return ""
+}
+
+func (x *AvatarAppearance) GetSkinColor() string {
+	if x != nil {
+		return x.SkinColor
+	}
+	return ""
+}
+
 type Loadout struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Pieces_3D string                 `protobuf:"bytes,1,opt,name=pieces_3d,json=pieces3d,proto3" json:"pieces_3d,omitempty"`
@@ -739,7 +825,7 @@ type Loadout struct {
 
 func (x *Loadout) Reset() {
 	*x = Loadout{}
-	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	mi := &file_monarch_v1_common_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -751,7 +837,7 @@ func (x *Loadout) String() string {
 func (*Loadout) ProtoMessage() {}
 
 func (x *Loadout) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[5]
+	mi := &file_monarch_v1_common_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -764,7 +850,7 @@ func (x *Loadout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Loadout.ProtoReflect.Descriptor instead.
 func (*Loadout) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{5}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Loadout) GetPieces_3D() string {
@@ -816,7 +902,7 @@ type GameLoadout struct {
 
 func (x *GameLoadout) Reset() {
 	*x = GameLoadout{}
-	mi := &file_monarch_v1_common_proto_msgTypes[6]
+	mi := &file_monarch_v1_common_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -828,7 +914,7 @@ func (x *GameLoadout) String() string {
 func (*GameLoadout) ProtoMessage() {}
 
 func (x *GameLoadout) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[6]
+	mi := &file_monarch_v1_common_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -841,7 +927,7 @@ func (x *GameLoadout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameLoadout.ProtoReflect.Descriptor instead.
 func (*GameLoadout) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{6}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GameLoadout) GetWhitePieces_3D() string {
@@ -889,7 +975,7 @@ type Clock struct {
 
 func (x *Clock) Reset() {
 	*x = Clock{}
-	mi := &file_monarch_v1_common_proto_msgTypes[7]
+	mi := &file_monarch_v1_common_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +987,7 @@ func (x *Clock) String() string {
 func (*Clock) ProtoMessage() {}
 
 func (x *Clock) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[7]
+	mi := &file_monarch_v1_common_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +1000,7 @@ func (x *Clock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Clock.ProtoReflect.Descriptor instead.
 func (*Clock) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{7}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Clock) GetWhiteMs() int64 {
@@ -942,7 +1028,7 @@ type Rating struct {
 
 func (x *Rating) Reset() {
 	*x = Rating{}
-	mi := &file_monarch_v1_common_proto_msgTypes[8]
+	mi := &file_monarch_v1_common_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -954,7 +1040,7 @@ func (x *Rating) String() string {
 func (*Rating) ProtoMessage() {}
 
 func (x *Rating) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[8]
+	mi := &file_monarch_v1_common_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -967,7 +1053,7 @@ func (x *Rating) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rating.ProtoReflect.Descriptor instead.
 func (*Rating) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{8}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Rating) GetCategory() RatingCategory {
@@ -1004,7 +1090,7 @@ type Move struct {
 
 func (x *Move) Reset() {
 	*x = Move{}
-	mi := &file_monarch_v1_common_proto_msgTypes[9]
+	mi := &file_monarch_v1_common_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1016,7 +1102,7 @@ func (x *Move) String() string {
 func (*Move) ProtoMessage() {}
 
 func (x *Move) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[9]
+	mi := &file_monarch_v1_common_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1029,7 +1115,7 @@ func (x *Move) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Move.ProtoReflect.Descriptor instead.
 func (*Move) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Move) GetPly() uint32 {
@@ -1098,7 +1184,7 @@ type Game struct {
 
 func (x *Game) Reset() {
 	*x = Game{}
-	mi := &file_monarch_v1_common_proto_msgTypes[10]
+	mi := &file_monarch_v1_common_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1110,7 +1196,7 @@ func (x *Game) String() string {
 func (*Game) ProtoMessage() {}
 
 func (x *Game) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[10]
+	mi := &file_monarch_v1_common_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1123,7 +1209,7 @@ func (x *Game) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Game.ProtoReflect.Descriptor instead.
 func (*Game) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{10}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Game) GetId() string {
@@ -1295,7 +1381,7 @@ type GameOutcome struct {
 
 func (x *GameOutcome) Reset() {
 	*x = GameOutcome{}
-	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	mi := &file_monarch_v1_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1307,7 +1393,7 @@ func (x *GameOutcome) String() string {
 func (*GameOutcome) ProtoMessage() {}
 
 func (x *GameOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	mi := &file_monarch_v1_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1320,7 +1406,7 @@ func (x *GameOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameOutcome.ProtoReflect.Descriptor instead.
 func (*GameOutcome) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{11}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GameOutcome) GetWhiteRatingDelta() int32 {
@@ -1398,7 +1484,7 @@ type Progress struct {
 
 func (x *Progress) Reset() {
 	*x = Progress{}
-	mi := &file_monarch_v1_common_proto_msgTypes[12]
+	mi := &file_monarch_v1_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1410,7 +1496,7 @@ func (x *Progress) String() string {
 func (*Progress) ProtoMessage() {}
 
 func (x *Progress) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[12]
+	mi := &file_monarch_v1_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1423,7 +1509,7 @@ func (x *Progress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Progress.ProtoReflect.Descriptor instead.
 func (*Progress) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{12}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Progress) GetLevel() uint32 {
@@ -1467,7 +1553,7 @@ type SeasonRank struct {
 
 func (x *SeasonRank) Reset() {
 	*x = SeasonRank{}
-	mi := &file_monarch_v1_common_proto_msgTypes[13]
+	mi := &file_monarch_v1_common_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1565,7 @@ func (x *SeasonRank) String() string {
 func (*SeasonRank) ProtoMessage() {}
 
 func (x *SeasonRank) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[13]
+	mi := &file_monarch_v1_common_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1578,7 @@ func (x *SeasonRank) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeasonRank.ProtoReflect.Descriptor instead.
 func (*SeasonRank) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{13}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SeasonRank) GetCategory() RatingCategory {
@@ -1538,7 +1624,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_monarch_v1_common_proto_msgTypes[14]
+	mi := &file_monarch_v1_common_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1550,7 +1636,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[14]
+	mi := &file_monarch_v1_common_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1563,7 +1649,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{14}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{15}
 }
 
 var File_monarch_v1_common_proto protoreflect.FileDescriptor
@@ -1592,7 +1678,16 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x16\n" +
 	"\x06avatar\x18\x03 \x01(\tR\x06avatar\x12$\n" +
 	"\x04role\x18\x04 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\x12\x18\n" +
-	"\adeleted\x18\x05 \x01(\bR\adeleted\"\xc3\x01\n" +
+	"\adeleted\x18\x05 \x01(\bR\adeleted\"\xda\x02\n" +
+	"\x10AvatarAppearance\x12\"\n" +
+	"\x04body\x18\x01 \x01(\tB\x0e\xbaH\vr\tR\x03namR\x02nuR\x04body\x12H\n" +
+	"\x06outfit\x18\x02 \x01(\tB0\xbaH-r+R\vthuong-phucR\bthe-thaoR\ale-phucR\thoang-giaR\x06outfit\x122\n" +
+	"\ttop_color\x18\x03 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\btopColor\x128\n" +
+	"\fbottom_color\x18\x04 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\vbottomColor\x124\n" +
+	"\n" +
+	"hair_color\x18\x05 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\thairColor\x124\n" +
+	"\n" +
+	"skin_color\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\tskinColor\"\xc3\x01\n" +
 	"\aLoadout\x12$\n" +
 	"\tpieces_3d\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces3d\x12$\n" +
 	"\tpieces_2d\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces2d\x12\x1d\n" +
@@ -1736,7 +1831,7 @@ func file_monarch_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_monarch_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_monarch_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_monarch_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_monarch_v1_common_proto_goTypes = []any{
 	(Role)(0),                     // 0: monarch.v1.Role
 	(RatingCategory)(0),           // 1: monarch.v1.RatingCategory
@@ -1750,40 +1845,41 @@ var file_monarch_v1_common_proto_goTypes = []any{
 	(*PageRequest)(nil),           // 9: monarch.v1.PageRequest
 	(*PageInfo)(nil),              // 10: monarch.v1.PageInfo
 	(*UserSummary)(nil),           // 11: monarch.v1.UserSummary
-	(*Loadout)(nil),               // 12: monarch.v1.Loadout
-	(*GameLoadout)(nil),           // 13: monarch.v1.GameLoadout
-	(*Clock)(nil),                 // 14: monarch.v1.Clock
-	(*Rating)(nil),                // 15: monarch.v1.Rating
-	(*Move)(nil),                  // 16: monarch.v1.Move
-	(*Game)(nil),                  // 17: monarch.v1.Game
-	(*GameOutcome)(nil),           // 18: monarch.v1.GameOutcome
-	(*Progress)(nil),              // 19: monarch.v1.Progress
-	(*SeasonRank)(nil),            // 20: monarch.v1.SeasonRank
-	(*Empty)(nil),                 // 21: monarch.v1.Empty
-	(*timestamppb.Timestamp)(nil), // 22: google.protobuf.Timestamp
+	(*AvatarAppearance)(nil),      // 12: monarch.v1.AvatarAppearance
+	(*Loadout)(nil),               // 13: monarch.v1.Loadout
+	(*GameLoadout)(nil),           // 14: monarch.v1.GameLoadout
+	(*Clock)(nil),                 // 15: monarch.v1.Clock
+	(*Rating)(nil),                // 16: monarch.v1.Rating
+	(*Move)(nil),                  // 17: monarch.v1.Move
+	(*Game)(nil),                  // 18: monarch.v1.Game
+	(*GameOutcome)(nil),           // 19: monarch.v1.GameOutcome
+	(*Progress)(nil),              // 20: monarch.v1.Progress
+	(*SeasonRank)(nil),            // 21: monarch.v1.SeasonRank
+	(*Empty)(nil),                 // 22: monarch.v1.Empty
+	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
 }
 var file_monarch_v1_common_proto_depIdxs = []int32{
 	7,  // 0: monarch.v1.QueueState.time_control:type_name -> monarch.v1.TimeControl
-	22, // 1: monarch.v1.QueueState.joined_at:type_name -> google.protobuf.Timestamp
+	23, // 1: monarch.v1.QueueState.joined_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: monarch.v1.UserSummary.role:type_name -> monarch.v1.Role
 	1,  // 3: monarch.v1.Rating.category:type_name -> monarch.v1.RatingCategory
-	22, // 4: monarch.v1.Move.created_at:type_name -> google.protobuf.Timestamp
+	23, // 4: monarch.v1.Move.created_at:type_name -> google.protobuf.Timestamp
 	11, // 5: monarch.v1.Game.white:type_name -> monarch.v1.UserSummary
 	11, // 6: monarch.v1.Game.black:type_name -> monarch.v1.UserSummary
 	7,  // 7: monarch.v1.Game.time_control:type_name -> monarch.v1.TimeControl
 	2,  // 8: monarch.v1.Game.status:type_name -> monarch.v1.GameStatus
 	3,  // 9: monarch.v1.Game.result:type_name -> monarch.v1.GameResult
 	4,  // 10: monarch.v1.Game.termination:type_name -> monarch.v1.Termination
-	14, // 11: monarch.v1.Game.clock:type_name -> monarch.v1.Clock
-	22, // 12: monarch.v1.Game.turn_started_at:type_name -> google.protobuf.Timestamp
-	22, // 13: monarch.v1.Game.deadline_at:type_name -> google.protobuf.Timestamp
-	16, // 14: monarch.v1.Game.moves:type_name -> monarch.v1.Move
-	22, // 15: monarch.v1.Game.created_at:type_name -> google.protobuf.Timestamp
-	22, // 16: monarch.v1.Game.updated_at:type_name -> google.protobuf.Timestamp
-	13, // 17: monarch.v1.Game.loadout:type_name -> monarch.v1.GameLoadout
+	15, // 11: monarch.v1.Game.clock:type_name -> monarch.v1.Clock
+	23, // 12: monarch.v1.Game.turn_started_at:type_name -> google.protobuf.Timestamp
+	23, // 13: monarch.v1.Game.deadline_at:type_name -> google.protobuf.Timestamp
+	17, // 14: monarch.v1.Game.moves:type_name -> monarch.v1.Move
+	23, // 15: monarch.v1.Game.created_at:type_name -> google.protobuf.Timestamp
+	23, // 16: monarch.v1.Game.updated_at:type_name -> google.protobuf.Timestamp
+	14, // 17: monarch.v1.Game.loadout:type_name -> monarch.v1.GameLoadout
 	5,  // 18: monarch.v1.Game.draw_offer:type_name -> monarch.v1.Color
 	1,  // 19: monarch.v1.Game.category:type_name -> monarch.v1.RatingCategory
-	18, // 20: monarch.v1.Game.outcome:type_name -> monarch.v1.GameOutcome
+	19, // 20: monarch.v1.Game.outcome:type_name -> monarch.v1.GameOutcome
 	6,  // 21: monarch.v1.GameOutcome.tier:type_name -> monarch.v1.RankTier
 	1,  // 22: monarch.v1.SeasonRank.category:type_name -> monarch.v1.RatingCategory
 	6,  // 23: monarch.v1.SeasonRank.tier:type_name -> monarch.v1.RankTier
@@ -1805,7 +1901,7 @@ func file_monarch_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_common_proto_rawDesc), len(file_monarch_v1_common_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

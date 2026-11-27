@@ -91,6 +91,29 @@ message UserSummary {
   bool deleted = 5;
 }
 
+// AvatarAppearance is the look of a player's 3D avatar. The body and outfit ids
+// match the web client's wardrobe; colours are lowercase #rrggbb.
+message AvatarAppearance {
+  string body = 1 [(buf.validate.field).string = {
+    in: [
+      "nam",
+      "nu"
+    ]
+  }];
+  string outfit = 2 [(buf.validate.field).string = {
+    in: [
+      "thuong-phuc",
+      "the-thao",
+      "le-phuc",
+      "hoang-gia"
+    ]
+  }];
+  string top_color = 3 [(buf.validate.field).string.pattern = "^#[0-9a-f]{6}$"];
+  string bottom_color = 4 [(buf.validate.field).string.pattern = "^#[0-9a-f]{6}$"];
+  string hair_color = 5 [(buf.validate.field).string.pattern = "^#[0-9a-f]{6}$"];
+  string skin_color = 6 [(buf.validate.field).string.pattern = "^#[0-9a-f]{6}$"];
+}
+
 message Loadout {
   string pieces_3d = 1 [(buf.validate.field).string.max_len = 64];
   string pieces_2d = 2 [(buf.validate.field).string.max_len = 64];

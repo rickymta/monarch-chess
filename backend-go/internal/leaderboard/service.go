@@ -125,7 +125,7 @@ func (s *Service) elo(ctx context.Context, cat rating.Category) (*monarchv1.GetL
 		for i, r := range rows {
 			out.Entries = append(out.Entries, &monarchv1.LeaderboardEntry{
 				Rank: uint32(i + 1), User: summary(r.ID, r.DisplayName, r.Avatar, r.Role),
-				Rating: r.Rating, Games: uint32(r.Games),
+				Rating: r.Rating, Games: uint32(r.Games), Appearance: account.DecodeAppearance(r.AvatarAppearance),
 			})
 		}
 		return out, nil
@@ -198,6 +198,7 @@ func (s *Service) season(ctx context.Context, cat rating.Category) (*monarchv1.G
 			out.Entries = append(out.Entries, &monarchv1.LeaderboardEntry{
 				Rank: uint32(i + 1), User: summary(r.ID, r.DisplayName, r.Avatar, r.Role),
 				Games: uint32(r.Games), Tier: tier.Proto(), Division: uint32(div), RankPoints: r.Points,
+				Appearance: account.DecodeAppearance(r.AvatarAppearance),
 			})
 		}
 		return out, nil

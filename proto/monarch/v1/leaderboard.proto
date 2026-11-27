@@ -27,6 +27,8 @@ message LeaderboardEntry {
   RankTier tier = 5;
   uint32 division = 6;
   int32 rank_points = 7;
+  // appearance is unset when the player never chose one.
+  AvatarAppearance appearance = 8;
 }
 
 message GetLeaderboardRequest {

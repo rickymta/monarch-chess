@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/toast";
 import { chip } from "@/game/preset-grid";
@@ -29,8 +30,12 @@ const SWATCHES: { key: ColorKey; label: string; options: readonly string[] }[] =
 /** Edits the lobby character. Every change is saved at once. */
 export function WardrobePanel() {
   const { me } = useMe();
-  const [look, setLook] = useAvatarLook(me?.user?.id ?? "");
+  const [look, setLook, sync] = useAvatarLook(me?.user?.id ?? "");
   const toast = useToast();
+  // A failed server save replaces the "saved" toast (same id); the look stays as chosen locally.
+  useEffect(() => {
+    if (sync.isError) toast.error("Chưa lưu được lên máy chủ", { id: "wardrobe-saved" });
+  }, [sync.isError, toast]);
   /** Applies a change and announces it as a toast; the stable id makes rapid saves replace one toast. */
   const change = (next: AvatarLook, what: string) => {
     setLook(next);
