@@ -342,3 +342,24 @@ func TestGameRateRules(t *testing.T) {
 		t.Fatalf("11th Resign err = %v, want ResourceExhausted", last)
 	}
 }
+
+// Resign must stay a loss for the resigner even when the opponent has only a
+// king (the insufficient-material draw exception is for timeout/abandon only).
+func TestResignWithBareKingOpponentIsLoss(t *testing.T) {
+	api, _ := start(t)
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	playPlies(t, w, b, id, twentyPlies[:2])
+	// Position: black has only a king; resign does not read the FEN, so seeding
+	// it is enough to model the situation.
+	if _, err := api.Env.Pool.Exec(context.Background(),
+		`UPDATE games SET fen = '4k3/8/8/8/8/8/8/3QK3 w - - 0 40' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	g, err := resign(w, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Result != monarchv1.GameResult_GAME_RESULT_BLACK_WINS || g.Termination != monarchv1.Termination_TERMINATION_RESIGN {
+		t.Fatalf("result = %v termination = %v, want black win by resign", g.Result, g.Termination)
+	}
+}
