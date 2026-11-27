@@ -8,8 +8,8 @@
       "textures": []
     },
     "char-nam.glb": {
-      "bytes": 1386376,
-      "sha256": "0735b5db88e51e64a27fa29f63bdbc671ab4fdc0caebfafd6a4fd3bfd2d5ccb0",
+      "bytes": 1386504,
+      "sha256": "3b7bb140e34711239a3c20b83a06b890697fb664e35e00d8ce21627c665c91a6",
       "tris": 58815,
       "textures": [
         "T_Hair_1_Normal.png",
@@ -25,8 +25,8 @@
       ]
     },
     "char-nam.lod1.glb": {
-      "bytes": 853112,
-      "sha256": "8f2da0ead99a49376568c3c2cf8bb7062619f83fb0f47061b45301067e134446",
+      "bytes": 853244,
+      "sha256": "2879f209b8749bcd54ada4c8b165c36e61b84df4605830a2c1fc30b5f8c12e8c",
       "tris": 29803,
       "textures": [
         "T_Hair_1_Normal.png",
@@ -42,8 +42,8 @@
       ]
     },
     "char-nu.glb": {
-      "bytes": 1496984,
-      "sha256": "5e5f9ed2e90635c39c34fb00f0a71ba6982b5b129379aad62f1a77fedca31e70",
+      "bytes": 1497108,
+      "sha256": "93a7849428def45b0bd86abb3c6a2f7d534f4f8861bb061b477c9ae2fdb79d17",
       "tris": 63078,
       "textures": [
         "T_Hair_2_Normal",
@@ -59,8 +59,8 @@
       ]
     },
     "char-nu.lod1.glb": {
-      "bytes": 902232,
-      "sha256": "77a8114f13411fe7e7e173b5f6a147dcb8226496807a96350be4b294094b8340",
+      "bytes": 902360,
+      "sha256": "d7ed2713513828772809bbe16f1d1799b292b20914114551d0feea2725ae7977",
       "tris": 32006,
       "textures": [
         "T_Hair_2_Normal",

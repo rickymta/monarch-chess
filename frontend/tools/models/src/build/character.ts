@@ -183,8 +183,9 @@ export async function buildCharacter(bodyType: BodyType): Promise<CharacterBuild
     .setImage(await webp(hairImg, hairImg.width, "color"))
     .setMimeType("image/webp")
     .setName(`T_Hair_${bodyType}`);
-  skinMat.setRoughnessFactor(1).setMetallicFactor(0);
-  hairMat.setRoughnessFactor(0.7).setMetallicFactor(0);
+  skinMat.setRoughnessFactor(0.86).setMetallicFactor(0).setNormalScale(0.66);
+  eyeMat.setRoughnessFactor(0.24).setMetallicFactor(0).setNormalScale(0.55);
+  hairMat.setRoughnessFactor(0.53).setMetallicFactor(0).setNormalScale(0.78);
 
   // ---- Body, eyes, brows: rename, strip unused attributes ----------------------------------
   const strip = (n: Node) => {

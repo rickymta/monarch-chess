@@ -29,7 +29,7 @@ export const NPC_PRESETS: Record<NpcRole, NpcPreset> = {
     look: {
       body: "nu",
       outfit: "thuong-phuc",
-      colors: { top: "#2f8f7c", bottom: "#2b3440", hair: "#1c1714", skin: "#f2d3b3" },
+      colors: { top: "#27574f", bottom: "#303740", hair: "#271d19", skin: "#ddb494" },
     },
     hair: ["Buns"],
     props: ["headset", "tablet"],
@@ -40,7 +40,7 @@ export const NPC_PRESETS: Record<NpcRole, NpcPreset> = {
     look: {
       body: "nam",
       outfit: "thuong-phuc",
-      colors: { top: "#f1ede4", bottom: "#1a1d24", hair: "#1c1714", skin: "#c68b5e" },
+      colors: { top: "#e0ded2", bottom: "#292a30", hair: "#423531", skin: "#b77c59" },
     },
     hair: ["Buzzed"],
     props: ["whistle", "cap"],
@@ -51,7 +51,7 @@ export const NPC_PRESETS: Record<NpcRole, NpcPreset> = {
     look: {
       body: "nam",
       outfit: "le-phuc",
-      colors: { top: "#4a64b8", bottom: "#1a1d24", hair: "#4a2f1d", skin: "#e3b48d" },
+      colors: { top: "#354a67", bottom: "#262935", hair: "#352620", skin: "#d3a184" },
     },
     hair: ["SimpleParted"],
     props: ["microphone"],
@@ -62,7 +62,7 @@ export const NPC_PRESETS: Record<NpcRole, NpcPreset> = {
     look: {
       body: "nu",
       outfit: "thuong-phuc",
-      colors: { top: "#d8553f", bottom: "#2b3440", hair: "#8a5a2b", skin: "#f2d3b3" },
+      colors: { top: "#874a45", bottom: "#413836", hair: "#56362a", skin: "#c99471" },
     },
     hair: ["Long"],
     props: ["giftbox"],
@@ -73,7 +73,7 @@ export const NPC_PRESETS: Record<NpcRole, NpcPreset> = {
     look: {
       body: "nam",
       outfit: "thuong-phuc",
-      colors: { top: "#6a5a9a", bottom: "#5b4636", hair: "#b8b2a8", skin: "#c68b5e" },
+      colors: { top: "#74695b", bottom: "#45392f", hair: "#a8a197", skin: "#ad775b" },
     },
     hair: ["Buzzed", "Beard"],
     props: ["tape", "glasses", "pincushion"],
