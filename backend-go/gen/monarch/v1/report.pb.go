@@ -131,18 +131,22 @@ func (ReportStatus) EnumDescriptor() ([]byte, []int) {
 }
 
 type Report struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Reporter      *UserSummary           `protobuf:"bytes,2,opt,name=reporter,proto3" json:"reporter,omitempty"`
-	Target        *UserSummary           `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
-	GameId        string                 `protobuf:"bytes,4,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
-	Reason        ReportReason           `protobuf:"varint,5,opt,name=reason,proto3,enum=monarch.v1.ReportReason" json:"reason,omitempty"`
-	Details       string                 `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"`
-	Status        ReportStatus           `protobuf:"varint,7,opt,name=status,proto3,enum=monarch.v1.ReportStatus" json:"status,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	HandledAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=handled_at,json=handledAt,proto3" json:"handled_at,omitempty"`
-	HandledBy     *UserSummary           `protobuf:"bytes,10,opt,name=handled_by,json=handledBy,proto3" json:"handled_by,omitempty"`
-	Note          string                 `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Reporter  *UserSummary           `protobuf:"bytes,2,opt,name=reporter,proto3" json:"reporter,omitempty"`
+	Target    *UserSummary           `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
+	GameId    string                 `protobuf:"bytes,4,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
+	Reason    ReportReason           `protobuf:"varint,5,opt,name=reason,proto3,enum=monarch.v1.ReportReason" json:"reason,omitempty"`
+	Details   string                 `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"`
+	Status    ReportStatus           `protobuf:"varint,7,opt,name=status,proto3,enum=monarch.v1.ReportStatus" json:"status,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	HandledAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=handled_at,json=handledAt,proto3" json:"handled_at,omitempty"`
+	HandledBy *UserSummary           `protobuf:"bytes,10,opt,name=handled_by,json=handledBy,proto3" json:"handled_by,omitempty"`
+	Note      string                 `protobuf:"bytes,11,opt,name=note,proto3" json:"note,omitempty"`
+	// Set when the report is about one chat message; chat_body is the message
+	// text captured when the report was filed.
+	ChatMessageId string `protobuf:"bytes,12,opt,name=chat_message_id,json=chatMessageId,proto3" json:"chat_message_id,omitempty"`
+	ChatBody      string `protobuf:"bytes,13,opt,name=chat_body,json=chatBody,proto3" json:"chat_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -254,12 +258,28 @@ func (x *Report) GetNote() string {
 	return ""
 }
 
+func (x *Report) GetChatMessageId() string {
+	if x != nil {
+		return x.ChatMessageId
+	}
+	return ""
+}
+
+func (x *Report) GetChatBody() string {
+	if x != nil {
+		return x.ChatBody
+	}
+	return ""
+}
+
 type ReportPlayerRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	GameId        string                 `protobuf:"bytes,2,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
-	Reason        ReportReason           `protobuf:"varint,3,opt,name=reason,proto3,enum=monarch.v1.ReportReason" json:"reason,omitempty"`
-	Details       string                 `protobuf:"bytes,4,opt,name=details,proto3" json:"details,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	UserId  string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	GameId  string                 `protobuf:"bytes,2,opt,name=game_id,json=gameId,proto3" json:"game_id,omitempty"`
+	Reason  ReportReason           `protobuf:"varint,3,opt,name=reason,proto3,enum=monarch.v1.ReportReason" json:"reason,omitempty"`
+	Details string                 `protobuf:"bytes,4,opt,name=details,proto3" json:"details,omitempty"`
+	// Optional: the chat message being reported (sent by user_id).
+	ChatMessageId string `protobuf:"bytes,5,opt,name=chat_message_id,json=chatMessageId,proto3" json:"chat_message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -322,6 +342,13 @@ func (x *ReportPlayerRequest) GetDetails() string {
 	return ""
 }
 
+func (x *ReportPlayerRequest) GetChatMessageId() string {
+	if x != nil {
+		return x.ChatMessageId
+	}
+	return ""
+}
+
 type ReportPlayerResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ReportId      string                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
@@ -371,7 +398,7 @@ var File_monarch_v1_report_proto protoreflect.FileDescriptor
 const file_monarch_v1_report_proto_rawDesc = "" +
 	"\n" +
 	"\x17monarch/v1/report.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xd7\x03\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x9c\x04\n" +
 	"\x06Report\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\breporter\x18\x02 \x01(\v2\x17.monarch.v1.UserSummaryR\breporter\x12/\n" +
@@ -387,13 +414,16 @@ const file_monarch_v1_report_proto_rawDesc = "" +
 	"\n" +
 	"handled_by\x18\n" +
 	" \x01(\v2\x17.monarch.v1.UserSummaryR\thandledBy\x12\x12\n" +
-	"\x04note\x18\v \x01(\tR\x04note\"\xc0\x01\n" +
+	"\x04note\x18\v \x01(\tR\x04note\x12&\n" +
+	"\x0fchat_message_id\x18\f \x01(\tR\rchatMessageId\x12\x1b\n" +
+	"\tchat_body\x18\r \x01(\tR\bchatBody\"\xf5\x01\n" +
 	"\x13ReportPlayerRequest\x12!\n" +
 	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12$\n" +
 	"\agame_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06gameId\x12<\n" +
 	"\x06reason\x18\x03 \x01(\x0e2\x18.monarch.v1.ReportReasonB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x12\"\n" +
-	"\adetails\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\adetails\"3\n" +
+	"\adetails\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\adetails\x123\n" +
+	"\x0fchat_message_id\x18\x05 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\rchatMessageId\"3\n" +
 	"\x14ReportPlayerResponse\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId*\x97\x01\n" +
 	"\fReportReason\x12\x1d\n" +

@@ -53,6 +53,24 @@ type CatalogItem struct {
 	RewardOnly bool
 }
 
+type ChatMessage struct {
+	ID        pgtype.UUID
+	Channel   string
+	UserID    pgtype.UUID
+	Body      string
+	CreatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	DeletedBy pgtype.UUID
+}
+
+type ChatMute struct {
+	UserID     pgtype.UUID
+	MutedUntil pgtype.Timestamptz
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+}
+
 type EmailToken struct {
 	TokenHash []byte
 	UserID    pgtype.UUID
@@ -169,17 +187,19 @@ type RatingChange struct {
 }
 
 type Report struct {
-	ID         pgtype.UUID
-	ReporterID pgtype.UUID
-	TargetID   pgtype.UUID
-	GameID     pgtype.UUID
-	Reason     string
-	Details    string
-	Status     string
-	CreatedAt  pgtype.Timestamptz
-	HandledAt  pgtype.Timestamptz
-	HandledBy  pgtype.UUID
-	Note       string
+	ID            pgtype.UUID
+	ReporterID    pgtype.UUID
+	TargetID      pgtype.UUID
+	GameID        pgtype.UUID
+	Reason        string
+	Details       string
+	Status        string
+	CreatedAt     pgtype.Timestamptz
+	HandledAt     pgtype.Timestamptz
+	HandledBy     pgtype.UUID
+	Note          string
+	ChatMessageID pgtype.UUID
+	ChatBody      pgtype.Text
 }
 
 type Season struct {
@@ -222,24 +242,26 @@ type Setting struct {
 }
 
 type User struct {
-	ID              pgtype.UUID
-	Email           string
-	PasswordHash    pgtype.Text
-	DisplayName     string
-	Role            string
-	Avatar          string
-	Points          int64
-	LoadoutPieces3d pgtype.Text
-	LoadoutPieces2d pgtype.Text
-	LoadoutBoard    pgtype.Text
-	EmailVerifiedAt pgtype.Timestamptz
-	BannedUntil     pgtype.Timestamptz
-	BanReason       pgtype.Text
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	CurrentGameID   pgtype.UUID
-	Xp              int64
-	DeletedAt       pgtype.Timestamptz
+	ID               pgtype.UUID
+	Email            string
+	PasswordHash     pgtype.Text
+	DisplayName      string
+	Role             string
+	Avatar           string
+	Points           int64
+	LoadoutPieces3d  pgtype.Text
+	LoadoutPieces2d  pgtype.Text
+	LoadoutBoard     pgtype.Text
+	EmailVerifiedAt  pgtype.Timestamptz
+	BannedUntil      pgtype.Timestamptz
+	BanReason        pgtype.Text
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	CurrentGameID    pgtype.UUID
+	Xp               int64
+	DeletedAt        pgtype.Timestamptz
+	LoadoutChatFrame pgtype.Text
+	LoadoutNameplate pgtype.Text
 }
 
 type XpAward struct {

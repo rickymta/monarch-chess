@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/common.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+// ChatService is the lobby chat (channel "global") and the in-game chat
+// (channel "game:<game id>"). Messages are plain text: clients must render
+// them as text, never as HTML.
+service ChatService {
+  // ListMessages returns recent messages of a channel the caller may read,
+  // oldest first. Guests may read "global".
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // SendMessage posts to a channel the caller may write. The stored body is
+  // normalised (whitespace) and filtered (banned words masked with '*').
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  // Subscribe adds the channel's realtime topic to one WebSocket connection
+  // (like GameService.WatchGame). Call it again after a reconnect.
+  rpc SubscribeChannel(SubscribeChannelRequest) returns (SubscribeChannelResponse);
+  rpc UnsubscribeChannel(UnsubscribeChannelRequest) returns (UnsubscribeChannelResponse);
+}
+
+// PlayerCosmetics is how a player is dressed outside the board: chat frame
+// and nameplate catalog item ids. Empty means the client-side default.
+message PlayerCosmetics {
+  string chat_frame = 1;
+  string nameplate = 2;
+}
+
+message ChatMessage {
+  string id = 1;
+  // "global" or "game:<game id>".
+  string channel = 2;
+  UserSummary sender = 3;
+  PlayerCosmetics sender_cosmetics = 4;
+  string body = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message ListMessagesRequest {
+  string channel = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Only messages older than this id (paging backwards). Empty = newest.
+  string before_id = 2 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // 0 means the default (50).
+  uint32 limit = 3 [(buf.validate.field).uint32.lte = 100];
+}
+
+message ListMessagesResponse {
+  // Oldest first.
+  repeated ChatMessage messages = 1;
+}
+
+message SendMessageRequest {
+  string channel = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // At most 200 characters after normalisation (checked server-side).
+  string body = 2 [(buf.validate.field).string.max_len = 2000];
+}
+
+message SendMessageResponse {
+  ChatMessage message = 1;
+}
+
+message SubscribeChannelRequest {
+  string connection_id = 1 [(buf.validate.field).string.uuid = true];
+  string channel = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message SubscribeChannelResponse {}
+
+message UnsubscribeChannelRequest {
+  string connection_id = 1 [(buf.validate.field).string.uuid = true];
+  string channel = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message UnsubscribeChannelResponse {}

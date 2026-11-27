@@ -133,6 +133,8 @@ type ServerEvent struct {
 	//	*ServerEvent_ProgressionUpdated
 	//	*ServerEvent_RewardGranted
 	//	*ServerEvent_RewardRevoked
+	//	*ServerEvent_ChatMessagePosted
+	//	*ServerEvent_ChatMessageDeleted
 	Payload       isServerEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -333,6 +335,24 @@ func (x *ServerEvent) GetRewardRevoked() *RewardRevoked {
 	return nil
 }
 
+func (x *ServerEvent) GetChatMessagePosted() *ChatMessagePosted {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEvent_ChatMessagePosted); ok {
+			return x.ChatMessagePosted
+		}
+	}
+	return nil
+}
+
+func (x *ServerEvent) GetChatMessageDeleted() *ChatMessageDeleted {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEvent_ChatMessageDeleted); ok {
+			return x.ChatMessageDeleted
+		}
+	}
+	return nil
+}
+
 type isServerEvent_Payload interface {
 	isServerEvent_Payload()
 }
@@ -401,6 +421,14 @@ type ServerEvent_RewardRevoked struct {
 	RewardRevoked *RewardRevoked `protobuf:"bytes,25,opt,name=reward_revoked,json=rewardRevoked,proto3,oneof"`
 }
 
+type ServerEvent_ChatMessagePosted struct {
+	ChatMessagePosted *ChatMessagePosted `protobuf:"bytes,26,opt,name=chat_message_posted,json=chatMessagePosted,proto3,oneof"`
+}
+
+type ServerEvent_ChatMessageDeleted struct {
+	ChatMessageDeleted *ChatMessageDeleted `protobuf:"bytes,27,opt,name=chat_message_deleted,json=chatMessageDeleted,proto3,oneof"`
+}
+
 func (*ServerEvent_Hello) isServerEvent_Payload() {}
 
 func (*ServerEvent_GameStarted) isServerEvent_Payload() {}
@@ -432,6 +460,10 @@ func (*ServerEvent_ProgressionUpdated) isServerEvent_Payload() {}
 func (*ServerEvent_RewardGranted) isServerEvent_Payload() {}
 
 func (*ServerEvent_RewardRevoked) isServerEvent_Payload() {}
+
+func (*ServerEvent_ChatMessagePosted) isServerEvent_Payload() {}
+
+func (*ServerEvent_ChatMessageDeleted) isServerEvent_Payload() {}
 
 type Hello struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
@@ -1468,17 +1500,115 @@ func (x *RewardRevoked) GetSourceRef() string {
 	return ""
 }
 
+// ChatMessagePosted is pushed on "chat:<channel>" topics.
+type ChatMessagePosted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Message       *ChatMessage           `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatMessagePosted) Reset() {
+	*x = ChatMessagePosted{}
+	mi := &file_monarch_v1_realtime_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatMessagePosted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatMessagePosted) ProtoMessage() {}
+
+func (x *ChatMessagePosted) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_realtime_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatMessagePosted.ProtoReflect.Descriptor instead.
+func (*ChatMessagePosted) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_realtime_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ChatMessagePosted) GetMessage() *ChatMessage {
+	if x != nil {
+		return x.Message
+	}
+	return nil
+}
+
+// ChatMessageDeleted tells open chat views to drop a moderated message.
+type ChatMessageDeleted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Channel       string                 `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
+	MessageId     string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatMessageDeleted) Reset() {
+	*x = ChatMessageDeleted{}
+	mi := &file_monarch_v1_realtime_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatMessageDeleted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatMessageDeleted) ProtoMessage() {}
+
+func (x *ChatMessageDeleted) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_realtime_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatMessageDeleted.ProtoReflect.Descriptor instead.
+func (*ChatMessageDeleted) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_realtime_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ChatMessageDeleted) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
+func (x *ChatMessageDeleted) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
 var File_monarch_v1_realtime_proto protoreflect.FileDescriptor
 
 const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\n" +
 	"\x19monarch/v1/realtime.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x14\n" +
+	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15monarch/v1/chat.proto\x1a\x17monarch/v1/common.proto\"\x14\n" +
 	"\x12IssueTicketRequest\"h\n" +
 	"\x13IssueTicketResponse\x12\x16\n" +
 	"\x06ticket\x18\x01 \x01(\tR\x06ticket\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xb9\b\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xde\t\n" +
 	"\vServerEvent\x12\x14\n" +
 	"\x05topic\x18\x01 \x01(\tR\x05topic\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12)\n" +
@@ -1501,7 +1631,9 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"adminStats\x12Q\n" +
 	"\x13progression_updated\x18\x17 \x01(\v2\x1e.monarch.v1.ProgressionUpdatedH\x00R\x12progressionUpdated\x12B\n" +
 	"\x0ereward_granted\x18\x18 \x01(\v2\x19.monarch.v1.RewardGrantedH\x00R\rrewardGranted\x12B\n" +
-	"\x0ereward_revoked\x18\x19 \x01(\v2\x19.monarch.v1.RewardRevokedH\x00R\rrewardRevokedB\t\n" +
+	"\x0ereward_revoked\x18\x19 \x01(\v2\x19.monarch.v1.RewardRevokedH\x00R\rrewardRevoked\x12O\n" +
+	"\x13chat_message_posted\x18\x1a \x01(\v2\x1d.monarch.v1.ChatMessagePostedH\x00R\x11chatMessagePosted\x12R\n" +
+	"\x14chat_message_deleted\x18\x1b \x01(\v2\x1e.monarch.v1.ChatMessageDeletedH\x00R\x12chatMessageDeletedB\t\n" +
 	"\apayload\"\x7f\n" +
 	"\x05Hello\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12;\n" +
@@ -1584,7 +1716,13 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\rRewardRevoked\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1d\n" +
 	"\n" +
-	"source_ref\x18\x02 \x01(\tR\tsourceRef2a\n" +
+	"source_ref\x18\x02 \x01(\tR\tsourceRef\"F\n" +
+	"\x11ChatMessagePosted\x121\n" +
+	"\amessage\x18\x01 \x01(\v2\x17.monarch.v1.ChatMessageR\amessage\"M\n" +
+	"\x12ChatMessageDeleted\x12\x18\n" +
+	"\achannel\x18\x01 \x01(\tR\achannel\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId2a\n" +
 	"\x0fRealtimeService\x12N\n" +
 	"\vIssueTicket\x12\x1e.monarch.v1.IssueTicketRequest\x1a\x1f.monarch.v1.IssueTicketResponseB*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
 
@@ -1600,7 +1738,7 @@ func file_monarch_v1_realtime_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_realtime_proto_rawDescData
 }
 
-var file_monarch_v1_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_monarch_v1_realtime_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_monarch_v1_realtime_proto_goTypes = []any{
 	(*IssueTicketRequest)(nil),    // 0: monarch.v1.IssueTicketRequest
 	(*IssueTicketResponse)(nil),   // 1: monarch.v1.IssueTicketResponse
@@ -1621,19 +1759,22 @@ var file_monarch_v1_realtime_proto_goTypes = []any{
 	(*ProgressionUpdated)(nil),    // 16: monarch.v1.ProgressionUpdated
 	(*RewardGranted)(nil),         // 17: monarch.v1.RewardGranted
 	(*RewardRevoked)(nil),         // 18: monarch.v1.RewardRevoked
-	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
-	(*Game)(nil),                  // 20: monarch.v1.Game
-	(*Move)(nil),                  // 21: monarch.v1.Move
-	(*Clock)(nil),                 // 22: monarch.v1.Clock
-	(Color)(0),                    // 23: monarch.v1.Color
-	(GameResult)(0),               // 24: monarch.v1.GameResult
-	(Termination)(0),              // 25: monarch.v1.Termination
-	(*TimeControl)(nil),           // 26: monarch.v1.TimeControl
-	(RatingCategory)(0),           // 27: monarch.v1.RatingCategory
-	(RankTier)(0),                 // 28: monarch.v1.RankTier
+	(*ChatMessagePosted)(nil),     // 19: monarch.v1.ChatMessagePosted
+	(*ChatMessageDeleted)(nil),    // 20: monarch.v1.ChatMessageDeleted
+	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(*Game)(nil),                  // 22: monarch.v1.Game
+	(*Move)(nil),                  // 23: monarch.v1.Move
+	(*Clock)(nil),                 // 24: monarch.v1.Clock
+	(Color)(0),                    // 25: monarch.v1.Color
+	(GameResult)(0),               // 26: monarch.v1.GameResult
+	(Termination)(0),              // 27: monarch.v1.Termination
+	(*TimeControl)(nil),           // 28: monarch.v1.TimeControl
+	(RatingCategory)(0),           // 29: monarch.v1.RatingCategory
+	(RankTier)(0),                 // 30: monarch.v1.RankTier
+	(*ChatMessage)(nil),           // 31: monarch.v1.ChatMessage
 }
 var file_monarch_v1_realtime_proto_depIdxs = []int32{
-	19, // 0: monarch.v1.IssueTicketResponse.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 0: monarch.v1.IssueTicketResponse.expires_at:type_name -> google.protobuf.Timestamp
 	3,  // 1: monarch.v1.ServerEvent.hello:type_name -> monarch.v1.Hello
 	4,  // 2: monarch.v1.ServerEvent.game_started:type_name -> monarch.v1.GameStarted
 	5,  // 3: monarch.v1.ServerEvent.move_made:type_name -> monarch.v1.MoveMade
@@ -1650,28 +1791,31 @@ var file_monarch_v1_realtime_proto_depIdxs = []int32{
 	16, // 14: monarch.v1.ServerEvent.progression_updated:type_name -> monarch.v1.ProgressionUpdated
 	17, // 15: monarch.v1.ServerEvent.reward_granted:type_name -> monarch.v1.RewardGranted
 	18, // 16: monarch.v1.ServerEvent.reward_revoked:type_name -> monarch.v1.RewardRevoked
-	19, // 17: monarch.v1.Hello.server_time:type_name -> google.protobuf.Timestamp
-	20, // 18: monarch.v1.GameStarted.game:type_name -> monarch.v1.Game
-	21, // 19: monarch.v1.MoveMade.move:type_name -> monarch.v1.Move
-	22, // 20: monarch.v1.MoveMade.clock:type_name -> monarch.v1.Clock
-	19, // 21: monarch.v1.MoveMade.server_time:type_name -> google.protobuf.Timestamp
-	23, // 22: monarch.v1.DrawOffered.by:type_name -> monarch.v1.Color
-	23, // 23: monarch.v1.DrawDeclined.by:type_name -> monarch.v1.Color
-	24, // 24: monarch.v1.GameEnded.result:type_name -> monarch.v1.GameResult
-	25, // 25: monarch.v1.GameEnded.termination:type_name -> monarch.v1.Termination
-	23, // 26: monarch.v1.OpponentPresence.color:type_name -> monarch.v1.Color
-	23, // 27: monarch.v1.MatchFound.color:type_name -> monarch.v1.Color
-	26, // 28: monarch.v1.QueueStatus.time_control:type_name -> monarch.v1.TimeControl
-	19, // 29: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
-	27, // 30: monarch.v1.ProgressionUpdated.category:type_name -> monarch.v1.RatingCategory
-	28, // 31: monarch.v1.ProgressionUpdated.tier:type_name -> monarch.v1.RankTier
-	0,  // 32: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
-	1,  // 33: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
-	33, // [33:34] is the sub-list for method output_type
-	32, // [32:33] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	19, // 17: monarch.v1.ServerEvent.chat_message_posted:type_name -> monarch.v1.ChatMessagePosted
+	20, // 18: monarch.v1.ServerEvent.chat_message_deleted:type_name -> monarch.v1.ChatMessageDeleted
+	21, // 19: monarch.v1.Hello.server_time:type_name -> google.protobuf.Timestamp
+	22, // 20: monarch.v1.GameStarted.game:type_name -> monarch.v1.Game
+	23, // 21: monarch.v1.MoveMade.move:type_name -> monarch.v1.Move
+	24, // 22: monarch.v1.MoveMade.clock:type_name -> monarch.v1.Clock
+	21, // 23: monarch.v1.MoveMade.server_time:type_name -> google.protobuf.Timestamp
+	25, // 24: monarch.v1.DrawOffered.by:type_name -> monarch.v1.Color
+	25, // 25: monarch.v1.DrawDeclined.by:type_name -> monarch.v1.Color
+	26, // 26: monarch.v1.GameEnded.result:type_name -> monarch.v1.GameResult
+	27, // 27: monarch.v1.GameEnded.termination:type_name -> monarch.v1.Termination
+	25, // 28: monarch.v1.OpponentPresence.color:type_name -> monarch.v1.Color
+	25, // 29: monarch.v1.MatchFound.color:type_name -> monarch.v1.Color
+	28, // 30: monarch.v1.QueueStatus.time_control:type_name -> monarch.v1.TimeControl
+	21, // 31: monarch.v1.AccountBanned.until:type_name -> google.protobuf.Timestamp
+	29, // 32: monarch.v1.ProgressionUpdated.category:type_name -> monarch.v1.RatingCategory
+	30, // 33: monarch.v1.ProgressionUpdated.tier:type_name -> monarch.v1.RankTier
+	31, // 34: monarch.v1.ChatMessagePosted.message:type_name -> monarch.v1.ChatMessage
+	0,  // 35: monarch.v1.RealtimeService.IssueTicket:input_type -> monarch.v1.IssueTicketRequest
+	1,  // 36: monarch.v1.RealtimeService.IssueTicket:output_type -> monarch.v1.IssueTicketResponse
+	36, // [36:37] is the sub-list for method output_type
+	35, // [35:36] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_realtime_proto_init() }
@@ -1679,6 +1823,7 @@ func file_monarch_v1_realtime_proto_init() {
 	if File_monarch_v1_realtime_proto != nil {
 		return
 	}
+	file_monarch_v1_chat_proto_init()
 	file_monarch_v1_common_proto_init()
 	file_monarch_v1_realtime_proto_msgTypes[2].OneofWrappers = []any{
 		(*ServerEvent_Hello)(nil),
@@ -1697,6 +1842,8 @@ func file_monarch_v1_realtime_proto_init() {
 		(*ServerEvent_ProgressionUpdated)(nil),
 		(*ServerEvent_RewardGranted)(nil),
 		(*ServerEvent_RewardRevoked)(nil),
+		(*ServerEvent_ChatMessagePosted)(nil),
+		(*ServerEvent_ChatMessageDeleted)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1704,7 +1851,7 @@ func file_monarch_v1_realtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_realtime_proto_rawDesc), len(file_monarch_v1_realtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

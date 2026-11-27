@@ -33,7 +33,7 @@ const adminHandleReport = `-- name: AdminHandleReport :one
 UPDATE reports
 SET status = $1, handled_at = $2, handled_by = $3, note = $4
 WHERE id = $5 AND status = 'open'
-RETURNING id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note
+RETURNING id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note, chat_message_id, chat_body
 `
 
 type AdminHandleReportParams struct {
@@ -66,12 +66,14 @@ func (q *Queries) AdminHandleReport(ctx context.Context, arg AdminHandleReportPa
 		&i.HandledAt,
 		&i.HandledBy,
 		&i.Note,
+		&i.ChatMessageID,
+		&i.ChatBody,
 	)
 	return i, err
 }
 
 const adminListReports = `-- name: AdminListReports :many
-SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note FROM reports
+SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note, chat_message_id, chat_body FROM reports
 WHERE ($1::text IS NULL OR status = $1::text)
   AND ($2::uuid IS NULL OR target_id = $2::uuid)
 ORDER BY (CASE WHEN $3::boolean THEN created_at END) ASC NULLS LAST, created_at DESC, id DESC
@@ -114,6 +116,8 @@ func (q *Queries) AdminListReports(ctx context.Context, arg AdminListReportsPara
 			&i.HandledAt,
 			&i.HandledBy,
 			&i.Note,
+			&i.ChatMessageID,
+			&i.ChatBody,
 		); err != nil {
 			return nil, err
 		}
@@ -159,7 +163,7 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) (pgt
 }
 
 const getReportByID = `-- name: GetReportByID :one
-SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note FROM reports WHERE id = $1
+SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note, chat_message_id, chat_body FROM reports WHERE id = $1
 `
 
 func (q *Queries) GetReportByID(ctx context.Context, id pgtype.UUID) (Report, error) {
@@ -177,6 +181,8 @@ func (q *Queries) GetReportByID(ctx context.Context, id pgtype.UUID) (Report, er
 		&i.HandledAt,
 		&i.HandledBy,
 		&i.Note,
+		&i.ChatMessageID,
+		&i.ChatBody,
 	)
 	return i, err
 }
