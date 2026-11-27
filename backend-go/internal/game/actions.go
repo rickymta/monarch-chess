@@ -24,7 +24,7 @@ type actionTx struct {
 	g      store.Game
 	me     uuid.UUID
 	side   chessrules.Color
-	seated bool // always true: begin refuses non-players
+	seated bool // true for player actions (begin refuses non-players); false for AdminAbort
 }
 
 // begin parses the game id, opens a transaction and locks the game row. The
