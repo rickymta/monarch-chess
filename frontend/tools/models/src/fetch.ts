@@ -72,7 +72,8 @@ async function fetchPack(p: Pack): Promise<void> {
     if (!url) throw new Error(`itch.io refused the download of ${p.page}`);
     const bin = new Uint8Array(await (await fetch(url)).arrayBuffer());
     const got = sha256(bin);
-    if (p.sha256 && got !== p.sha256) throw new Error(`${p.dir}: sha256 ${got} != ${p.sha256} (pack updated?)`);
+    if (p.sha256 && got !== p.sha256)
+      throw new Error(`${p.dir}: sha256 ${got} != ${p.sha256} (pack updated?)`);
     writeFileSync(zip, bin);
   }
   execFileSync("unzip", ["-q", "-n", zip, "-d", dir]); // -n: some packs ship read-only files
@@ -83,10 +84,16 @@ function sha256(b: Uint8Array): string {
   return createHash("sha256").update(b).digest("hex");
 }
 
-
 /** Poly Haven (CC0) textures at 1k (colour, OpenGL normal, AO/rough/metal) and one HDRI. */
 export const POLYHAVEN = {
-  textures: ["marble_01", "herringbone_parquet", "dark_wood", "velour_velvet", "beige_wall_001", "granite_tile"],
+  textures: [
+    "marble_01",
+    "herringbone_parquet",
+    "dark_wood",
+    "velour_velvet",
+    "beige_wall_001",
+    "granite_tile",
+  ],
   hdris: ["ballroom"],
 } as const;
 
@@ -100,7 +107,8 @@ async function fetchPolyHaven(): Promise<void> {
   mkdirSync(dir, { recursive: true });
   const get = async (f: PhFile) => {
     const out = resolve(dir, f.url.split("/").pop()!);
-    if (existsSync(out) && createHash("md5").update(readFileSync(out)).digest("hex") === f.md5) return;
+    if (existsSync(out) && createHash("md5").update(readFileSync(out)).digest("hex") === f.md5)
+      return;
     const bin = new Uint8Array(await (await fetch(f.url)).arrayBuffer());
     const md5 = createHash("md5").update(bin).digest("hex");
     if (md5 !== f.md5) throw new Error(`${f.url}: md5 ${md5} != ${f.md5}`);

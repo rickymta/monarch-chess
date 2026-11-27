@@ -6,6 +6,7 @@
   "scripts": {
     "fetch": "node src/fetch.ts",
     "build": "node src/build/index.ts",
+    "env": "node src/env/index.ts",
     "validate": "node src/validate-cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"

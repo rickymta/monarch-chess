@@ -84,7 +84,10 @@ const entries: { obj: Object3D; name: string; box: Box3 }[] = [];
 async function main(): Promise<void> {
   const [gltf] = await Promise.all([loader.loadAsync(`/models/env/${file}`), loadEnvironment()]);
   const roots = gltf.scene.children.filter(
-    (c) => /^(Kit|Prop)_/.test(c.name) && c.name !== "Kit__MaterialLibrary" && (!onlyList || onlyList.includes(c.name)),
+    (c) =>
+      /^(Kit|Prop)_/.test(c.name) &&
+      c.name !== "Kit__MaterialLibrary" &&
+      (!onlyList || onlyList.includes(c.name)),
   );
   for (const obj of roots) {
     obj.traverse((o) => {
@@ -128,9 +131,10 @@ async function main(): Promise<void> {
     centre.set(placed[0]!.pos.x, (b.max.y - b.min.y) / 2, placed[0]!.pos.z);
   }
   const size = Math.max(maxX, depth * 1.3, (only ? entries[0]!.box.max.y : 4) * 1.5);
-  const yaw = ((Number(q.get("yaw") ?? (only ? 28 : 0)) * Math.PI) / 180);
-  const pitch = ((Number(q.get("pitch") ?? (only ? 12 : 18)) * Math.PI) / 180);
-  const dist = (size * 0.95) / Number(q.get("zoom") ?? 1) / Math.tan((camera.fov * Math.PI) / 360) / 1.6;
+  const yaw = (Number(q.get("yaw") ?? (only ? 28 : 0)) * Math.PI) / 180;
+  const pitch = (Number(q.get("pitch") ?? (only ? 12 : 18)) * Math.PI) / 180;
+  const dist =
+    (size * 0.95) / Number(q.get("zoom") ?? 1) / Math.tan((camera.fov * Math.PI) / 360) / 1.6;
   camera.position.set(
     centre.x + Math.sin(yaw) * Math.cos(pitch) * dist,
     centre.y + Math.sin(pitch) * dist,

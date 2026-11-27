@@ -560,3 +560,281 @@ export async function validateModelDir(dir: string): Promise<Issue[]> {
   issues.push(...validateManifest(manifest, files));
   return issues;
 }
+
+// ───────────────────────────── environment (kit + props) ─────────────────────────────
+
+export type EnvKind = "kit" | "props";
+
+export interface EnvOpts {
+  lod: 0 | 1;
+  bytes: number;
+  name: string;
+  kind: EnvKind;
+}
+
+/** Budgets of the environment files (spec 2026-11-27-lobby-environment-standard §5). */
+export const ENV_BUDGET = {
+  kit: {
+    lod0: { tris: 120_000, bytes: 3 * 1024 * 1024 },
+    lod1: { tris: 45_000, bytes: 1_258_291 },
+  },
+  props: {
+    lod0: { tris: 80_000, bytes: 3 * 1024 * 1024 },
+    lod1: { tris: 35_000, bytes: 1_258_291 },
+  },
+  maxTextures: 16,
+  maxTexture: { lod0: 1024, lod1: 512 },
+} as const;
+
+/** Materials of the kit library (also used by the runtime for procedural floors/daises). */
+export const KIT_REQUIRED_MATERIALS = [
+  "M_Marble",
+  "M_Granite",
+  "M_Parquet",
+  "M_Wood",
+  "M_Velvet",
+  "M_Plaster",
+  "M_Gold",
+  "M_Glass",
+  "M_Screen",
+  "M_Veil",
+] as const;
+
+const ENV_ROOT_RE = /^(Kit|Prop)_[A-Za-z0-9_]+$/;
+const KIT_MATERIAL_RE = /^M_[A-Za-z0-9]+$/;
+const PROP_MATERIAL_RE = /^MP_[A-Za-z0-9]+$/;
+const ENV_REQUIRED_EXTENSIONS = ["EXT_meshopt_compression"] as const;
+
+function hasMesh(node: Node): boolean {
+  return node.getMesh() !== null || node.listChildren().some(hasMesh);
+}
+
+function subtreeTris(node: Node): number {
+  let n = node.getMesh() ? nodeTris(node) : 0;
+  for (const c of node.listChildren()) n += subtreeTris(c);
+  return n;
+}
+
+export function validateEnvDocument(doc: Document, opts: EnvOpts): Issue[] {
+  const file = opts.name;
+  const issues: Issue[] = [];
+  const err = (message: string) => issues.push({ file, level: "error", message });
+  const root = doc.getRoot();
+  const budget = ENV_BUDGET[opts.kind][opts.lod === 1 ? "lod1" : "lod0"];
+  const maxTex = opts.lod === 1 ? ENV_BUDGET.maxTexture.lod1 : ENV_BUDGET.maxTexture.lod0;
+
+  const used = new Set(root.listExtensionsUsed().map((e) => e.extensionName));
+  for (const ext of ENV_REQUIRED_EXTENSIONS)
+    if (!used.has(ext)) err(`missing required extension ${ext}`);
+
+  // Root nodes.
+  const roots = root.listScenes()[0]?.listChildren() ?? [];
+  if (roots.length === 0) err("scene has no root nodes");
+  const seen = new Set<string>();
+  for (const n of roots) {
+    const name = n.getName();
+    if (!ENV_ROOT_RE.test(name)) {
+      err(`invalid root node name "${name}" (need Kit_<Name> or Prop_<Name>)`);
+    } else if (opts.kind === "kit" && !name.startsWith("Kit_")) {
+      err(`root node "${name}" in a kit file must start with Kit_`);
+    } else if (opts.kind === "props" && !name.startsWith("Prop_")) {
+      err(`root node "${name}" in a props file must start with Prop_`);
+    }
+    if (seen.has(name)) err(`root node name "${name}" is used more than once`);
+    seen.add(name);
+    if (!hasMesh(n)) err(`root node "${name}" has no mesh`);
+  }
+  if (opts.kind === "kit" && !seen.has("Kit__MaterialLibrary")) {
+    err('missing node "Kit__MaterialLibrary" (keeps every library material in the file)');
+  }
+
+  // Materials.
+  const matRe = opts.kind === "kit" ? KIT_MATERIAL_RE : PROP_MATERIAL_RE;
+  const matNames = new Set<string>();
+  for (const m of root.listMaterials()) {
+    matNames.add(m.getName());
+    if (!matRe.test(m.getName())) {
+      err(
+        `invalid material name "${m.getName()}" (need ${opts.kind === "kit" ? "M_<Name>" : "MP_<Name>"})`,
+      );
+    }
+  }
+  if (opts.kind === "kit") {
+    for (const req of KIT_REQUIRED_MATERIALS)
+      if (!matNames.has(req)) err(`missing kit material "${req}"`);
+  }
+
+  // Textures.
+  const textures = root.listTextures();
+  if (textures.length > ENV_BUDGET.maxTextures) {
+    err(`${textures.length} textures exceeds the limit of ${ENV_BUDGET.maxTextures}`);
+  }
+  if (textures.length > 0 && !used.has("EXT_texture_webp")) {
+    err("textures present but EXT_texture_webp is not used");
+  }
+  for (const t of textures) {
+    const label = t.getName() || t.getURI() || "(unnamed texture)";
+    if (t.getMimeType() !== "image/webp") {
+      err(`texture "${label}" is ${t.getMimeType() || "unknown type"}, must be image/webp`);
+    }
+    let size: [number, number] | null = null;
+    try {
+      size = t.getSize();
+    } catch {
+      // unreadable image data: reported below
+    }
+    if (!size) {
+      err(`texture "${label}" size cannot be read`);
+      continue;
+    }
+    const [w, h] = size;
+    if (w > maxTex || h > maxTex) err(`texture "${label}" is ${w}x${h}, max ${maxTex}`);
+    if (!isPow2(w) || !isPow2(h)) err(`texture "${label}" is ${w}x${h}, not power of two`);
+  }
+
+  // Geometry.
+  for (const prim of root.listMeshes().flatMap((m) => m.listPrimitives())) {
+    if (!prim.getAttribute("NORMAL") || !prim.getAttribute("TEXCOORD_0")) {
+      err("a primitive lacks NORMAL or TEXCOORD_0");
+      break;
+    }
+  }
+  const tris = roots.reduce((s, n) => s + subtreeTris(n), 0);
+  if (tris > budget.tris) err(`file has ${tris} triangles, max ${budget.tris}`);
+  if (opts.bytes > budget.bytes) err(`file is ${opts.bytes} bytes, max ${budget.bytes}`);
+
+  // Scale sanity: pieces are in metres with the base on the ground.
+  for (const n of roots) {
+    if (n.getName() === "Kit__MaterialLibrary" || !hasMesh(n)) continue;
+    const b = getBounds(n);
+    const size = b.max.map((v, i) => v - b.min[i]!);
+    if (!size.every(Number.isFinite) || Math.max(...size) > 12 || Math.max(...size) < 0.04) {
+      err(`"${n.getName()}" has implausible size ${size.map((v) => v.toFixed(2)).join("×")} m`);
+    }
+    if (Math.abs(b.min[1]!) > 0.07) {
+      err(`"${n.getName()}" base is at y=${b.min[1]!.toFixed(3)}, expected 0`);
+    }
+  }
+  return issues;
+}
+
+export function validateEnvManifest(manifest: unknown, files: Record<string, Uint8Array>): Issue[] {
+  const file = "manifest.json";
+  const issues: Issue[] = [];
+  const err = (message: string) => issues.push({ file, level: "error", message });
+  if (typeof manifest !== "object" || manifest === null) {
+    err("manifest is not an object");
+    return issues;
+  }
+  const m = manifest as Record<string, unknown>;
+  if (m["version"] !== 1) err(`manifest version must be 1, got ${JSON.stringify(m["version"])}`);
+  const listed = m["files"];
+  if (typeof listed !== "object" || listed === null || Array.isArray(listed)) {
+    err("manifest.files must be an object");
+    return issues;
+  }
+  for (const [name, raw] of Object.entries(listed as Record<string, unknown>)) {
+    const e = raw as Record<string, unknown> | null;
+    if (
+      typeof e !== "object" ||
+      e === null ||
+      typeof e["bytes"] !== "number" ||
+      typeof e["sha256"] !== "string" ||
+      typeof e["tris"] !== "number" ||
+      !Array.isArray(e["textures"]) ||
+      !Array.isArray(e["nodes"]) ||
+      !e["nodes"].every((n) => typeof n === "string")
+    ) {
+      err(`manifest entry "${name}" is malformed (need bytes, sha256, tris, textures, nodes)`);
+      continue;
+    }
+    const data = files[name];
+    if (!data) {
+      err(`manifest lists "${name}" but the file does not exist`);
+      continue;
+    }
+    if (data.byteLength !== e["bytes"])
+      err(`"${name}" is ${data.byteLength} bytes, manifest says ${e["bytes"]}`);
+    const sha = createHash("sha256").update(data).digest("hex");
+    if (sha !== e["sha256"])
+      err(`"${name}" sha256 mismatch (file ${sha}, manifest ${e["sha256"]})`);
+  }
+  for (const name of Object.keys(files)) {
+    if (name.endsWith(".glb") && !(name in (listed as object)))
+      err(`"${name}" is not listed in the manifest`);
+  }
+  const assets = m["assets"] as Record<string, { bytes?: unknown; sha256?: unknown }> | undefined;
+  const hdr = files["hall.hdr"];
+  if (hdr) {
+    const a = assets?.["hall.hdr"];
+    if (!a) err('manifest.assets is missing "hall.hdr"');
+    else if (
+      a.bytes !== hdr.byteLength ||
+      a.sha256 !== createHash("sha256").update(hdr).digest("hex")
+    ) {
+      err('"hall.hdr" does not match manifest.assets');
+    }
+  }
+  return issues;
+}
+
+const ENV_FILE_RE = /^(kit|props)(\.lod1)?\.glb$/;
+const ENV_EXPECTED_FILES = ["kit.glb", "kit.lod1.glb", "props.glb", "props.lod1.glb", "hall.hdr"];
+
+/** Validates `public/models/env/`: kit and props files (both LODs), the HDRI and the manifest. */
+export async function validateEnvDir(dir: string): Promise<Issue[]> {
+  const issues: Issue[] = [];
+  await MeshoptDecoder.ready;
+  io.registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+
+  let names: string[];
+  try {
+    names = (await readdir(dir)).sort();
+  } catch (e) {
+    return [{ file: dir, level: "error", message: `cannot read directory: ${String(e)}` }];
+  }
+  const files: Record<string, Uint8Array> = {};
+  for (const n of names) {
+    if (n.endsWith(".glb") || n.endsWith(".hdr")) files[n] = await readFile(path.join(dir, n));
+  }
+  for (const n of ENV_EXPECTED_FILES) {
+    if (!(n in files))
+      issues.push({ file: n, level: "error", message: "expected file is missing" });
+  }
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name.endsWith(".hdr")) continue;
+    const em = ENV_FILE_RE.exec(name);
+    if (!em) {
+      issues.push({ file: name, level: "warn", message: "unrecognised .glb, not validated" });
+      continue;
+    }
+    let doc: Document;
+    try {
+      doc = await io.readBinary(bytes);
+    } catch (e) {
+      issues.push({ file: name, level: "error", message: `cannot parse glTF: ${String(e)}` });
+      continue;
+    }
+    issues.push(
+      ...validateEnvDocument(doc, {
+        lod: em[2] ? 1 : 0,
+        bytes: bytes.byteLength,
+        name,
+        kind: em[1] as EnvKind,
+      }),
+    );
+  }
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+  } catch (e) {
+    issues.push({
+      file: "manifest.json",
+      level: "error",
+      message: `cannot read manifest: ${String(e)}`,
+    });
+    return issues;
+  }
+  issues.push(...validateEnvManifest(manifest, files));
+  return issues;
+}
