@@ -44,13 +44,13 @@ Branch: `feature/quandh/model_3d_standard`. Không sửa `assets/**`, `backend-g
 
 | Hạng mục                                                        | LOD0 (desktop) | LOD1 (mobile, NPC xa) |
 | --------------------------------------------------------------- | -------------- | --------------------- |
-| Tam giác hiển thị / nhân vật (thân + mắt + mày + tóc + 1 bộ đồ) | ≤ 26 000       | ≤ 10 000              |
+| Tam giác hiển thị / nhân vật (thân + mắt + mày + tóc + 1 bộ đồ) | ≤ 28 000       | ≤ 12 500              |
 | Tam giác cả file (mọi bộ đồ + tóc)                              | ≤ 70 000       | ≤ 28 000              |
 | Texture lớn nhất                                                | 1024²          | 512²                  |
 | Số texture / file                                               | ≤ 10           | ≤ 10                  |
 | Material hiển thị / nhân vật (= draw call, không tính bóng)     | ≤ 9            | ≤ 9                   |
 | Bone / ảnh hưởng mỗi đỉnh                                       | 65 / 4         | 65 / 4                |
-| Dung lượng file                                                 | ≤ 2,2 MB       | ≤ 0,9 MB              |
+| Dung lượng file                                                 | ≤ 2,4 MB       | ≤ 1,0 MB              |
 | `anims.glb`                                                     | ≤ 700 KB       | (dùng chung)          |
 
 Tổng sảnh (1 người chơi + 5 NPC + 3 figure bục): desktop ≤ 80 draw call cho nhân vật, mobile ≤ 80 và không bóng. Validator (§9) kiểm mọi số trên.

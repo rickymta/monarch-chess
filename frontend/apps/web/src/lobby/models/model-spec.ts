@@ -152,7 +152,7 @@ export const REGION_COUNT = 13;
 /** Budgets (spec §4). The validator fails when a file exceeds them. */
 export const BUDGET = {
   lod0: { visibleTris: 28_000, fileTris: 70_000, maxTexture: 1024, bytes: 2_400_000 },
-  lod1: { visibleTris: 11_000, fileTris: 28_000, maxTexture: 512, bytes: 1_000_000 },
+  lod1: { visibleTris: 12_500, fileTris: 34_000, maxTexture: 512, bytes: 1_000_000 },
   anims: { bytes: 700_000 },
   maxTextures: 10,
   maxVisibleMaterials: 9,

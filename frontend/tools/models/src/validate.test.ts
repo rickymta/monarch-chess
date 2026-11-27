@@ -11,6 +11,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { OUTFITS } from "../../../apps/web/src/lobby/avatar-data.ts";
 import {
+  ANIM_REST_PELVIS,
   BODY_HAIR,
   CLIP_NAMES,
   DEFAULT_HAIR,
@@ -19,6 +20,7 @@ import {
   REQUIRED_BONES,
 } from "../../../apps/web/src/lobby/models/model-spec.ts";
 import {
+  compareRestPoses,
   validateAnimsDocument,
   validateCharacterDocument,
   validateManifest,
@@ -381,6 +383,7 @@ function buildAnims(): { doc: Document; bones: Map<string, Node> } {
   const { bones, skin } = buildSkeleton(doc);
   void skin;
   const map = new Map(bones.map((b) => [b.getName(), b]));
+  map.get("pelvis")!.setTranslation([...ANIM_REST_PELVIS]);
   const times = doc
     .createAccessor()
     .setType("SCALAR")
@@ -414,6 +417,89 @@ function buildAnims(): { doc: Document; bones: Map<string, Node> } {
   return { doc, bones: map };
 }
 const ANIMS = { bytes: 100_000, name: "anims.glb" };
+
+describe("rest pose and extra checks", () => {
+  it("reports pelvis rest translation different from ANIM_REST_PELVIS", () => {
+    const { doc, bones } = buildAnims();
+    bones.get("pelvis")!.setTranslation([0, 0.05, 0.95]);
+    expect(
+      messages(validateAnimsDocument(doc, ANIMS)).some((m) =>
+        m.includes("pelvis rest translation"),
+      ),
+    ).toBe(true);
+    bones.get("pelvis")!.setTranslation([0, 0.0505, 0.9172]);
+    expect(messages(validateAnimsDocument(doc, ANIMS))).toEqual([]);
+  });
+
+  it("reports a missing non-default hair node", () => {
+    const { doc, nodes } = buildCharacter();
+    nodes.get(MESH.hair("Buzzed"))!.dispose();
+    expect(messages(validateCharacterDocument(doc, OK))).toContain(
+      'missing hair node "Hair_Buzzed"',
+    );
+  });
+
+  it("validates extras.armSpread", () => {
+    const { doc, nodes } = buildCharacter();
+    const n = nodes.get(`${MESH.outfitPrefix("le-phuc")}top`)!;
+    n.setExtras({ hideRegions: [2], armSpread: 0.2 });
+    expect(messages(validateCharacterDocument(doc, OK))).toEqual([]);
+    n.setExtras({ hideRegions: [2], armSpread: 0.5 });
+    expect(messages(validateCharacterDocument(doc, OK)).some((m) => m.includes("armSpread"))).toBe(
+      true,
+    );
+    n.setExtras({ hideRegions: [2], armSpread: "x" });
+    expect(messages(validateCharacterDocument(doc, OK)).some((m) => m.includes("armSpread"))).toBe(
+      true,
+    );
+  });
+
+  it("checks the worst pair of hair styles against the visible budget", () => {
+    const { doc, nodes } = buildCharacter();
+    // Two non-default hairs of 14000 tris each: default alone is fine, any pair is not.
+    for (const style of ["Buzzed", "Beard"] as const) {
+      const prim = nodes.get(MESH.hair(style))!.getMesh()!.listPrimitives()[0]!;
+      const idx = new Uint32Array(14_000 * 3);
+      prim.getIndices()!.setArray(idx);
+    }
+    const msgs = messages(validateCharacterDocument(doc, OK));
+    expect(msgs.some((m) => m.includes("with hairs Hair_Buzzed+Hair_Beard"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith('outfit "le-phuc": '))).toBe(false);
+  });
+
+  it("reports bad skin weights", () => {
+    const { doc, nodes } = buildCharacter();
+    const w = nodes.get(MESH.eyes)!.getMesh()!.listPrimitives()[0]!.getAttribute("WEIGHTS_0")!;
+    w.setElement(0, [0, 0, 0, 0]);
+    w.setElement(1, [0.5, 0.2, 0, 0]);
+    expect(messages(validateCharacterDocument(doc, OK))).toContain(
+      'mesh node "Eyes": 2 vertices with WEIGHTS_0 sum outside 0.99..1.01',
+    );
+  });
+
+  it("warns about rest rotation differences above 2 degrees", () => {
+    const a = buildAnims().doc;
+    const c = buildCharacter();
+    expect(compareRestPoses(c.doc, a, NAME)).toEqual([]);
+    const half = (deg: number) => [
+      Math.sin((deg * Math.PI) / 360),
+      0,
+      0,
+      Math.cos((deg * Math.PI) / 360),
+    ];
+    c.bones[REQUIRED_BONES.indexOf("Head")]!.setRotation(
+      half(10) as [number, number, number, number],
+    );
+    c.bones[REQUIRED_BONES.indexOf("hand_l")]!.setRotation(
+      half(1) as [number, number, number, number],
+    );
+    const issues = compareRestPoses(c.doc, a, NAME);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.level).toBe("warn");
+    expect(issues[0]!.message).toContain("Head 10.0°");
+    expect(issues[0]!.message).not.toContain("hand_l");
+  });
+});
 
 describe("validateAnimsDocument", () => {
   it("accepts a compliant document", () => {

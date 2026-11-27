@@ -17,6 +17,7 @@ import { getBounds } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { OUTFITS } from "../../../apps/web/src/lobby/avatar-data.ts";
 import {
+  ANIM_REST_PELVIS,
   BODY_HAIR,
   BUDGET,
   CLIP_NAMES,
@@ -189,8 +190,33 @@ export function validateCharacterDocument(doc: Document, opts: CharacterOpts): I
   for (const required of [MESH.body, MESH.eyes, MESH.brows]) {
     if (!byName.has(required)) err(`missing mesh node "${required}"`);
   }
-  if (body && !byName.has(MESH.hair(DEFAULT_HAIR[body]))) {
-    err(`missing default hair node "${MESH.hair(DEFAULT_HAIR[body])}"`);
+  if (body) {
+    for (const style of BODY_HAIR[body]) {
+      if (!byName.has(MESH.hair(style))) {
+        err(
+          style === DEFAULT_HAIR[body]
+            ? `missing default hair node "${MESH.hair(style)}"`
+            : `missing hair node "${MESH.hair(style)}"`,
+        );
+      }
+    }
+  }
+
+  // Skin weights: sum ≈ 1 and no all-zero vertex.
+  for (const n of nodes) {
+    let bad = 0;
+    for (const prim of n.getMesh()!.listPrimitives()) {
+      const w = prim.getAttribute("WEIGHTS_0");
+      if (!w) continue;
+      const e = [0, 0, 0, 0];
+      for (let i = 0, c = w.getCount(); i < c; i++) {
+        w.getElement(i, e);
+        const sum = e[0]! + e[1]! + e[2]! + e[3]!;
+        if (!(sum >= 0.99 && sum <= 1.01)) bad++;
+      }
+    }
+    if (bad > 0)
+      err(`mesh node "${n.getName()}": ${bad} vertices with WEIGHTS_0 sum outside 0.99..1.01`);
   }
 
   // Regions.
@@ -218,6 +244,12 @@ export function validateCharacterDocument(doc: Document, opts: CharacterOpts): I
       if (!hide) err(`${n.getName()} has no extras.hideRegions array`);
       else if (!hide.every(validRegionInt)) {
         err(`${n.getName()} extras.hideRegions has invalid values (${JSON.stringify(hide)})`);
+      }
+      const spread = n.getExtras()["armSpread"];
+      if (spread !== undefined && !(typeof spread === "number" && spread >= 0 && spread <= 0.4)) {
+        err(
+          `${n.getName()} extras.armSpread must be a finite number in [0, 0.4], got ${JSON.stringify(spread)}`,
+        );
       }
       void id;
     }
@@ -280,6 +312,28 @@ export function validateCharacterDocument(doc: Document, opts: CharacterOpts): I
       }
       if (tris > budget.visibleTris) {
         err(`outfit "${id}": ${tris} visible triangles, max ${budget.visibleTris}`);
+      }
+      // Facial hair combines with a hairstyle (NPC presets, e.g. Buzzed + Beard): check the
+      // largest such pair instead of the default hair.
+      const hairNodes = BODY_HAIR[body]
+        .map((st) => byName.get(MESH.hair(st))?.[0])
+        .filter((n): n is Node => !!n)
+        .map((n) => ({ name: n.getName(), tris: nodeTris(n) }));
+      const facial = hairNodes.filter((h) => h.name === MESH.hair("Beard"));
+      const styles = hairNodes
+        .filter((h) => h.name !== MESH.hair("Beard"))
+        .sort((a, b) => b.tris - a.tris);
+      const [h1, h2] = [styles[0], facial[0]];
+      if (h1 && h2) {
+        const defaultTris = fixedNodes
+          .filter((n) => n.getName() === MESH.hair(DEFAULT_HAIR[body]))
+          .reduce((sum, n) => sum + nodeTris(n), 0);
+        const pair = tris - defaultTris + h1.tris + h2.tris;
+        if (pair > budget.visibleTris) {
+          err(
+            `outfit "${id}" with hairs ${h1.name}+${h2.name}: ${pair} visible triangles, max ${budget.visibleTris}`,
+          );
+        }
       }
       if (mats.size > BUDGET.maxVisibleMaterials) {
         err(`outfit "${id}": ${mats.size} visible materials, max ${BUDGET.maxVisibleMaterials}`);
@@ -396,6 +450,16 @@ export function validateAnimsDocument(doc: Document, opts: AnimsOpts): Issue[] {
     if (!bones.has(bone)) err(`skeleton is missing required bone "${bone}"`);
   }
 
+  const pelvis = root.listNodes().find((n) => n.getName() === "pelvis");
+  if (pelvis) {
+    const t = pelvis.getTranslation();
+    if (ANIM_REST_PELVIS.some((v, i) => Math.abs(v - t[i]!) > 1e-3)) {
+      err(
+        `pelvis rest translation [${t.map((v) => v.toFixed(4)).join(", ")}] differs from ANIM_REST_PELVIS [${ANIM_REST_PELVIS.join(", ")}]`,
+      );
+    }
+  }
+
   const anims = root.listAnimations();
   const clipNames = new Set(anims.map((a) => a.getName()));
   for (const clip of CLIP_NAMES) {
@@ -434,6 +498,42 @@ export function validateAnimsDocument(doc: Document, opts: AnimsOpts): Issue[] {
     err(`file is ${opts.bytes} bytes, max ${BUDGET.anims.bytes}`);
   }
   return issues;
+}
+
+function restAngles(doc: Document): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const n of doc.getRoot().listNodes()) {
+    if ((REQUIRED_BONES as readonly string[]).includes(n.getName())) {
+      out.set(n.getName(), n.getRotation().slice());
+    }
+  }
+  return out;
+}
+
+/** WARN listing required bones whose rest rotation differs from the anims skeleton by > 2°. */
+export function compareRestPoses(charDoc: Document, animsDoc: Document, name: string): Issue[] {
+  const a = restAngles(charDoc);
+  const b = restAngles(animsDoc);
+  const off: string[] = [];
+  for (const bone of REQUIRED_BONES) {
+    const q = a.get(bone);
+    const r = b.get(bone);
+    if (!q || !r) continue;
+    const dot = Math.min(
+      1,
+      Math.abs(q[0]! * r[0]! + q[1]! * r[1]! + q[2]! * r[2]! + q[3]! * r[3]!),
+    );
+    const deg = (2 * Math.acos(dot) * 180) / Math.PI;
+    if (deg > 2) off.push(`${bone} ${deg.toFixed(1)}°`);
+  }
+  if (off.length === 0) return [];
+  return [
+    {
+      file: name,
+      level: "warn",
+      message: `rest rotation differs from anims.glb by more than 2° on ${off.length} bones: ${off.join(", ")}`,
+    },
+  ];
 }
 
 export function validateManifest(manifest: unknown, files: Record<string, Uint8Array>): Issue[] {
@@ -524,6 +624,8 @@ export async function validateModelDir(dir: string): Promise<Issue[]> {
       issues.push({ file: n, level: "error", message: "expected file is missing" });
   }
 
+  const charDocs = new Map<string, Document>();
+  let animsDoc: Document | null = null;
   for (const [name, bytes] of Object.entries(files)) {
     const cm = CHARACTER_FILE_RE.exec(name);
     if (!cm && name !== "anims.glb") {
@@ -537,6 +639,8 @@ export async function validateModelDir(dir: string): Promise<Issue[]> {
       issues.push({ file: name, level: "error", message: `cannot parse glTF: ${String(e)}` });
       continue;
     }
+    if (cm) charDocs.set(name, doc);
+    else animsDoc = doc;
     if (cm) {
       issues.push(
         ...validateCharacterDocument(doc, { lod: cm[2] ? 1 : 0, bytes: bytes.byteLength, name }),
@@ -544,6 +648,10 @@ export async function validateModelDir(dir: string): Promise<Issue[]> {
     } else {
       issues.push(...validateAnimsDocument(doc, { bytes: bytes.byteLength, name }));
     }
+  }
+
+  if (animsDoc) {
+    for (const [name, doc] of charDocs) issues.push(...compareRestPoses(doc, animsDoc, name));
   }
 
   let manifest: unknown;

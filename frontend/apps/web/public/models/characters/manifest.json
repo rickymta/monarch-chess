@@ -2,15 +2,15 @@
   "version": 1,
   "files": {
     "anims.glb": {
-      "bytes": 191784,
-      "sha256": "99575e37dbcf55857fce1a2fd7bd6717c41f107e1197f9dd8ac2e4f326a59b53",
+      "bytes": 192416,
+      "sha256": "8c603cd7d5e9a408d21fd4220fcf929891b07c345e7bd46e9c943cf964977350",
       "tris": 0,
       "textures": []
     },
     "char-nam.glb": {
-      "bytes": 1368600,
-      "sha256": "72ff6f51df563091e2a4315c0af5c0c011f8811740ab57f009a84efd15c6130d",
-      "tris": 56005,
+      "bytes": 1386376,
+      "sha256": "0735b5db88e51e64a27fa29f63bdbc671ab4fdc0caebfafd6a4fd3bfd2d5ccb0",
+      "tris": 58815,
       "textures": [
         "T_Hair_1_Normal.png",
         "T_Hair_nam",
@@ -25,9 +25,9 @@
       ]
     },
     "char-nam.lod1.glb": {
-      "bytes": 766544,
-      "sha256": "93a60b7af0568e7ae56977f2c7966292be8b46e85f41a81be034c96d0945e02f",
-      "tris": 21831,
+      "bytes": 853112,
+      "sha256": "8f2da0ead99a49376568c3c2cf8bb7062619f83fb0f47061b45301067e134446",
+      "tris": 29803,
       "textures": [
         "T_Hair_1_Normal.png",
         "T_Hair_nam",
@@ -42,9 +42,9 @@
       ]
     },
     "char-nu.glb": {
-      "bytes": 1496864,
-      "sha256": "98f93a1a5dea90d812d853bb889370180346f4b158aeb3965720e87e0ba0b3d7",
-      "tris": 63070,
+      "bytes": 1496984,
+      "sha256": "5e5f9ed2e90635c39c34fb00f0a71ba6982b5b129379aad62f1a77fedca31e70",
+      "tris": 63078,
       "textures": [
         "T_Hair_2_Normal",
         "T_Hair_nu",
@@ -59,9 +59,9 @@
       ]
     },
     "char-nu.lod1.glb": {
-      "bytes": 830648,
-      "sha256": "b98e079c1a87b0c571d13324a44fab77913b878ba2750d67fc439fa1dc5c3a8a",
-      "tris": 24902,
+      "bytes": 902232,
+      "sha256": "77a8114f13411fe7e7e173b5f6a147dcb8226496807a96350be4b294094b8340",
+      "tris": 32006,
       "textures": [
         "T_Hair_2_Normal",
         "T_Hair_nu",

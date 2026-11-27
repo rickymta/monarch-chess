@@ -213,6 +213,35 @@ export async function buildAnims(): Promise<Document> {
     },
   }));
 
+  // UAL idles clench the fists; relax the fingers towards the open rest pose (wave: open palm
+  // on the waving hand). `hold` and `cheer` keep their grip.
+  const keepCurl: Partial<Record<string, number>> = { hold: 1, cheer: 1 };
+  for (const a of root.listAnimations()) {
+    const name = a.getName();
+    for (const ch of a.listChannels()) {
+      const node = ch.getTargetNode();
+      if (ch.getTargetPath() !== "rotation" || !node) continue;
+      const bone = node.getName();
+      if (!/^(thumb|index|middle|ring|pinky)_/.test(bone)) continue;
+      const k = name === "wave" && bone.endsWith("_r") ? 0.12 : (keepCurl[name] ?? 0.55);
+      if (k >= 1) continue;
+      const out = ch.getSampler()!.getOutput()!;
+      const src = out.getArray()!;
+      const rest = new Quaternion().fromArray(node.getRotation());
+      const arr = new Float32Array(src.length);
+      const q = new Quaternion();
+      for (let i = 0; i < src.length; i += 4) {
+        q.set(src[i]!, src[i + 1]!, src[i + 2]!, src[i + 3]!);
+        const r = rest.clone().slerp(q, k);
+        arr.set([r.x, r.y, r.z, r.w], i);
+      }
+      // Inputs/outputs may be shared between clips: give this channel its own output.
+      ch.getSampler()!.setOutput(
+        doc.createAccessor().setArray(arr).setType("VEC4").setBuffer(out.getBuffer()),
+      );
+    }
+  }
+
   for (const c of CLIP_NAMES)
     if (!root.listAnimations().some((a) => a.getName() === c))
       throw new Error(`clip ${c} not built`);

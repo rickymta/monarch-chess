@@ -355,7 +355,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
 
   {
     // Thường phục: shirt + trousers (nữ: blouse + knee skirt) + canvas shoes.
-    const top = shirt({ sleeves: "long", thickness: 0.006, smooth: 28 });
+    const top = shirt({ sleeves: "long", thickness: 0.011, smooth: 40 });
     const pieces: Piece[] = [{ part: "top", slot: "M_Top", mesh: top.mesh }];
     const sh = shoes({ shaft: 0, thickness: 0.009 });
     pieces.push(
@@ -390,7 +390,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
       });
       hide.push(REGION.hips, REGION.thighTop);
     } else {
-      const tr = trousers({ length: "long", thickness: 0.009 });
+      const tr = trousers({ length: "long", thickness: 0.017 });
       pieces.push({ part: "trousers", slot: "M_Bottom", mesh: tr.mesh });
       const yb = topEdgeY(tr.mesh, body.y.pelvis);
       pieces.push(...belt(tr.mesh, yb + 0.012, 0.034, "M_Shoe", true));
@@ -401,7 +401,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
 
   {
     // Thể thao: short-sleeve jersey with a cream chest stripe, shorts, socks, sneakers.
-    const top = shirt({ sleeves: "short", thickness: 0.011, smooth: 24 });
+    const top = shirt({ sleeves: "short", thickness: 0.016, smooth: 36 });
     const chestY = body.y.chest + 0.03;
     const stripe = buildShell(body, {
       select: upperBody,
@@ -410,8 +410,8 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
           shirtCut({ sleeves: "short", hemY: hipsTop - 0.035 })(v),
           0.032 - Math.abs(yOf(v) - chestY),
         ),
-      thickness: 0.0135,
-      smooth: 24,
+      thickness: 0.0185,
+      smooth: 36,
       hem: 0.002,
     }).mesh;
     const shorts = trousers({ length: "shorts", thickness: 0.008 });
@@ -448,7 +448,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
 
   {
     // Lễ phục: knee-length coat with gold placket and cream stand collar, trousers, dress shoes.
-    const coat = shirt({ sleeves: "long", thickness: 0.014, smooth: 32 });
+    const coat = shirt({ sleeves: "long", thickness: 0.02, smooth: 44 });
     const placket = buildShell(body, {
       select: groupIn("chest", "belly", "pelvis", "neck"),
       cut: (v) =>
@@ -457,11 +457,11 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
           0.012 - Math.abs(pos[v * 3]! - neck[0]),
           pos[v * 3 + 2]! - neck[2],
         ),
-      thickness: 0.0165,
-      smooth: 32,
+      thickness: 0.0225,
+      smooth: 44,
       hem: 0.002,
     }).mesh;
-    const tr = trousers({ length: "long", thickness: 0.009 });
+    const tr = trousers({ length: "long", thickness: 0.012 });
     const hemY = bottomEdgeY(coat.mesh, body.y.waist, body.y.pelvis - 0.2);
     const tail = skirt({
       yTop: hemY + 0.05,
@@ -503,8 +503,8 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
 
   {
     // Hoàng gia: tunic with a short skirt, gold belt, trousers, boots, cape and crown.
-    const tunic = shirt({ sleeves: "long", thickness: 0.011, smooth: 30 });
-    const tr = trousers({ length: "long", thickness: 0.009 });
+    const tunic = shirt({ sleeves: "long", thickness: 0.016, smooth: 40 });
+    const tr = trousers({ length: "long", thickness: 0.012 });
     const hemY = bottomEdgeY(tunic.mesh, body.y.waist, body.y.pelvis - 0.2);
     const thighMid = (body.y.pelvis + body.y.knee) / 2;
     const tskirt = skirt({
@@ -517,7 +517,7 @@ export function buildOutfits(body: Body, female: boolean, hair: MeshData): Outfi
       clearance: 0.02,
       legFollow: 0.92,
     });
-    const boots = shoes({ shaft: 0.55, thickness: 0.016 });
+    const boots = shoes({ shaft: 0.55, thickness: 0.022 });
     out.push({
       id: "hoang-gia",
       armSpread: 0.18,

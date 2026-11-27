@@ -4,7 +4,14 @@ import {
   EXTTextureWebP,
   KHRMeshQuantization,
 } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune, resample, simplify, weld } from "@gltf-transform/functions";
+import {
+  dedup,
+  meshopt,
+  prune,
+  resample,
+  simplifyPrimitive,
+  weld,
+} from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 import { webp } from "./textures.ts";
@@ -49,14 +56,21 @@ export async function compress(
     weld(),
   );
   if (opts.simplifyRatio) {
-    await doc.transform(
-      simplify({
-        simplifier: MeshoptSimplifier,
-        ratio: opts.simplifyRatio,
-        error: 0.004,
-        lockBorder: true,
-      }),
-    );
+    // Thin garment shells (3–20 mm off the skin) get a much smaller error than the body/hair,
+    // otherwise the simplified skin can poke through the simplified cloth.
+    for (const node of doc.getRoot().listNodes()) {
+      const mesh = node.getMesh();
+      if (!mesh) continue;
+      const cloth = node.getName().startsWith("Outfit_");
+      for (const prim of mesh.listPrimitives()) {
+        simplifyPrimitive(prim, {
+          simplifier: MeshoptSimplifier,
+          ratio: cloth ? Math.min(1, opts.simplifyRatio * 1.5) : opts.simplifyRatio,
+          error: cloth ? 0.002 : 0.004,
+          lockBorder: true,
+        });
+      }
+    }
   }
   await doc.transform(resample({ tolerance: 2e-4 }));
   if (opts.anims) quantizeRotations(doc);
