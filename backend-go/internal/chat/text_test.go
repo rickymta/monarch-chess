@@ -31,6 +31,16 @@ func TestNormalize(t *testing.T) {
 		{"ế", "ế", nil},
 		// padding is trimmed before the length check
 		{" " + long + " ", long, nil},
+		// invisible format characters are dropped, ZWJ stays for emoji
+		{"a\u00adb\u200cc\u2060d\u200ee\u200ff\u061cg\U000E0041h", "abcdefgh", nil},
+		{"\U0001F468\u200D\U0001F469", "\U0001F468\u200D\U0001F469", nil},
+		{"\u00ad\u2060\u200e", "", chat.ErrEmpty},
+		// blank-looking letters are whitespace
+		{"\u3164", "", chat.ErrEmpty},
+		{"\u2800\u115f\u1160\uffa0 ", "", chat.ErrEmpty},
+		{"a\u3164\u3164b", "a b", nil},
+		// a banned word split by an invisible character is whole again
+		{"f\u00aduck", "fuck", nil},
 		{"<b>hi</b> & \"x\"", "<b>hi</b> & \"x\"", nil}, // stored raw, never escaped
 	} {
 		got, err := chat.Normalize(tc.in)
@@ -85,5 +95,21 @@ func TestFilterEdgeCases(t *testing.T) {
 	f := chat.NewFilter([]string{"", "  ", "Bad Word", "x"})
 	if got := f.Mask("a bad word b X"); got != "a ******** b *" {
 		t.Fatalf("multi-word / blank entries: %q", got)
+	}
+}
+
+func TestFilterDecomposedWords(t *testing.T) {
+	// "địt" typed as d-with-stroke, i, dot-below combining (decomposed)
+	f := chat.NewFilter([]string{"đi\u0323t"})
+	body, err := chat.Normalize("Đi\u0323t me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Mask(body); got != "*** me" {
+		t.Fatalf("Mask = %q", got)
+	}
+	// and composed text matches a decomposed word, and the other way round
+	if got := chat.NewFilter([]string{"địt"}).Mask("địt"); got != "***" {
+		t.Fatalf("composed = %q", got)
 	}
 }

@@ -283,3 +283,55 @@ func TestReportChatMessage(t *testing.T) {
 		wantErr(t, err, connect.CodePermissionDenied, apperr.MsgChatNotAllowed)
 	})
 }
+
+func TestReportChatMessageGameConsistency(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	api := testenv.StartAPI(t, testenv.New(t))
+	ctx := context.Background()
+	b := api.NewPlayer(t, "Bob")
+	joiner := api.NewPlayer(t, "Joiner")
+	spec := api.NewPlayer(t, "Spec")
+	g, err := b.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl: &monarchv1.TimeControl{InitialSeconds: 180}, PreferredColor: monarchv1.Color_COLOR_WHITE,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joiner.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Msg.Game.Code})); err != nil {
+		t.Fatal(err)
+	}
+	gid := g.Msg.Game.Id
+	gameMsg := sendChat(t, b, "game:"+gid, "in game")
+	globalMsg := sendChat(t, b, "global", "in lobby")
+	file := func(p *testenv.Player, msg, game string) (*monarchv1.ReportPlayerResponse, error) {
+		res, err := p.Report.ReportPlayer(ctx, connect.NewRequest(&monarchv1.ReportPlayerRequest{
+			UserId: b.ID.String(), Reason: monarchv1.ReportReason_REPORT_REASON_ABUSE, ChatMessageId: msg, GameId: game,
+		}))
+		if err != nil {
+			return nil, err
+		}
+		return res.Msg, nil
+	}
+	// a lobby message cannot carry a game; a game message cannot name another
+	_, err = file(spec, globalMsg, gid)
+	wantErr(t, err, connect.CodeInvalidArgument, apperr.MsgInvalidInput)
+	_, err = file(spec, gameMsg, uuid.NewString())
+	if err == nil {
+		t.Fatal("mismatched game accepted")
+	}
+	// without game_id the game comes from the channel
+	res, err := file(spec, gameMsg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := api.Env.Pool.QueryRow(ctx, `SELECT game_id::text FROM reports WHERE id = $1`, res.ReportId).Scan(&stored); err != nil || stored != gid {
+		t.Fatalf("game_id = %q, %v; want %s", stored, err, gid)
+	}
+	// an explicit matching game_id is fine
+	if _, err := file(joiner, gameMsg, gid); err != nil {
+		t.Fatal(err)
+	}
+}

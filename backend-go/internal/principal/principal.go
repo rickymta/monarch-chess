@@ -19,6 +19,20 @@ const (
 	RoleAdmin     Role = "admin"
 )
 
+// Rank orders roles for authorization: admin > moderator > player > unknown.
+// Every staff hierarchy check (admin console, chat mute) uses it.
+func Rank(r Role) int {
+	switch r {
+	case RoleAdmin:
+		return 3
+	case RoleModerator:
+		return 2
+	case RolePlayer:
+		return 1
+	}
+	return 0
+}
+
 // Scope names the app a session belongs to: the web app or the admin app.
 type Scope string
 

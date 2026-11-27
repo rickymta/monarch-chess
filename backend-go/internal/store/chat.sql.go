@@ -139,26 +139,48 @@ func (q *Queries) DeleteChatMute(ctx context.Context, userID pgtype.UUID) error 
 	return err
 }
 
-const deleteOldChatMessages = `-- name: DeleteOldChatMessages :execrows
+const deleteOldGameChatMessages = `-- name: DeleteOldGameChatMessages :execrows
 DELETE FROM chat_messages
 WHERE id IN (
     SELECT c.id FROM chat_messages c
-    WHERE c.created_at < $1 AND (c.channel = 'global') = $2::boolean
+    WHERE c.channel <> 'global' AND c.created_at < $1
     ORDER BY c.created_at
-    LIMIT $3
+    LIMIT $2
 )
 `
 
-type DeleteOldChatMessagesParams struct {
+type DeleteOldGameChatMessagesParams struct {
 	Before    pgtype.Timestamptz
-	IsGlobal  bool
 	BatchSize int32
 }
 
-// One janitor batch: global messages (is_global) or game messages older than
-// the cutoff.
-func (q *Queries) DeleteOldChatMessages(ctx context.Context, arg DeleteOldChatMessagesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldChatMessages, arg.Before, arg.IsGlobal, arg.BatchSize)
+// One janitor batch of expired game messages.
+func (q *Queries) DeleteOldGameChatMessages(ctx context.Context, arg DeleteOldGameChatMessagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldGameChatMessages, arg.Before, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteOldGlobalChatMessages = `-- name: DeleteOldGlobalChatMessages :execrows
+DELETE FROM chat_messages
+WHERE id IN (
+    SELECT c.id FROM chat_messages c
+    WHERE c.channel = 'global' AND c.created_at < $1
+    ORDER BY c.created_at
+    LIMIT $2
+)
+`
+
+type DeleteOldGlobalChatMessagesParams struct {
+	Before    pgtype.Timestamptz
+	BatchSize int32
+}
+
+// One janitor batch of expired lobby messages (uses the channel index).
+func (q *Queries) DeleteOldGlobalChatMessages(ctx context.Context, arg DeleteOldGlobalChatMessagesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldGlobalChatMessages, arg.Before, arg.BatchSize)
 	if err != nil {
 		return 0, err
 	}
@@ -209,7 +231,10 @@ func (q *Queries) GetChatMute(ctx context.Context, arg GetChatMuteParams) (ChatM
 
 const insertChatMessage = `-- name: InsertChatMessage :one
 INSERT INTO chat_messages (id, channel, user_id, body, created_at)
-VALUES ($1, $2, $3, $4, $5)
+SELECT $1::uuid, $2::text, $3::uuid, $4::text, $5::timestamptz
+WHERE NOT EXISTS (
+    SELECT 1 FROM chat_mutes m WHERE m.user_id = $3::uuid AND m.muted_until > $5::timestamptz
+)
 RETURNING id, channel, user_id, body, created_at, deleted_at, deleted_by
 `
 
@@ -221,6 +246,8 @@ type InsertChatMessageParams struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+// Inserts only while the sender has no active mute (no row = muted), so a mute
+// that lands between the service's check and this insert still wins.
 func (q *Queries) InsertChatMessage(ctx context.Context, arg InsertChatMessageParams) (ChatMessage, error) {
 	row := q.db.QueryRow(ctx, insertChatMessage,
 		arg.ID,

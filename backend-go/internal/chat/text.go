@@ -19,21 +19,26 @@ var (
 	ErrTooLong = errors.New("chat: message too long")
 )
 
-// Normalize prepares a message body: NFC form, control characters, newlines
-// and tabs become spaces, runs of whitespace collapse to one space, the ends
-// are trimmed, and invisible direction overrides and zero-width spaces are
-// dropped. An empty result is ErrEmpty; more than MaxBodyRunes characters is
+// Normalize prepares a message body: invisible format characters are dropped,
+// then NFC form; control characters, newlines, tabs and blank-looking letters
+// become spaces, runs of whitespace collapse to one space, and the ends are
+// trimmed. An empty result is ErrEmpty; more than MaxBodyRunes characters is
 // ErrTooLong.
 func Normalize(s string) (string, error) {
-	s = norm.NFC.String(s)
+	var pre strings.Builder
+	pre.Grow(len(s))
+	for _, r := range s {
+		if r != utf8.RuneError && !isInvisible(r) {
+			pre.WriteRune(r)
+		}
+	}
+	s = norm.NFC.String(pre.String())
 	var b strings.Builder
 	b.Grow(len(s))
 	space := true // true at the start so leading whitespace is dropped
 	for _, r := range s {
 		switch {
-		case r == utf8.RuneError, isInvisible(r):
-			continue
-		case unicode.IsControl(r) || unicode.IsSpace(r):
+		case unicode.IsControl(r) || unicode.IsSpace(r) || isBlankLetter(r):
 			if !space {
 				b.WriteByte(' ')
 				space = true
@@ -53,15 +58,19 @@ func Normalize(s string) (string, error) {
 	return out, nil
 }
 
-// isInvisible reports formatting characters that only hide or reorder text:
-// zero-width space, bidi embeddings/overrides/isolates, BOM.
+// isInvisible reports format characters (category Cf) that hide or reorder
+// text: zero-width spaces and non-joiners, soft hyphen, word joiners, LRM/RLM,
+// ALM, bidi controls, BOM, tag characters. The zero-width joiner stays so
+// emoji sequences survive.
 func isInvisible(r rune) bool {
-	switch {
-	case r == 0x200B, r == 0xFEFF:
-		return true
-	case r >= 0x202A && r <= 0x202E:
-		return true
-	case r >= 0x2066 && r <= 0x2069:
+	return r != 0x200D && unicode.Is(unicode.Cf, r)
+}
+
+// isBlankLetter reports letters that render as nothing (Hangul fillers, the
+// braille blank); they count as whitespace so they cannot fake a message.
+func isBlankLetter(r rune) bool {
+	switch r {
+	case 0x3164, 0x2800, 0x115F, 0x1160, 0xFFA0:
 		return true
 	}
 	return false
@@ -75,7 +84,7 @@ type Filter struct{ words [][]rune }
 func NewFilter(words []string) *Filter {
 	f := &Filter{}
 	for _, w := range words {
-		if r := lowerRunes(strings.TrimSpace(w)); len(r) > 0 {
+		if r := lowerRunes(strings.TrimSpace(norm.NFC.String(w))); len(r) > 0 {
 			f.words = append(f.words, r)
 		}
 	}

@@ -58,6 +58,8 @@ type ctlMessage struct {
 	SessionID string `json:"session_id,omitempty"`
 	Topic     string `json:"topic,omitempty"`
 	ConnID    string `json:"conn_id,omitempty"`
+	// KeepUserIDs are users whose connections keep the topic on unwatch_topic.
+	KeepUserIDs []string `json:"keep_user_ids,omitempty"`
 }
 
 const (

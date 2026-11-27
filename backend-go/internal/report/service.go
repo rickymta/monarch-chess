@@ -123,6 +123,16 @@ func (s *Service) ReportPlayer(ctx context.Context, req *connect.Request[monarch
 			}
 			return nil, s.internal(err)
 		}
+		// A game message ties the report to that game (and must agree with an
+		// explicit game_id); a lobby message cannot carry a game.
+		if cg, isGame := chat.GameOf(msg.Channel); isGame {
+			if gameID.Valid && gameID.Bytes != cg {
+				return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgInvalidInput)
+			}
+			gameID = pgtype.UUID{Bytes: cg, Valid: true}
+		} else if gameID.Valid {
+			return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgInvalidInput)
+		}
 		chatID = msg.ID
 		chatBody = pgtype.Text{String: msg.Body, Valid: true}
 	}

@@ -40,8 +40,11 @@ ALTER TABLE users ADD COLUMN loadout_nameplate text REFERENCES catalog_items(id)
 -- moderated or cleaned up.
 ALTER TABLE reports ADD COLUMN chat_message_id uuid REFERENCES chat_messages(id) ON DELETE SET NULL;
 ALTER TABLE reports ADD COLUMN chat_body text CHECK (char_length(chat_body) <= 200);
+-- The janitor deletes messages; ON DELETE SET NULL looks reports up by this column.
+CREATE INDEX reports_chat_message_idx ON reports(chat_message_id) WHERE chat_message_id IS NOT NULL;
 
 -- +goose Down
+DROP INDEX reports_chat_message_idx;
 ALTER TABLE reports DROP COLUMN chat_body;
 ALTER TABLE reports DROP COLUMN chat_message_id;
 ALTER TABLE users DROP COLUMN loadout_nameplate;

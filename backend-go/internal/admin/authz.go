@@ -65,18 +65,6 @@ var Procedures = map[string]principal.Role{
 	monarchv1connect.AdminProgressionServiceRetryOutboxProcedure: principal.RoleAdmin,
 }
 
-func rank(r principal.Role) int {
-	switch r {
-	case principal.RoleAdmin:
-		return 3
-	case principal.RoleModerator:
-		return 2
-	case principal.RolePlayer:
-		return 1
-	}
-	return 0
-}
-
 // NewInterceptor enforces Procedures on every /monarch.v1.Admin* RPC and
 // stamps the caller's IP on the context for audit.Record. It must run after
 // the authentication interceptor.
@@ -99,7 +87,7 @@ func (i *interceptor) authorize(ctx context.Context, spec connect.Spec, peer con
 		return ctx, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
 	min, known := Procedures[spec.Procedure]
-	if !known || rank(p.Role) < rank(min) {
+	if !known || principal.Rank(p.Role) < principal.Rank(min) {
 		return ctx, apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)
 	}
 	return audit.WithIP(ctx, ratelimit.ClientIP(peer.Addr, header, i.trusted)), nil

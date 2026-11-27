@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"golang.org/x/text/unicode/norm"
 
 	"monarch/backend/internal/store"
 )
@@ -88,6 +89,9 @@ var DefaultChatBannedWords = []string{
 	"đm", "đmm", "đcm", "vcl", "vkl", "vl", "clgt", "địt", "đụ", "lồn", "buồi", "cặc", "đéo",
 	"fuck", "fucking", "shit", "bitch",
 }
+
+// MaxChatRetentionDays bounds the chat retention settings (ten years).
+const MaxChatRetentionDays = 3650
 
 // Limits of the chat_banned_words setting.
 const (
@@ -168,7 +172,7 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 		}
 		out := make([]string, 0, len(in))
 		for _, w := range in {
-			w = strings.ToLower(strings.TrimSpace(w))
+			w = strings.ToLower(strings.TrimSpace(norm.NFC.String(w)))
 			if n := utf8.RuneCountInString(w); n < 1 || n > MaxChatBannedWordLen {
 				return fmt.Errorf("a word must have 1-%d characters", MaxChatBannedWordLen)
 			}
@@ -179,8 +183,8 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 		s.ChatBannedWords = out
 		return nil
 	},
-	"chat_global_retention_days": intKey(func(s *Snapshot, n int64) { s.ChatGlobalRetentionDays = int(n) }, 1),
-	"chat_game_retention_days":   intKey(func(s *Snapshot, n int64) { s.ChatGameRetentionDays = int(n) }, 1),
+	"chat_global_retention_days": boundedIntKey(func(s *Snapshot, n int64) { s.ChatGlobalRetentionDays = int(n) }, 1, MaxChatRetentionDays),
+	"chat_game_retention_days":   boundedIntKey(func(s *Snapshot, n int64) { s.ChatGameRetentionDays = int(n) }, 1, MaxChatRetentionDays),
 	"maintenance": func(s *Snapshot, raw json.RawMessage) error {
 		var in struct {
 			Enabled *bool   `json:"enabled"`
@@ -268,6 +272,11 @@ func rewardItemIDs(s Snapshot) []string {
 
 // intKey builds a parser for an integer setting with a lower bound.
 func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessage) error {
+	return boundedIntKey(set, min, 1<<31)
+}
+
+// boundedIntKey builds a parser for an integer setting within [min, max].
+func boundedIntKey(set func(*Snapshot, int64), min, max int64) func(*Snapshot, json.RawMessage) error {
 	return func(s *Snapshot, raw json.RawMessage) error {
 		var p *int64
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -277,7 +286,7 @@ func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessa
 			return fmt.Errorf("null value")
 		}
 		n := *p
-		if n < min || n > 1<<31 {
+		if n < min || n > max {
 			return fmt.Errorf("out of range: %d", n)
 		}
 		set(s, n)

@@ -2,16 +2,21 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/chat"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
@@ -478,3 +483,65 @@ func TestChatConstants(t *testing.T) {
 		t.Fatal("chat constants changed")
 	}
 }
+
+func TestSpectatorsLoseGameChatWhenGameEnds(t *testing.T) {
+	api := start(t)
+	a, b, c := api.NewPlayer(t, "Alice"), api.NewPlayer(t, "Bob"), api.NewPlayer(t, "Carol")
+	gid := startGame(t, a, b)
+	ch := gameChannel(gid)
+	wsA, wsB, wsC, wsG := a.Dial(t), b.Dial(t), c.Dial(t), api.Guest().Dial(t)
+	for _, tc := range []struct {
+		ws *testenv.WS
+		cl interface {
+			SubscribeChannel(context.Context, *connect.Request[monarchv1.SubscribeChannelRequest]) (*connect.Response[monarchv1.SubscribeChannelResponse], error)
+		}
+	}{{wsA, a.Chat}, {wsB, b.Chat}, {wsC, c.Chat}, {wsG, api.Guest().Chat}} {
+		if err := subscribe(tc.cl, tc.ws.ConnID, ch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	mustSend(t, a, ch, "during")
+	for _, ws := range []*testenv.WS{wsA, wsB, wsC, wsG} {
+		ws.WaitFor(t, isPosted)
+	}
+	if _, err := a.Game.Abort(ctx, connect.NewRequest(&monarchv1.AbortRequest{GameId: gid})); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(700 * time.Millisecond) // the unwatch is applied asynchronously by the hubs
+	// players may still say gg inside the window; spectators hear nothing
+	mustSend(t, b, ch, "gg")
+	wsA.WaitFor(t, isPosted)
+	wsB.WaitFor(t, isPosted)
+	for name, ws := range map[string]*testenv.WS{"spectator": wsC, "guest": wsG} {
+		for _, ev := range ws.Drain(700 * time.Millisecond) {
+			if isPosted(ev) {
+				t.Fatalf("%s got chat after the game ended: %+v", name, ev)
+			}
+		}
+	}
+}
+
+func TestInsertRefusesMutedSender(t *testing.T) {
+	api := start(t)
+	a := api.NewPlayer(t, "Alice")
+	now := time.Now().UTC()
+	if _, err := api.Env.Pool.Exec(ctx, `INSERT INTO chat_mutes(user_id, muted_until, created_at) VALUES ($1, $2, $3)`, a.ID, now.Add(time.Hour), now); err != nil {
+		t.Fatal(err)
+	}
+	// the conditional insert is the last line of defence against a mute that
+	// lands after the service checked
+	_, err := api.Env.Queries.InsertChatMessage(ctx, store.InsertChatMessageParams{
+		ID: pgUUID(uuid.New()), Channel: "global", UserID: pgUUID(a.ID), Body: "x", CreatedAt: pgTime(now),
+	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("insert while muted: %v", err)
+	}
+	if n := countRows(t, api, `SELECT count(*) FROM chat_messages`); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+}
+
+func pgUUID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

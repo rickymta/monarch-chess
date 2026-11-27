@@ -72,6 +72,10 @@ func (j *Janitor) Run(ctx context.Context) error {
 	}
 }
 
+// clampDays keeps a retention inside the settings bounds, so a bad value can
+// never push the cutoff out of range and delete everything.
+func clampDays(d int) int { return min(max(d, 1), settings.MaxChatRetentionDays) }
+
 // Tick deletes global messages older than chat_global_retention_days and game
 // messages older than chat_game_retention_days, in batches. A janitor that
 // does not hold the leader lock returns nil at once.
@@ -87,14 +91,17 @@ func (j *Janitor) Tick(ctx context.Context) error {
 	}
 	now := j.d.Now().UTC()
 	for _, c := range []struct {
-		global bool
 		days   int
-	}{{true, snap.ChatGlobalRetentionDays}, {false, snap.ChatGameRetentionDays}} {
-		cutoff := now.AddDate(0, 0, -c.days)
+		delete func(context.Context, store.DeleteOldGlobalChatMessagesParams) (int64, error)
+	}{
+		{snap.ChatGlobalRetentionDays, j.d.Queries.DeleteOldGlobalChatMessages},
+		{snap.ChatGameRetentionDays, func(ctx context.Context, a store.DeleteOldGlobalChatMessagesParams) (int64, error) {
+			return j.d.Queries.DeleteOldGameChatMessages(ctx, store.DeleteOldGameChatMessagesParams(a))
+		}},
+	} {
+		cutoff := now.AddDate(0, 0, -clampDays(c.days))
 		for {
-			n, err := j.d.Queries.DeleteOldChatMessages(ctx, store.DeleteOldChatMessagesParams{
-				Before: pgTime(cutoff), IsGlobal: c.global, BatchSize: janitorBatch,
-			})
+			n, err := c.delete(ctx, store.DeleteOldGlobalChatMessagesParams{Before: pgTime(cutoff), BatchSize: janitorBatch})
 			if err != nil {
 				return fmt.Errorf("delete old chat messages: %w", err)
 			}

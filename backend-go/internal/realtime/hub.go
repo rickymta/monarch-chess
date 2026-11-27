@@ -240,7 +240,7 @@ func (h *Hub) handleControl(payload string) {
 		h.handleWatch(m)
 		return
 	case ctlUnwatchTopic:
-		h.unwatchTopic(m.Topic)
+		h.unwatchTopic(m.Topic, m.KeepUserIDs)
 		return
 	default:
 		return
@@ -344,16 +344,23 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 // unwatchTopic removes topic from the spectator set of every connection on
 // this instance, so a finished game stops using watch slots and its Redis
 // subscription. Connections that also play the game keep the topic.
-func (h *Hub) unwatchTopic(topic string) {
-	if !strings.HasPrefix(topic, watchTopicPrefix) {
+// Chat topics are accepted too; connections of the users in keep stay on them.
+func (h *Hub) unwatchTopic(topic string, keep []string) {
+	if !strings.HasPrefix(topic, watchTopicPrefix) && !strings.HasPrefix(topic, chatTopicPrefix) {
 		return
+	}
+	keepSet := make(map[uuid.UUID]bool, len(keep))
+	for _, s := range keep {
+		if id, err := uuid.Parse(s); err == nil {
+			keepSet[id] = true
+		}
 	}
 	h.subMu.Lock()
 	defer h.subMu.Unlock()
 	h.mu.Lock()
 	unsubscribe := false
 	for c := range h.all {
-		if _, ok := c.watched[topic]; !ok {
+		if _, ok := c.watched[topic]; !ok || (c.userID != uuid.Nil && keepSet[c.userID]) {
 			continue
 		}
 		delete(c.watched, topic)

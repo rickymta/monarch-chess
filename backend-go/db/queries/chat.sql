@@ -1,6 +1,11 @@
 -- name: InsertChatMessage :one
+-- Inserts only while the sender has no active mute (no row = muted), so a mute
+-- that lands between the service's check and this insert still wins.
 INSERT INTO chat_messages (id, channel, user_id, body, created_at)
-VALUES (@id, @channel, @user_id, @body, @created_at)
+SELECT @id::uuid, @channel::text, @user_id::uuid, @body::text, @created_at::timestamptz
+WHERE NOT EXISTS (
+    SELECT 1 FROM chat_mutes m WHERE m.user_id = @user_id::uuid AND m.muted_until > @created_at::timestamptz
+)
 RETURNING *;
 
 -- name: ListChatHistory :many
@@ -66,13 +71,22 @@ WHERE (sqlc.narg('channel')::text IS NULL OR m.channel = sqlc.narg('channel')::t
   AND (sqlc.narg('user_id')::uuid IS NULL OR m.user_id = sqlc.narg('user_id')::uuid)
   AND (@include_deleted::boolean OR m.deleted_at IS NULL);
 
--- name: DeleteOldChatMessages :execrows
--- One janitor batch: global messages (is_global) or game messages older than
--- the cutoff.
+-- name: DeleteOldGlobalChatMessages :execrows
+-- One janitor batch of expired lobby messages (uses the channel index).
 DELETE FROM chat_messages
 WHERE id IN (
     SELECT c.id FROM chat_messages c
-    WHERE c.created_at < @before AND (c.channel = 'global') = @is_global::boolean
+    WHERE c.channel = 'global' AND c.created_at < @before
+    ORDER BY c.created_at
+    LIMIT @batch_size
+);
+
+-- name: DeleteOldGameChatMessages :execrows
+-- One janitor batch of expired game messages.
+DELETE FROM chat_messages
+WHERE id IN (
+    SELECT c.id FROM chat_messages c
+    WHERE c.channel <> 'global' AND c.created_at < @before
     ORDER BY c.created_at
     LIMIT @batch_size
 );

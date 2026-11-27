@@ -146,6 +146,13 @@ func authorizeSend(ctx context.Context, q *store.Queries, ch channel, who uuid.U
 	return notAllowed()
 }
 
+// GameOf returns the game id of a game channel; ok is false for "global" and
+// malformed names.
+func GameOf(channelName string) (id uuid.UUID, ok bool) {
+	ch, ok := parseChannel(channelName)
+	return ch.gameID, ok && ch.isGame()
+}
+
 // CanRead reports (as a Connect error) whether who may read the named channel;
 // the report service uses it before accepting a chat message report.
 func CanRead(ctx context.Context, q *store.Queries, channelName string, who uuid.UUID) error {
@@ -232,6 +239,18 @@ func (s *Service) ListMessages(ctx context.Context, req *connect.Request[monarch
 	return connect.NewResponse(&monarchv1.ListMessagesResponse{Messages: out}), nil
 }
 
+// checkMute returns the muted error while the user has an active mute.
+func (s *Service) checkMute(ctx context.Context, user uuid.UUID, now time.Time) error {
+	mute, err := s.d.Queries.GetChatMute(ctx, store.GetChatMuteParams{UserID: pgUUID(user), Now: pgTime(now)})
+	if err == nil {
+		return s.mutedError(mute.MutedUntil.Time)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return s.internal(err)
+	}
+	return nil
+}
+
 func (s *Service) mutedError(until time.Time) error {
 	return apperr.New(connect.CodePermissionDenied, fmt.Sprintf(apperr.MsgChatMutedFmt, until.In(vietnamTime).Format("15:04 02/01/2006")))
 }
@@ -263,12 +282,8 @@ func (s *Service) SendMessage(ctx context.Context, req *connect.Request[monarchv
 	if err := authorizeSend(ctx, q, ch, p.UserID, now); err != nil {
 		return nil, s.wrap(err)
 	}
-	mute, err := q.GetChatMute(ctx, store.GetChatMuteParams{UserID: pgUUID(p.UserID), Now: pgTime(now)})
-	if err == nil {
-		return nil, s.mutedError(mute.MutedUntil.Time)
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, s.internal(err)
+	if err := s.checkMute(ctx, p.UserID, now); err != nil {
+		return nil, err
 	}
 	body, err := Normalize(req.Msg.GetBody())
 	switch {
@@ -282,17 +297,27 @@ func (s *Service) SendMessage(ctx context.Context, req *connect.Request[monarchv
 		return nil, s.internal(err)
 	}
 	body = filter.Mask(body)
+	// Everything that can fail is loaded before the insert, so a failure
+	// cannot leave a stored message that was never delivered (and that the
+	// client would send again).
+	items, err := q.ListDefaultItems(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	// The insert itself refuses a sender muted in the meantime.
 	row, err := q.InsertChatMessage(ctx, store.InsertChatMessageParams{
 		ID: pgUUID(id), Channel: ch.name, UserID: pgUUID(p.UserID), Body: body, CreatedAt: pgTime(now),
 	})
-	if err != nil {
-		return nil, s.internal(err)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if err := s.checkMute(ctx, p.UserID, now); err != nil {
+			return nil, err
+		}
+		return nil, apperr.New(connect.CodePermissionDenied, apperr.MsgChatNotAllowed)
 	}
-	items, err := q.ListDefaultItems(ctx)
 	if err != nil {
 		return nil, s.internal(err)
 	}

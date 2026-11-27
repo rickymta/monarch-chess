@@ -284,26 +284,14 @@ func muteState(t pgtype.Timestamptz) muteAudit {
 	return muteAudit{MutedUntil: &v}
 }
 
-func roleRank(r principal.Role) int {
-	switch r {
-	case principal.RoleAdmin:
-		return 3
-	case principal.RoleModerator:
-		return 2
-	case principal.RolePlayer:
-		return 1
-	}
-	return 0
-}
-
-// canActOn is the staff hierarchy of admin/users_write.go (kept in sync; the
-// admin package cannot be imported here without a cycle): nobody acts on
-// themselves, and only on users whose role is strictly lower than their own.
+// canActOn is the staff hierarchy of admin/users_write.go (the admin package
+// cannot be imported here without a cycle; both use principal.Rank): nobody
+// acts on themselves, and only on users whose role is strictly lower.
 func canActOn(actor principal.Principal, target store.User) error {
 	if target.ID.Bytes == actor.UserID {
 		return apperr.New(connect.CodeFailedPrecondition, apperr.MsgCannotActOnSelf)
 	}
-	if roleRank(principal.Role(target.Role)) >= roleRank(actor.Role) {
+	if principal.Rank(principal.Role(target.Role)) >= principal.Rank(actor.Role) {
 		return apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)
 	}
 	return nil
@@ -362,7 +350,7 @@ func (s *AdminService) MuteUser(ctx context.Context, req *connect.Request[monarc
 			return err
 		}
 		return audit.Record(ctx, q, now, audit.Entry{
-			Action: audit.ActionChatMute, TargetType: audit.TargetUser, TargetID: m.GetUserId(),
+			Action: audit.ActionChatMute, TargetType: audit.TargetUser, TargetID: uuid.UUID(u.ID.Bytes).String(),
 			Before: muteState(before), After: muteState(pgTime(until)), Reason: m.GetReason(),
 		})
 	})
@@ -396,7 +384,7 @@ func (s *AdminService) UnmuteUser(ctx context.Context, req *connect.Request[mona
 			return err
 		}
 		return audit.Record(ctx, q, now, audit.Entry{
-			Action: audit.ActionChatUnmute, TargetType: audit.TargetUser, TargetID: m.GetUserId(),
+			Action: audit.ActionChatUnmute, TargetType: audit.TargetUser, TargetID: uuid.UUID(u.ID.Bytes).String(),
 			Before: muteState(cur.MutedUntil), After: muteAudit{}, Reason: m.GetReason(),
 		})
 	})

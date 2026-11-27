@@ -411,3 +411,21 @@ func TestChatSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestChatSettingsBoundsAndNFC(t *testing.T) {
+	d := settings.Defaults()
+	for _, k := range []string{"chat_global_retention_days", "chat_game_retention_days"} {
+		if _, err := settings.Validate(d, k, []byte("3650"), nil); err != nil {
+			t.Fatalf("%s 3650: %v", k, err)
+		}
+		for _, v := range []string{"3651", "2147483648", "0"} {
+			if _, err := settings.Validate(d, k, []byte(v), nil); err == nil {
+				t.Fatalf("%s %s accepted", k, v)
+			}
+		}
+	}
+	got, err := settings.Validate(d, "chat_banned_words", []byte(`["Đi\u0323t","địt"]`), nil)
+	if err != nil || !reflect.DeepEqual(got.ChatBannedWords, []string{"địt"}) {
+		t.Fatalf("decomposed word: %q %v", got.ChatBannedWords, err)
+	}
+}
