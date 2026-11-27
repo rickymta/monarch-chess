@@ -35,6 +35,7 @@ type apiConfig struct {
 	rateLimit    bool
 	preAuthLimit int // 0 = production default
 	workers      bool
+	lbTTL        time.Duration
 }
 
 // APIOption customises StartAPI.
@@ -54,6 +55,9 @@ func WithPreAuthLimit(n int) APIOption { return func(c *apiConfig) { c.preAuthLi
 // WithWorkers enables background workers (off by default; tests call a
 // worker's Tick directly for deterministic results).
 func WithWorkers() APIOption { return func(c *apiConfig) { c.workers = true } }
+
+// WithLeaderboardTTL shortens the leaderboard cache TTL.
+func WithLeaderboardTTL(d time.Duration) APIOption { return func(c *apiConfig) { c.lbTTL = d } }
 
 // StartAPI serves the handler built by app.New on an httptest server and
 // stops it when the test ends.
@@ -89,6 +93,7 @@ func startOne(t *testing.T, env *Env, opts []APIOption) *API {
 		Log:            slog.New(slog.NewTextHandler(io.Discard, nil)),
 		RateLimit:      cfg.rateLimit,
 		DisableWorkers: !cfg.workers,
+		LeaderboardTTL: cfg.lbTTL,
 	}
 	if cfg.preAuthLimit > 0 {
 		ao.PreAuthRule = &ratelimit.Rule{Name: "preauth", Limit: cfg.preAuthLimit, Window: time.Minute}
@@ -115,9 +120,11 @@ func (a *API) NewClient() *http.Client {
 
 // Guest is an anonymous visitor: Connect clients without cookies.
 type Guest struct {
-	HTTP     *http.Client
-	Realtime monarchv1connect.RealtimeServiceClient
-	System   monarchv1connect.SystemServiceClient
+	HTTP        *http.Client
+	Game        monarchv1connect.GameServiceClient
+	Leaderboard monarchv1connect.LeaderboardServiceClient
+	Realtime    monarchv1connect.RealtimeServiceClient
+	System      monarchv1connect.SystemServiceClient
 }
 
 // Guest returns clients that carry no session cookie. Later tasks add the
@@ -125,7 +132,9 @@ type Guest struct {
 func (a *API) Guest() *Guest {
 	hc := &http.Client{Transport: originRT{}}
 	return &Guest{
-		HTTP: hc, Realtime: monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
-		System: monarchv1connect.NewSystemServiceClient(hc, a.URL),
+		HTTP: hc, Game: monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
+		Realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		System:      monarchv1connect.NewSystemServiceClient(hc, a.URL),
 	}
 }

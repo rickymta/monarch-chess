@@ -20,6 +20,7 @@ import (
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/leaderboard"
 	"monarch/backend/internal/matchmaking"
 	"monarch/backend/internal/platform/leader"
 	"monarch/backend/internal/platform/mail"
@@ -61,6 +62,8 @@ type Options struct {
 	PreAuthRule *ratelimit.Rule
 	// DisableWorkers makes Run drive only the realtime hub.
 	DisableWorkers bool
+	// LeaderboardTTL overrides the leaderboard cache TTL (0 = 60 s).
+	LeaderboardTTL time.Duration
 }
 
 // App is the wired application.
@@ -162,6 +165,7 @@ func New(o Options) (*App, error) {
 		Auth:         authSvc,
 		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
 		Matchmaking:  matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
+		Leaderboard:  leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
 		Season:       progression.NewSeasonService(progDeps),
 		System:       system.NewService(settingsStore, o.Log),
 		Game:         gameSvc,

@@ -2,9 +2,10 @@
 // @generated from file monarch/v1/leaderboard.proto (package monarch.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { PageInfo, PageRequest, RatingCategory, UserSummary } from "./common_pb.js";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
+import type { PageInfo, PageRequest, RankTier, RatingCategory, UserSummary } from "./common_pb.js";
 import { file_monarch_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/leaderboard.proto.
  */
 export const file_monarch_v1_leaderboard: GenFile = /*@__PURE__*/
-  fileDesc("Chxtb25hcmNoL3YxL2xlYWRlcmJvYXJkLnByb3RvEgptb25hcmNoLnYxImYKEExlYWRlcmJvYXJkRW50cnkSDAoEcmFuaxgBIAEoDRIlCgR1c2VyGAIgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIOCgZyYXRpbmcYAyABKAUSDQoFZ2FtZXMYBCABKA0ibAoVR2V0TGVhZGVyYm9hcmRSZXF1ZXN0EiwKCGNhdGVnb3J5GAEgASgOMhoubW9uYXJjaC52MS5SYXRpbmdDYXRlZ29yeRIlCgRwYWdlGAIgASgLMhcubW9uYXJjaC52MS5QYWdlUmVxdWVzdCJrChZHZXRMZWFkZXJib2FyZFJlc3BvbnNlEi0KB2VudHJpZXMYASADKAsyHC5tb25hcmNoLnYxLkxlYWRlcmJvYXJkRW50cnkSIgoEcGFnZRgCIAEoCzIULm1vbmFyY2gudjEuUGFnZUluZm8ybQoSTGVhZGVyYm9hcmRTZXJ2aWNlElcKDkdldExlYWRlcmJvYXJkEiEubW9uYXJjaC52MS5HZXRMZWFkZXJib2FyZFJlcXVlc3QaIi5tb25hcmNoLnYxLkdldExlYWRlcmJvYXJkUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_monarch_v1_common]);
+  fileDesc("Chxtb25hcmNoL3YxL2xlYWRlcmJvYXJkLnByb3RvEgptb25hcmNoLnYxIrEBChBMZWFkZXJib2FyZEVudHJ5EgwKBHJhbmsYASABKA0SJQoEdXNlchgCIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSDgoGcmF0aW5nGAMgASgFEg0KBWdhbWVzGAQgASgNEiIKBHRpZXIYBSABKA4yFC5tb25hcmNoLnYxLlJhbmtUaWVyEhAKCGRpdmlzaW9uGAYgASgNEhMKC3JhbmtfcG9pbnRzGAcgASgFIqMBChVHZXRMZWFkZXJib2FyZFJlcXVlc3QSOAoIY2F0ZWdvcnkYASABKA4yGi5tb25hcmNoLnYxLlJhdGluZ0NhdGVnb3J5Qgq6SAeCAQQQASAAEiUKBHBhZ2UYAiABKAsyFy5tb25hcmNoLnYxLlBhZ2VSZXF1ZXN0EikKBGtpbmQYAyABKA4yGy5tb25hcmNoLnYxLkxlYWRlcmJvYXJkS2luZCJ+ChZHZXRMZWFkZXJib2FyZFJlc3BvbnNlEi0KB2VudHJpZXMYASADKAsyHC5tb25hcmNoLnYxLkxlYWRlcmJvYXJkRW50cnkSIgoEcGFnZRgCIAEoCzIULm1vbmFyY2gudjEuUGFnZUluZm8SEQoJc2Vhc29uX2lkGAMgASgJKm8KD0xlYWRlcmJvYXJkS2luZBIgChxMRUFERVJCT0FSRF9LSU5EX1VOU1BFQ0lGSUVEEAASGAoUTEVBREVSQk9BUkRfS0lORF9FTE8QARIgChxMRUFERVJCT0FSRF9LSU5EX1NFQVNPTl9SQU5LEAIybQoSTGVhZGVyYm9hcmRTZXJ2aWNlElcKDkdldExlYWRlcmJvYXJkEiEubW9uYXJjaC52MS5HZXRMZWFkZXJib2FyZFJlcXVlc3QaIi5tb25hcmNoLnYxLkdldExlYWRlcmJvYXJkUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.LeaderboardEntry
@@ -29,6 +30,8 @@ export type LeaderboardEntry = Message<"monarch.v1.LeaderboardEntry"> & {
   user?: UserSummary | undefined;
 
   /**
+   * Elo rating; 0 on the season leaderboard.
+   *
    * @generated from field: int32 rating = 3;
    */
   rating: number;
@@ -37,6 +40,23 @@ export type LeaderboardEntry = Message<"monarch.v1.LeaderboardEntry"> & {
    * @generated from field: uint32 games = 4;
    */
   games: number;
+
+  /**
+   * Season leaderboard only.
+   *
+   * @generated from field: monarch.v1.RankTier tier = 5;
+   */
+  tier: RankTier;
+
+  /**
+   * @generated from field: uint32 division = 6;
+   */
+  division: number;
+
+  /**
+   * @generated from field: int32 rank_points = 7;
+   */
+  rankPoints: number;
 };
 
 /**
@@ -59,6 +79,13 @@ export type GetLeaderboardRequest = Message<"monarch.v1.GetLeaderboardRequest"> 
    * @generated from field: monarch.v1.PageRequest page = 2;
    */
   page?: PageRequest | undefined;
+
+  /**
+   * UNSPECIFIED is treated as ELO.
+   *
+   * @generated from field: monarch.v1.LeaderboardKind kind = 3;
+   */
+  kind: LeaderboardKind;
 };
 
 /**
@@ -81,6 +108,13 @@ export type GetLeaderboardResponse = Message<"monarch.v1.GetLeaderboardResponse"
    * @generated from field: monarch.v1.PageInfo page = 2;
    */
   page?: PageInfo | undefined;
+
+  /**
+   * Set on the season leaderboard.
+   *
+   * @generated from field: string season_id = 3;
+   */
+  seasonId: string;
 };
 
 /**
@@ -89,6 +123,32 @@ export type GetLeaderboardResponse = Message<"monarch.v1.GetLeaderboardResponse"
  */
 export const GetLeaderboardResponseSchema: GenMessage<GetLeaderboardResponse> = /*@__PURE__*/
   messageDesc(file_monarch_v1_leaderboard, 2);
+
+/**
+ * @generated from enum monarch.v1.LeaderboardKind
+ */
+export enum LeaderboardKind {
+  /**
+   * @generated from enum value: LEADERBOARD_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: LEADERBOARD_KIND_ELO = 1;
+   */
+  ELO = 1,
+
+  /**
+   * @generated from enum value: LEADERBOARD_KIND_SEASON_RANK = 2;
+   */
+  SEASON_RANK = 2,
+}
+
+/**
+ * Describes the enum monarch.v1.LeaderboardKind.
+ */
+export const LeaderboardKindSchema: GenEnum<LeaderboardKind> = /*@__PURE__*/
+  enumDesc(file_monarch_v1_leaderboard, 0);
 
 /**
  * @generated from service monarch.v1.LeaderboardService

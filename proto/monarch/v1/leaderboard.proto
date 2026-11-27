@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package monarch.v1;
 
+import "buf/validate/validate.proto";
 import "monarch/v1/common.proto";
 
 option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
@@ -10,19 +11,37 @@ service LeaderboardService {
   rpc GetLeaderboard(GetLeaderboardRequest) returns (GetLeaderboardResponse);
 }
 
+enum LeaderboardKind {
+  LEADERBOARD_KIND_UNSPECIFIED = 0;
+  LEADERBOARD_KIND_ELO = 1;
+  LEADERBOARD_KIND_SEASON_RANK = 2;
+}
+
 message LeaderboardEntry {
   uint32 rank = 1;
   UserSummary user = 2;
+  // Elo rating; 0 on the season leaderboard.
   int32 rating = 3;
   uint32 games = 4;
+  // Season leaderboard only.
+  RankTier tier = 5;
+  uint32 division = 6;
+  int32 rank_points = 7;
 }
 
 message GetLeaderboardRequest {
-  RatingCategory category = 1;
+  RatingCategory category = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
   PageRequest page = 2;
+  // UNSPECIFIED is treated as ELO.
+  LeaderboardKind kind = 3;
 }
 
 message GetLeaderboardResponse {
   repeated LeaderboardEntry entries = 1;
   PageInfo page = 2;
+  // Set on the season leaderboard.
+  string season_id = 3;
 }

@@ -47,6 +47,8 @@ type Deps struct {
 	Game monarchv1connect.GameServiceHandler
 	// Matchmaking serves MatchmakingService; nil mounts the Unimplemented handler.
 	Matchmaking monarchv1connect.MatchmakingServiceHandler
+	// Leaderboard serves LeaderboardService; nil mounts the Unimplemented handler.
+	Leaderboard monarchv1connect.LeaderboardServiceHandler
 	// Season serves SeasonService; nil mounts the Unimplemented handler.
 	Season monarchv1connect.SeasonServiceHandler
 	// System serves SystemService; nil mounts the Unimplemented handler.
@@ -89,7 +91,11 @@ func NewHandler(d Deps) http.Handler {
 		mmH = d.Matchmaking
 	}
 	mount(monarchv1connect.NewMatchmakingServiceHandler(mmH, opts))
-	mount(monarchv1connect.NewLeaderboardServiceHandler(monarchv1connect.UnimplementedLeaderboardServiceHandler{}, opts))
+	var lbH monarchv1connect.LeaderboardServiceHandler = monarchv1connect.UnimplementedLeaderboardServiceHandler{}
+	if d.Leaderboard != nil {
+		lbH = d.Leaderboard
+	}
+	mount(monarchv1connect.NewLeaderboardServiceHandler(lbH, opts))
 	var shopH monarchv1connect.ShopServiceHandler = monarchv1connect.UnimplementedShopServiceHandler{}
 	if d.Shop != nil {
 		shopH = d.Shop
