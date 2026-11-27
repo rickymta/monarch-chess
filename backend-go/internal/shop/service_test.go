@@ -253,3 +253,32 @@ func TestBuyRewardOnly(t *testing.T) {
 		t.Fatalf("balance = %d", bal)
 	}
 }
+
+func TestBuyFreeItem(t *testing.T) {
+	a := start(t)
+	p := a.NewPlayer(t, "Freebie")
+	var free *monarchv1.CatalogItem
+	for _, it := range catalog(t, p) {
+		if it.Price == 0 && !it.IsDefault && !it.RewardOnly {
+			free = it
+			break
+		}
+	}
+	if free == nil {
+		t.Fatal("no free non-default item in catalog")
+	}
+	p.Grant(t, 7)
+	res, err := p.Shop.Buy(context.Background(), connect.NewRequest(&monarchv1.BuyRequest{ItemId: free.Id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Msg.Item.Owned || res.Msg.Balance != 7 {
+		t.Fatalf("buy = %v", res.Msg)
+	}
+	var n int
+	if err := a.Env.Pool.QueryRow(context.Background(), `SELECT count(*) FROM point_transactions WHERE user_id=$1 AND reason='purchase'`, p.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("purchase ledger rows = %d, %v", n, err)
+	}
+	_, err = p.Shop.Buy(context.Background(), connect.NewRequest(&monarchv1.BuyRequest{ItemId: free.Id}))
+	wantCode(t, err, connect.CodeAlreadyExists, apperr.MsgItemOwned)
+}

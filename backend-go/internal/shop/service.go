@@ -133,14 +133,20 @@ func (s *Service) Buy(ctx context.Context, req *connect.Request[monarchv1.BuyReq
 	}); err != nil {
 		return nil, s.internal(err)
 	}
-	balance, err = points.Apply(ctx, q, points.Entry{
-		UserID: p.UserID, Delta: -int64(item.Price), Reason: points.ReasonPurchase, Ref: item.ID, Now: now,
-	})
-	if err != nil {
-		return nil, s.internal(err)
+	// The ledger rejects zero deltas, so free items only get a grant row.
+	if item.Price > 0 {
+		balance, err = points.Apply(ctx, q, points.Entry{
+			UserID: p.UserID, Delta: -int64(item.Price), Reason: points.ReasonPurchase, Ref: item.ID, Now: now,
+		})
+		if err != nil {
+			return nil, s.internal(err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, s.internal(err)
+	}
+	if item.Price == 0 {
+		return connect.NewResponse(&monarchv1.BuyResponse{Item: toProto(item, true), Balance: balance}), nil
 	}
 	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_PointsChanged{PointsChanged: &monarchv1.PointsChanged{
 		Delta: -int64(item.Price), Balance: balance, Reason: points.ReasonPurchase,

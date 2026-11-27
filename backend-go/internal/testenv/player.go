@@ -122,8 +122,10 @@ func (p *Player) Dial(t *testing.T) *WS {
 	conn.SetReadLimit(1 << 20)
 	ctx, stop := context.WithCancel(context.Background())
 	w := &WS{conn: conn, ch: make(chan *monarchv1.ServerEvent, 256), stop: stop}
+	helloCh := make(chan bool, 1)
 	go func() {
 		defer close(w.ch)
+		first := true
 		for {
 			_, b, err := conn.Read(ctx)
 			if err != nil {
@@ -131,6 +133,13 @@ func (p *Player) Dial(t *testing.T) *WS {
 			}
 			var ev monarchv1.ServerEvent
 			if protojson.Unmarshal(b, &ev) != nil {
+				continue
+			}
+			if first {
+				// hello is released only after the server confirmed its
+				// subscriptions, so it is the sync point for Dial.
+				first = false
+				helloCh <- ev.GetHello() != nil
 				continue
 			}
 			if ev.GetHello() != nil {
@@ -144,6 +153,14 @@ func (p *Player) Dial(t *testing.T) *WS {
 		}
 	}()
 	t.Cleanup(w.Close)
+	select {
+	case ok := <-helloCh:
+		if !ok {
+			t.Fatal("testenv: first websocket frame was not hello")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("testenv: timed out waiting for hello")
+	}
 	return w
 }
 
