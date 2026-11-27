@@ -344,3 +344,30 @@ func TestQueueStatusPeriodic(t *testing.T) {
 func tcSettings(i, inc uint32) settings.TimeControl {
 	return settings.TimeControl{InitialSeconds: i, IncrementSeconds: inc}
 }
+
+func TestTickCancelledAfterClaimKeepsPair(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "Alice")
+	b := api.NewPlayer(t, "Bob")
+	a.Dial(t)
+	b.Dial(t)
+	for _, p := range []*testenv.Player{a, b} {
+		if err := join(p, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	api.App.Matchmaker.SetAfterClaimForTest(cancel) // shutdown right after Claim
+	_ = api.App.Matchmaker.Tick(ctx)
+	ga, gb := activeGame(t, a), activeGame(t, b)
+	if ga == "" || ga != gb {
+		// Otherwise both must be back in the queue; never silently gone.
+		if !queued(t, api, a) || !queued(t, api, b) {
+			t.Fatalf("pair lost: a game %q (queued %v), b game %q (queued %v)", ga, queued(t, api, a), gb, queued(t, api, b))
+		}
+	}
+	if ga == "" && !queued(t, api, a) {
+		t.Fatal("a neither in a game nor queued")
+	}
+}

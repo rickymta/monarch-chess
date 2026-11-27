@@ -48,6 +48,8 @@ type Worker struct {
 	// buckets holds floor(waited/5s) of the last QueueStatus per user. It lives
 	// in the leader's memory: a new leader starts silently and resumes next bucket.
 	buckets map[uuid.UUID]int64
+
+	afterClaim func() // test hook, called after a successful Claim
 }
 
 // NewWorker returns a Worker; interval <= 0 means 500 ms, nil Now and Log get defaults.
@@ -256,13 +258,24 @@ func (w *Worker) cooldowns(ctx context.Context, entries []Entry, now time.Time, 
 // is still eligible. It never returns an error: each outcome is logged or
 // reported to the players.
 func (w *Worker) startPair(ctx context.Context, pool Pool, a, b Entry, snap settings.Snapshot, now time.Time) {
+	// Once the pair may have left the queue, finish the job even if the tick
+	// is cancelled (shutdown): otherwise both players would vanish.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	claimed, err := w.d.Queue.Claim(ctx, pool, a.UserID, b.UserID)
 	if err != nil {
+		// The script may have run although the client saw an error; Requeue is
+		// a no-op for anyone still queued.
 		w.d.Log.Error("matchmaking claim", "err", err)
+		w.requeue(ctx, pool, a)
+		w.requeue(ctx, pool, b)
 		return
 	}
 	if !claimed {
 		return // another worker or a leave got there first
+	}
+	if w.afterClaim != nil {
+		w.afterClaim()
 	}
 	_, err = w.d.Game.StartMatch(ctx, game.MatchRequest{A: a.UserID, B: b.UserID, TC: pool.TC, Rated: pool.Rated}, snap)
 	var un game.ErrUnavailable
@@ -298,5 +311,7 @@ func (w *Worker) startPair(ctx context.Context, pool Pool, a, b Entry, snap sett
 func (w *Worker) requeue(ctx context.Context, pool Pool, e Entry) {
 	if _, err := w.d.Queue.Requeue(ctx, pool, e); err != nil {
 		w.d.Log.Error("matchmaking requeue", "err", err, "user", e.UserID)
+		// Never leave the client showing "searching" for a queue entry we lost.
+		w.publish(ctx, e.UserID, &monarchv1.QueueStatus{InQueue: false})
 	}
 }
