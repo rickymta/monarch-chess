@@ -20,11 +20,16 @@ import {
   UserSummarySchema,
   DrawDeclinedSchema,
   Color,
+  GameEndedSchema,
   OpponentPresenceSchema,
+  RewardGrantedSchema,
+  RewardRevokedSchema,
+  ShopService,
 } from "@monarch/api";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import { RealtimeProvider, useOpponentPresence } from "./realtime-provider";
+import { recordServerTime, serverNow } from "./clock-offset";
 import { postGameStore } from "./post-game-store";
 import { renderApp } from "@/test/render";
 
@@ -279,4 +284,98 @@ it("tracks presence per colour so my own reconnect does not flip the opponent", 
   expect(await screen.findByText("false")).toBeInTheDocument();
   presence(Color.WHITE, true, 2n);
   expect(screen.getByTestId("presence")).toHaveTextContent("false");
+});
+
+it("ignores the server time of a stale MoveMade (only applied events move the clock offset)", async () => {
+  const { transport, queryClient } = setup();
+  const ws = await connect();
+  const key = createQueryOptions(
+    GameService.method.getGame,
+    { gameId: "g1" },
+    { transport },
+  ).queryKey;
+  queryClient.setQueryData(key, gameResponse(5n));
+  recordServerTime(Date.now());
+  ws.emit(moveFrame(1n, 4n));
+  expect(Math.abs(serverNow() - Date.now())).toBeLessThan(60_000);
+});
+
+it("refreshes the catalog and me when a reward is granted or revoked", async () => {
+  const listCatalog = vi.fn(() => ({ items: [] }));
+  const getMe = vi.fn(() => ({
+    me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }),
+  }));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(ShopService, { listCatalog });
+  });
+  const view = renderApp("/cua-hang", transport);
+  const ws = await connect();
+  await waitFor(() => expect(listCatalog).toHaveBeenCalledTimes(1));
+  const meCalls = getMe.mock.calls.length;
+  const reward = (seq: bigint, kind: "rewardGranted" | "rewardRevoked") =>
+    create(ServerEventSchema, {
+      topic: "user:u1",
+      seq,
+      payload:
+        kind === "rewardGranted"
+          ? { case: kind, value: create(RewardGrantedSchema, {}) }
+          : { case: kind, value: create(RewardRevokedSchema, {}) },
+    });
+  ws.emit(reward(1n, "rewardGranted"));
+  await waitFor(() => expect(listCatalog).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(getMe.mock.calls.length).toBeGreaterThan(meCalls));
+  ws.emit(reward(2n, "rewardRevoked"));
+  await waitFor(() => expect(listCatalog).toHaveBeenCalledTimes(3));
+  view.unmount();
+});
+
+it("clears presence on Hello and when the game ends", async () => {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({ me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }) }),
+    });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+  });
+  const { render } = await import("@testing-library/react");
+  render(
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={new QueryClient()}>
+        <RealtimeProvider>
+          <Probe color={Color.BLACK} />
+        </RealtimeProvider>
+      </QueryClientProvider>
+    </TransportProvider>,
+  );
+  const ws = await connect();
+  const offline = (seq: bigint) =>
+    ws.emit(
+      create(ServerEventSchema, {
+        topic: "game:g1",
+        seq,
+        payload: {
+          case: "opponentPresence",
+          value: create(OpponentPresenceSchema, {
+            gameId: "g1",
+            online: false,
+            color: Color.BLACK,
+          }),
+        },
+      }),
+    );
+  offline(1n);
+  expect(await screen.findByText("false")).toBeInTheDocument();
+  ws.emit(hello(1n));
+  expect(screen.getByTestId("presence")).toHaveTextContent("undefined");
+  offline(2n);
+  expect(screen.getByTestId("presence")).toHaveTextContent("false");
+  ws.emit(
+    create(ServerEventSchema, {
+      topic: "game:g1",
+      seq: 3n,
+      payload: { case: "gameEnded", value: create(GameEndedSchema, { gameId: "g1" }) },
+    }),
+  );
+  expect(screen.getByTestId("presence")).toHaveTextContent("undefined");
 });

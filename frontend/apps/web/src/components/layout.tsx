@@ -1,5 +1,4 @@
-import { Code, ConnectError } from "@connectrpc/connect";
-import { useMutation } from "@connectrpc/connect-query";
+import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { AuthService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
@@ -10,6 +9,7 @@ import { VerifyBanner } from "@/components/verify-banner";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { isUnauthenticated, signOut } from "@/lib/session";
 import { useAnnouncement } from "@/realtime/realtime-provider";
 import { cn } from "@/lib/utils";
 
@@ -24,16 +24,18 @@ function AvatarMenu({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const transport = useTransport();
   const toast = useToast();
   const leave = async () => {
-    queryClient.clear();
+    // Navigate first so the current page's queries go inactive before they are dropped.
     await navigate({ to: "/dang-nhap", search: {} });
+    signOut(queryClient, transport);
   };
   const logout = useMutation(AuthService.method.logout, {
     onSuccess: leave,
     // An already-expired session is as good as logged out.
     onError: async (e) => {
-      if (e instanceof ConnectError && e.code === Code.Unauthenticated) await leave();
+      if (isUnauthenticated(e)) await leave();
       else toast.show(errorMessage(e), "error");
     },
   });

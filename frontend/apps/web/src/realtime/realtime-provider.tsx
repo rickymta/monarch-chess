@@ -14,10 +14,11 @@ import {
   type ServerEvent,
 } from "@monarch/api";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useToast } from "@/components/toast";
 import { useMe } from "@/lib/auth";
 import { isMethodKey, queryKeys } from "@/lib/query-keys";
+import { isUnauthenticated } from "@/lib/session";
 import { applyGameEvent } from "./apply-event";
 import { recordServerTime } from "./clock-offset";
 import { postGameStore } from "./post-game-store";
@@ -29,10 +30,12 @@ type RealtimeState = {
   announcement: string | undefined;
 };
 
-const RealtimeContext = createContext<RealtimeState>({
-  presence: new Map(),
-  announcement: undefined,
-});
+const EMPTY: RealtimeState = { presence: new Map(), announcement: undefined };
+
+const RealtimeContext = createContext<RealtimeState>(EMPTY);
+
+/** Realtime state belongs to one player; `owner` is the user id it was collected for. */
+type OwnedState = RealtimeState & { owner: string | undefined };
 
 /** Whether the opponent is online in `gameId`; undefined until the server says. */
 export function useOpponentPresence(gameId: string, opponentColor: Color): boolean | undefined {
@@ -46,6 +49,12 @@ export function useAnnouncement(): string | undefined {
 
 function presenceKey(gameId: string, color: Color): string {
   return `${gameId}:${color}`;
+}
+
+function withoutGame(presence: ReadonlyMap<string, boolean>, gameId: string) {
+  const next = new Map(presence);
+  for (const k of presence.keys()) if (k.startsWith(`${gameId}:`)) next.delete(k);
+  return next;
 }
 
 function wsUrl(ticket: string): string {
@@ -64,16 +73,22 @@ function parseFrame(data: unknown): ServerEvent | undefined {
   }
 }
 
-export function RealtimeProvider({ children }: { children: ReactNode }) {
+export function RealtimeProvider({
+  children,
+  onAuthLost,
+}: {
+  children: ReactNode;
+  /** Called when the server refuses a ticket as Unauthenticated (the session is gone). */
+  onAuthLost?: () => void;
+}) {
   const { me } = useMe();
-  const connected = !!me;
+  // Keyed on the player, not a boolean: switching user reconnects and starts clean.
+  const userId = me ? (me.user?.id ?? "") : undefined;
   const queryClient = useQueryClient();
   const transport = useTransport();
   const toast = useToast();
-  const [state, setState] = useState<RealtimeState>({
-    presence: new Map(),
-    announcement: undefined,
-  });
+  const [state, setState] = useState<OwnedState>({ ...EMPTY, owner: undefined });
+  const lastUser = useRef(userId);
 
   // Every GetGame response carries the server time; keep the clock offset fresh.
   useEffect(
@@ -88,7 +103,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (!connected) return;
+    // Post-game results belong to the player who played; drop them when the player changes.
+    if (lastUser.current !== undefined && lastUser.current !== userId) postGameStore.reset();
+    lastUser.current = userId;
+    if (userId === undefined) return;
+    const owner = userId;
+    const update = (fn: (s: RealtimeState) => RealtimeState) =>
+      setState((s) => ({ ...fn(s.owner === owner ? s : EMPTY), owner }));
+    const authLost =
+      onAuthLost ??
+      (() => void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) }));
     let stopped = false;
     let ws: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -112,8 +136,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       let ticket: string;
       try {
         ticket = (await client.issueTicket({})).ticket;
-      } catch {
-        scheduleReconnect();
+      } catch (err) {
+        if (stopped) return;
+        // Retrying cannot help a dead session; hand over instead of looping.
+        if (isUnauthenticated(err)) authLost();
+        else scheduleReconnect();
         return;
       }
       if (stopped) return;
@@ -131,12 +158,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             attempt = 0;
             if (ev.payload.value.serverTime)
               recordServerTime(timestampMs(ev.payload.value.serverTime));
+            // Presence from a previous connection is stale; the server resends it.
+            update((s) => ({ ...s, presence: new Map() }));
             // Topics are subscribed only after Hello, so any GetGame that raced
             // the handshake (or a previous connection) may have missed events.
             invalidateGames();
             return;
           }
-          handleEvent(ev, queryClient, transport, toast.show, setState);
+          handleEvent(ev, queryClient, transport, toast.show, update);
         } catch {
           // A malformed event must never break the socket.
         }
@@ -157,9 +186,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         ws.close();
       }
     };
-  }, [connected, queryClient, transport, toast.show]);
+  }, [userId, queryClient, transport, toast.show, onAuthLost]);
 
-  const value = useMemo(() => state, [state]);
+  const value: RealtimeState = state.owner === userId ? state : EMPTY;
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
 }
 
@@ -174,6 +203,8 @@ function handleEvent(
   const refetchGame = (gameId: string) =>
     void queryClient.invalidateQueries({ queryKey: queryKeys.game(transport, gameId) });
   const refetchMe = () => void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
+  const refetchCatalog = () =>
+    void queryClient.invalidateQueries({ queryKey: queryKeys.catalog(transport) });
 
   switch (p.case) {
     case "moveMade":
@@ -183,10 +214,8 @@ function handleEvent(
     case "gameStarted": {
       const gameId = p.case === "gameStarted" ? p.value.game?.id : p.value.gameId;
       if (!gameId) return;
-      if (p.case === "moveMade" && p.value.serverTime) {
-        recordServerTime(timestampMs(p.value.serverTime));
-      }
       if (p.case === "gameEnded") {
+        setState((s) => ({ ...s, presence: withoutGame(s.presence, gameId) }));
         postGameStore.put(gameId, {
           whiteRatingDelta: p.value.whiteRatingDelta,
           blackRatingDelta: p.value.blackRatingDelta,
@@ -207,6 +236,10 @@ function handleEvent(
         return;
       }
       if (res.game !== cached.game) {
+        // Only an applied move speaks for the server clock; a stale one may be old news.
+        if (p.case === "moveMade" && p.value.serverTime) {
+          recordServerTime(timestampMs(p.value.serverTime));
+        }
         queryClient.setQueryData(key, create(GetGameResponseSchema, { ...cached, game: res.game }));
         // An in-flight fetch started before this event would rewind the patch when it lands;
         // invalidating restarts it so the response reflects the event.
@@ -240,9 +273,13 @@ function handleEvent(
       return;
     }
     case "rewardGranted":
+      refetchCatalog();
+      refetchMe();
       toast("Bạn nhận được vật phẩm mới", "success");
       return;
     case "rewardRevoked":
+      refetchCatalog();
+      refetchMe();
       toast("Một vật phẩm đã bị thu hồi", "info");
       return;
     case "opponentPresence": {

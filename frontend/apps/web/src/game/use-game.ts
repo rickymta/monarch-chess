@@ -87,7 +87,12 @@ export function useGameCache(id: string) {
   return { setGame, invalidate };
 }
 
-const PERMANENT = [Code.NotFound, Code.PermissionDenied, Code.InvalidArgument];
+const PERMANENT = [
+  Code.NotFound,
+  Code.PermissionDenied,
+  Code.InvalidArgument,
+  Code.Unauthenticated,
+];
 const isPermanent = (err: unknown) => err instanceof ConnectError && PERMANENT.includes(err.code);
 
 export function useGame(id: string) {

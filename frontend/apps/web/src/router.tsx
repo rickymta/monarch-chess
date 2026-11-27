@@ -1,7 +1,7 @@
 import { createMonarchTransport } from "@monarch/api";
 import type { Transport } from "@connectrpc/connect";
 import type { ReactNode } from "react";
-import { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -13,6 +13,7 @@ import {
 import { Layout } from "@/components/layout";
 import { RouteError } from "@/components/route-error";
 import { requireAuth } from "@/lib/auth";
+import { AUTH_PATHS, createAppQueryClient, signOut } from "@/lib/session";
 import { ForgotPasswordPage } from "@/pages/auth/forgot-password";
 import { LoginPage } from "@/pages/auth/login";
 import { RegisterPage } from "@/pages/auth/register";
@@ -27,7 +28,12 @@ import { PublicProfilePage } from "@/pages/public-profile";
 import { CollectionPage } from "@/pages/collection";
 import { ShopPage } from "@/pages/shop";
 
-export type RouterContext = { queryClient: QueryClient; transport: Transport };
+export type RouterContext = {
+  queryClient: QueryClient;
+  transport: Transport;
+  /** The session is gone (any RPC said Unauthenticated): go to login, then sign out. */
+  onAuthLost: () => void;
+};
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
 const layoutRoute = createRoute({
@@ -96,16 +102,30 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-export function createAppRouter(history?: RouterHistory, deps: Partial<RouterContext> = {}) {
-  return createRouter({
+export function createAppRouter(
+  history?: RouterHistory,
+  deps: Partial<Pick<RouterContext, "transport">> = {},
+) {
+  const transport = deps.transport ?? createMonarchTransport();
+  let leaving = false;
+  const onAuthLost = () => {
+    const here = router.latestLocation;
+    if (leaving || AUTH_PATHS.includes(here.pathname)) return;
+    leaving = true;
+    // Leave the page first so its queries go inactive instead of refetching into more errors.
+    void router.navigate({ to: "/dang-nhap", search: { next: here.href } }).finally(() => {
+      leaving = false;
+      signOut(queryClient, transport);
+    });
+  };
+  const queryClient = createAppQueryClient(onAuthLost);
+  const router = createRouter({
     routeTree,
     history,
-    context: {
-      queryClient: deps.queryClient ?? new QueryClient(),
-      transport: deps.transport ?? createMonarchTransport(),
-    },
+    context: { queryClient, transport, onAuthLost },
     defaultErrorComponent: ({ error }) => <RouteError error={error} />,
   });
+  return router;
 }
 
 declare module "@tanstack/react-router" {
