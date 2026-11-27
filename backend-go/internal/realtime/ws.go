@@ -24,10 +24,13 @@ const (
 // conn is one WebSocket connection. Producers only enqueue and kick; the
 // single writer goroutine in serve owns all writes.
 type conn struct {
+	id        uuid.UUID // the connection_id sent in hello
 	userID    uuid.UUID
 	sessionID uuid.UUID
 	send      chan []byte
 	topics    map[string]struct{} // guarded by Hub.mu
+	playing   map[string]struct{} // topics held as a player (join_topic); guarded by Hub.mu
+	watched   map[string]struct{} // topics held as a spectator (watch_conn); guarded by Hub.mu
 
 	kickOnce sync.Once
 	kicked   chan struct{}
@@ -36,8 +39,16 @@ type conn struct {
 }
 
 func newConn(userID, sessionID uuid.UUID, buf int) *conn {
-	return &conn{userID: userID, sessionID: sessionID, send: make(chan []byte, buf), topics: map[string]struct{}{}, kicked: make(chan struct{})}
+	id, _ := uuid.NewV7()
+	return &conn{
+		id: id, userID: userID, sessionID: sessionID, send: make(chan []byte, buf),
+		topics: map[string]struct{}{}, playing: map[string]struct{}{}, watched: map[string]struct{}{},
+		kicked: make(chan struct{}),
+	}
 }
+
+// guest reports whether the connection was opened with a guest ticket.
+func (c *conn) guest() bool { return c.userID == uuid.Nil }
 
 // kick asks the writer to close the connection with code; first call wins.
 func (c *conn) kick(code websocket.StatusCode, reason string) {
@@ -83,25 +94,31 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	active, err := h.o.Users.SessionActive(r.Context(), sessionID)
-	if err != nil {
-		h.o.Log.Error("realtime: session lookup", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+	if (userID == uuid.Nil) != (sessionID == uuid.Nil) {
+		http.Error(w, "invalid ticket", http.StatusUnauthorized) // half a guest ticket
 		return
 	}
-	if !active {
-		http.Error(w, "invalid ticket", http.StatusUnauthorized)
-		return
-	}
-	banned, err := h.o.Users.IsBanned(r.Context(), userID)
-	if err != nil {
-		h.o.Log.Error("realtime: ban lookup", "err", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	if banned {
-		http.Error(w, "account banned", http.StatusForbidden)
-		return
+	if userID != uuid.Nil { // guests have no session or account to check
+		active, err := h.o.Users.SessionActive(r.Context(), sessionID)
+		if err != nil {
+			h.o.Log.Error("realtime: session lookup", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if !active {
+			http.Error(w, "invalid ticket", http.StatusUnauthorized)
+			return
+		}
+		banned, err := h.o.Users.IsBanned(r.Context(), userID)
+		if err != nil {
+			h.o.Log.Error("realtime: ban lookup", "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if banned {
+			http.Error(w, "account banned", http.StatusForbidden)
+			return
+		}
 	}
 
 	// Origin was checked above, so the library's own host check is disabled.
@@ -117,9 +134,8 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	defer cancel()
 	c := newConn(userID, sessionID, h.o.SendBuffer)
 
-	connID, _ := uuid.NewV7()
 	hello, err := protojson.Marshal(&monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_Hello{
-		Hello: &monarchv1.Hello{ConnectionId: connID.String(), ServerTime: timestamppb.Now()},
+		Hello: &monarchv1.Hello{ConnectionId: c.id.String(), ServerTime: timestamppb.Now()},
 	}})
 	if err != nil {
 		_ = ws.Close(websocket.StatusInternalError, "internal error")
@@ -141,7 +157,7 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 
 	// The connection is visible to join_topic now, so a join that lands while
 	// the lookup runs is applied; the lookup result is added idempotently.
-	if h.o.Topics != nil {
+	if h.o.Topics != nil && !c.guest() {
 		extra, err := h.o.Topics.UserTopics(ctx, userID)
 		if err != nil {
 			h.o.Log.Error("realtime: user topics", "err", err)

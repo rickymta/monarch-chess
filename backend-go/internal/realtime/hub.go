@@ -58,6 +58,7 @@ type Hub struct {
 	topic   map[string]*topicState
 	users   map[uuid.UUID]map[*conn]struct{}
 	all     map[*conn]struct{}
+	byID    map[uuid.UUID]*conn // every live connection by its hello connection_id
 
 	wg sync.WaitGroup // serving goroutines
 }
@@ -92,6 +93,7 @@ func NewHub(o HubOptions) *Hub {
 		topic: map[string]*topicState{},
 		users: map[uuid.UUID]map[*conn]struct{}{},
 		all:   map[*conn]struct{}{},
+		byID:  map[uuid.UUID]*conn{},
 	}
 }
 
@@ -233,6 +235,9 @@ func (h *Hub) handleControl(payload string) {
 			h.leaveTopic(uid, m.Topic)
 		}
 		return
+	case ctlWatchConn, ctlUnwatchConn:
+		h.handleWatch(m)
+		return
 	default:
 		return
 	}
@@ -289,6 +294,9 @@ func (h *Hub) joinTopic(uid uuid.UUID, topic string) {
 			subscribe = true
 		}
 	}
+	for c := range h.users[uid] {
+		c.playing[topic] = struct{}{}
+	}
 	h.mu.Unlock()
 	if subscribe {
 		if err := h.ps.Subscribe(context.Background(), eventChannel(topic)); err != nil {
@@ -307,8 +315,12 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 	h.mu.Lock()
 	unsubscribe := false
 	for c := range h.users[uid] {
+		delete(c.playing, topic)
 		if _, ok := c.topics[topic]; !ok {
 			continue
+		}
+		if _, spectating := c.watched[topic]; spectating {
+			continue // still followed as a spectator on this connection
 		}
 		if h.removeTopicLocked(c, topic) {
 			unsubscribe = true
@@ -317,6 +329,58 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 	h.mu.Unlock()
 	if unsubscribe {
 		_ = h.ps.Unsubscribe(context.Background(), eventChannel(topic))
+	}
+}
+
+// handleWatch applies watch_conn / unwatch_conn. The message is ignored unless
+// the connection lives on this instance and belongs to the claimed user (nil
+// for guests), so one client cannot steer another's connection.
+func (h *Hub) handleWatch(m ctlMessage) {
+	connID, err := uuid.Parse(m.ConnID)
+	if err != nil || !strings.HasPrefix(m.Topic, watchTopicPrefix) {
+		return
+	}
+	uid := uuid.Nil
+	if m.UserID != "" {
+		if uid, err = uuid.Parse(m.UserID); err != nil || uid == uuid.Nil {
+			return
+		}
+	}
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	c := h.byID[connID]
+	if h.closing || c == nil || c.userID != uid {
+		h.mu.Unlock()
+		return
+	}
+	subscribe, unsubscribe := false, false
+	if m.Kind == ctlWatchConn {
+		if _, ok := c.watched[m.Topic]; !ok {
+			if len(c.watched) >= MaxWatchedPerConn {
+				h.mu.Unlock()
+				h.o.Log.Debug("realtime: watch cap reached", "topic", m.Topic)
+				return
+			}
+			c.watched[m.Topic] = struct{}{}
+			if _, on := c.topics[m.Topic]; !on {
+				_, subscribe = h.addTopicLocked(c, m.Topic)
+			}
+		}
+	} else if _, ok := c.watched[m.Topic]; ok {
+		delete(c.watched, m.Topic)
+		if _, playing := c.playing[m.Topic]; !playing {
+			unsubscribe = h.removeTopicLocked(c, m.Topic)
+		}
+	}
+	h.mu.Unlock()
+	if subscribe {
+		if err := h.ps.Subscribe(context.Background(), eventChannel(m.Topic)); err != nil {
+			h.o.Log.Warn("realtime: subscribe on watch", "topic", m.Topic, "err", err)
+		}
+	}
+	if unsubscribe {
+		_ = h.ps.Unsubscribe(context.Background(), eventChannel(m.Topic))
 	}
 }
 
@@ -333,12 +397,18 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 	}
 	h.wg.Add(1) // under mu so it cannot race Run's Wait
 	h.all[c] = struct{}{}
-	if h.users[c.userID] == nil {
-		h.users[c.userID] = map[*conn]struct{}{}
+	h.byID[c.id] = c
+	first := false
+	topics := []string{SystemTopic}
+	if !c.guest() { // guests are not users: no users entry, user topic or presence
+		if h.users[c.userID] == nil {
+			h.users[c.userID] = map[*conn]struct{}{}
+		}
+		first = len(h.users[c.userID]) == 0
+		h.users[c.userID][c] = struct{}{}
+		topics = []string{UserTopic(c.userID), SystemTopic}
 	}
-	first := len(h.users[c.userID]) == 0
-	h.users[c.userID][c] = struct{}{}
-	ready, subscribe := h.addTopicsLocked(c, []string{UserTopic(c.userID), SystemTopic})
+	ready, subscribe := h.addTopicsLocked(c, topics)
 	h.mu.Unlock()
 	var err error
 	if len(subscribe) > 0 {
@@ -387,6 +457,9 @@ func (h *Hub) addConnTopics(ctx context.Context, c *conn, topics []string) ([]ch
 		return nil, errShuttingDown
 	}
 	ready, subscribe := h.addTopicsLocked(c, topics)
+	for _, t := range topics {
+		c.playing[t] = struct{}{}
+	}
 	h.mu.Unlock()
 	if len(subscribe) > 0 {
 		if err := h.ps.Subscribe(ctx, subscribe...); err != nil {
@@ -401,13 +474,14 @@ func (h *Hub) unregister(c *conn) {
 	var unsubscribe []string
 	h.mu.Lock()
 	delete(h.all, c)
+	delete(h.byID, c.id)
 	for t := range c.topics {
 		if h.removeTopicLocked(c, t) {
 			unsubscribe = append(unsubscribe, eventChannel(t))
 		}
 	}
 	last := false
-	if set := h.users[c.userID]; set != nil {
+	if set := h.users[c.userID]; set != nil && !c.guest() {
 		delete(set, c)
 		if len(set) == 0 {
 			delete(h.users, c.userID)

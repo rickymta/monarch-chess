@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/app"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/ratelimit"
@@ -93,4 +94,17 @@ func StartAPI(t *testing.T, env *Env, opts ...APIOption) *API {
 func (a *API) NewClient() *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{Jar: jar}
+}
+
+// Guest is an anonymous visitor: Connect clients without cookies.
+type Guest struct {
+	HTTP     *http.Client
+	Realtime monarchv1connect.RealtimeServiceClient
+}
+
+// Guest returns clients that carry no session cookie. Later tasks add the
+// services guests may call.
+func (a *API) Guest() *Guest {
+	hc := &http.Client{Transport: originRT{}}
+	return &Guest{HTTP: hc, Realtime: monarchv1connect.NewRealtimeServiceClient(hc, a.URL)}
 }

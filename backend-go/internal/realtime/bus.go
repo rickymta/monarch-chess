@@ -83,6 +83,27 @@ func (b *Bus) LeaveTopic(ctx context.Context, userID uuid.UUID, topic string) er
 	return b.control(ctx, ctlMessage{Kind: ctlLeaveTopic, UserID: userID.String(), Topic: topic})
 }
 
+// WatchConn asks every instance to subscribe one connection to a game topic as
+// a spectator. The instance holding the connection applies it only when the
+// connection belongs to userID (uuid.Nil for a guest connection).
+func (b *Bus) WatchConn(ctx context.Context, connID, userID uuid.UUID, topic string) error {
+	return b.control(ctx, watchMessage(ctlWatchConn, connID, userID, topic))
+}
+
+// UnwatchConn undoes WatchConn. A topic the connection also holds as a player
+// stays subscribed.
+func (b *Bus) UnwatchConn(ctx context.Context, connID, userID uuid.UUID, topic string) error {
+	return b.control(ctx, watchMessage(ctlUnwatchConn, connID, userID, topic))
+}
+
+func watchMessage(kind string, connID, userID uuid.UUID, topic string) ctlMessage {
+	m := ctlMessage{Kind: kind, ConnID: connID.String(), Topic: topic}
+	if userID != uuid.Nil {
+		m.UserID = userID.String()
+	}
+	return m
+}
+
 func (b *Bus) control(ctx context.Context, m ctlMessage) error {
 	payload, err := json.Marshal(m)
 	if err != nil {
