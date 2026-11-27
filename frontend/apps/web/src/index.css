@@ -19,3 +19,94 @@
     border-color: var(--color-border);
   }
 }
+
+/* The room fills the visible viewport even when a browser denies requestFullscreen(). */
+body:has(.room-expanded) {
+  overflow: hidden;
+}
+
+.app-shell:has(.room-expanded) > :not(main) {
+  display: none;
+}
+
+.room-expanded {
+  --room-pad: clamp(0.35rem, 1.3vmin, 1rem);
+  --room-board-max: max(8rem, calc(100dvh - 11.5rem - 2 * var(--room-pad)));
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--color-background);
+  padding: max(var(--room-pad), env(safe-area-inset-top))
+    max(var(--room-pad), env(safe-area-inset-right))
+    max(var(--room-pad), env(safe-area-inset-bottom))
+    max(var(--room-pad), env(safe-area-inset-left));
+  grid-template-columns: minmax(0, var(--room-board-max)) clamp(7rem, 27vw, 23rem);
+  justify-content: center;
+  align-items: start;
+  align-content: start;
+  gap: var(--room-pad);
+}
+
+.room-expanded .room-board-box {
+  width: min(100%, var(--room-board-max));
+}
+
+.room-expanded .room-side {
+  max-height: calc(100dvh - 2 * var(--room-pad));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.room-expanded .room-fullscreen-toggle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-background);
+}
+
+.room-expanded .room-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  max-height: min(40dvh, 22rem);
+}
+
+.room-expanded .room-move-list > div {
+  display: grid;
+  grid-template-columns: minmax(1.2rem, auto) repeat(2, minmax(0, 1fr));
+  gap: 0.1rem;
+}
+
+@media (max-width: 47.99rem) {
+  .room-expanded .room-side {
+    overflow-wrap: anywhere;
+    font-size: 0.75rem;
+  }
+  .room-expanded .room-ledger {
+    padding: 0.4rem;
+  }
+  .room-expanded .room-side button {
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    min-height: 2rem;
+    padding: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .room-expanded .room-side .flex:has(> button) {
+    flex-wrap: wrap;
+  }
+  .room-expanded .room-side .font-mono {
+    font-size: 1rem;
+    letter-spacing: 0.03em;
+  }
+  .room-expanded .room-fullscreen-toggle {
+    gap: 0.25rem;
+  }
+}

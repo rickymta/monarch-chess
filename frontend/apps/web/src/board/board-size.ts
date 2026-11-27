@@ -11,4 +11,4 @@
  * The width never exceeds the column (100%) and never drops below 12rem.
  */
 export const BOARD_BOX =
-  "mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh_-_var(--mk-banner-h,0px)_-_19rem)))] md:w-[min(100%,max(12rem,calc(100dvh_-_var(--mk-banner-h,0px)_-_16.5rem)))]";
+  "room-board-box mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh_-_var(--mk-banner-h,0px)_-_19rem)))] md:w-[min(100%,max(12rem,calc(100dvh_-_var(--mk-banner-h,0px)_-_16.5rem)))]";

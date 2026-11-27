@@ -107,7 +107,7 @@ export function Layout() {
   const linkClass = "text-sm text-muted-foreground hover:text-foreground";
   const active = { className: "text-primary" };
   return (
-    <div ref={rootRef} className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div ref={rootRef} className="app-shell flex min-h-dvh flex-col bg-background text-foreground">
       <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-card px-4">
         <Link to="/" className="flex items-center gap-2 font-heading text-lg text-primary">
           <Crown size={20} /> Monarch

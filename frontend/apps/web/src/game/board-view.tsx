@@ -9,6 +9,8 @@ import { useBoardController } from "@/board/use-board-controller";
 import { type BoardMode, useBoardMode } from "@/board/use-board-mode";
 import { useBoardTheme } from "@/catalog/assets";
 import { Button } from "@/components/ui/button";
+import { useMe } from "@/lib/auth";
+import { RoomPiecePicker, roomPieceKey, useRoomPieces } from "./room-piece-picker";
 import { oppositeColor } from "./rules";
 
 // three.js lives in this chunk; it is only fetched when the 3D board is first shown.
@@ -46,20 +48,32 @@ interface Props {
 }
 
 /** Board column: far-side bar, board, near-side bar. Picks the 2D or 3D renderer. */
-export function BoardView({ game, myColor, controllerProps, renderBar }: Props) {
+export function BoardView(props: Props) {
+  const { me } = useMe();
+  const viewerId = me?.user?.id ?? "";
+  return <RoomBoard key={roomPieceKey(props.game.id, viewerId)} {...props} viewerId={viewerId} />;
+}
+
+function RoomBoard({
+  game,
+  myColor,
+  controllerProps,
+  renderBar,
+  viewerId,
+}: Props & { viewerId: string }) {
   const theme = useBoardTheme(game.loadout?.board ?? "");
   const { view, pendingPromotion, choosePromotion, cancelPromotion, flip } = useBoardController({
     ...controllerProps,
     myColor: toBoardColor(myColor),
   });
   const boardMode = useBoardMode();
-  const lo = game.loadout;
-  const whiteSet = lo?.whitePieces2d ?? "";
-  const blackSet = lo?.blackPieces2d ?? "";
+  const pieces = useRoomPieces(game.id, viewerId, game.loadout);
+  const whiteSet = pieces.current("2d", "white");
+  const blackSet = pieces.current("2d", "black");
   const bottom = view.orientation === "white" ? Color.WHITE : Color.BLACK;
   const top = oppositeColor(bottom);
   return (
-    <div className="space-y-2">
+    <div className="room-board-column min-w-0 space-y-2">
       {renderBar(top)}
       {theme ? (
         <BoardRenderer
@@ -68,8 +82,8 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
           theme={theme}
           whiteSet2d={whiteSet}
           blackSet2d={blackSet}
-          whiteSet3d={lo?.whitePieces3d ?? ""}
-          blackSet3d={lo?.blackPieces3d ?? ""}
+          whiteSet3d={pieces.current("3d", "white")}
+          blackSet3d={pieces.current("3d", "black")}
         />
       ) : (
         <div
@@ -79,12 +93,13 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
         />
       )}
       {renderBar(bottom)}
-      <div className="flex items-center justify-end gap-2">
+      <div className="room-board-toolbar relative flex flex-wrap items-center justify-end gap-1.5">
         {boardMode.mode === "3d" && (
-          <span className="mr-auto text-xs text-muted-foreground">
+          <span className="room-board-orbit-hint mr-auto text-xs text-muted-foreground">
             Giữ chuột phải và kéo để xoay. Cuộn để thu phóng.
           </span>
         )}
+        <RoomPiecePicker mode={boardMode.mode} pieces={pieces} />
         <BoardSwitch {...boardMode} />
         <Button variant="ghost" size="sm" onClick={flip}>
           Lật bàn

@@ -1,5 +1,6 @@
 import { Color, GameStatus } from "@monarch/api";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Maximize, Minimize } from "lucide-react";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,10 @@ import { ReplayControls } from "./replay-controls";
 import { ResultDialog, resultHeadline } from "./result-dialog";
 import { applyUci, fenAtPly, START_FEN, useGame, useNow } from "./use-game";
 
+import { useRoomFullscreen } from "./use-room-fullscreen";
+
 export function GamePage({ id }: { id: string }) {
+  const { expanded, toggle } = useRoomFullscreen();
   const { me } = useMe();
   const navigate = useNavigate();
   const { game, isLoading, error, makeMove, pendingUci } = useGame(id);
@@ -71,20 +75,40 @@ export function GamePage({ id }: { id: string }) {
   );
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <BoardView
-        game={game}
-        myColor={myColor}
-        renderBar={bar}
-        controllerProps={{
-          fen,
-          canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
-          onMove: makeMove,
-          lastUci,
-        }}
-      />
-      <div className="space-y-4">
-        <Card>
+    <section
+      aria-label="Phòng đấu"
+      className={`room-layout grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] ${expanded ? "room-expanded" : ""}`}
+    >
+      <div className="room-play min-w-0">
+        <BoardView
+          game={game}
+          myColor={myColor}
+          renderBar={bar}
+          controllerProps={{
+            fen,
+            canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
+            onMove: makeMove,
+            lastUci,
+          }}
+        />
+      </div>
+      <aside aria-label="Điều khiển phòng đấu" className="room-side min-w-0 space-y-4">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="room-fullscreen-toggle w-full"
+          aria-pressed={expanded}
+          onClick={toggle}
+        >
+          {expanded ? (
+            <Minimize size={16} aria-hidden="true" />
+          ) : (
+            <Maximize size={16} aria-hidden="true" />
+          )}
+          <span>{expanded ? "Thoát toàn màn hình" : "Toàn màn hình"}</span>
+        </Button>
+        <Card className="room-ledger">
           {waiting ? (
             <WaitingPanel game={game} myColor={myColor} />
           ) : (
@@ -106,7 +130,7 @@ export function GamePage({ id }: { id: string }) {
         ) : !waiting ? (
           <GameActions game={game} myColor={myColor} />
         ) : null}
-      </div>
+      </aside>
       {over && dialogOpen ? (
         <ResultDialog
           game={game}
@@ -116,6 +140,6 @@ export function GamePage({ id }: { id: string }) {
           onLobby={() => void navigate({ to: "/" })}
         />
       ) : null}
-    </div>
+    </section>
   );
 }
