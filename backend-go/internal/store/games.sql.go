@@ -84,6 +84,17 @@ func (q *Queries) ApplyGameMove(ctx context.Context, arg ApplyGameMoveParams) (G
 	return i, err
 }
 
+const countLiveGames = `-- name: CountLiveGames :one
+SELECT count(*) FROM games WHERE status = 'active' AND source = 'queue'
+`
+
+func (q *Queries) CountLiveGames(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveGames)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUserGames = `-- name: CountUserGames :one
 SELECT count(*) FROM games
 WHERE (white_id = $1 OR black_id = $1)
@@ -549,6 +560,69 @@ func (q *Queries) ListGameMoves(ctx context.Context, gameID pgtype.UUID) ([]Game
 			&i.San,
 			&i.ClockMs,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveGames = `-- name: ListLiveGames :many
+SELECT id, code, creator_id, white_id, black_id, initial_seconds, increment_seconds, category, rated, status, result, termination, fen, ply, white_ms, black_ms, turn_started_at, deadline_at, draw_offer, white_pieces3d, white_pieces2d, black_pieces3d, black_pieces2d, board, version, created_at, updated_at, started_at, ended_at, source FROM games
+WHERE status = 'active' AND source = 'queue'
+ORDER BY started_at DESC, id
+LIMIT $2 OFFSET $1
+`
+
+type ListLiveGamesParams struct {
+	PageOffset int32
+	PageLimit  int32
+}
+
+func (q *Queries) ListLiveGames(ctx context.Context, arg ListLiveGamesParams) ([]Game, error) {
+	rows, err := q.db.Query(ctx, listLiveGames, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Game
+	for rows.Next() {
+		var i Game
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.CreatorID,
+			&i.WhiteID,
+			&i.BlackID,
+			&i.InitialSeconds,
+			&i.IncrementSeconds,
+			&i.Category,
+			&i.Rated,
+			&i.Status,
+			&i.Result,
+			&i.Termination,
+			&i.Fen,
+			&i.Ply,
+			&i.WhiteMs,
+			&i.BlackMs,
+			&i.TurnStartedAt,
+			&i.DeadlineAt,
+			&i.DrawOffer,
+			&i.WhitePieces3d,
+			&i.WhitePieces2d,
+			&i.BlackPieces3d,
+			&i.BlackPieces2d,
+			&i.Board,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}

@@ -25,3 +25,6 @@ UPDATE users SET role = @role, updated_at = now() WHERE id = @id;
 
 -- name: CountAdmins :one
 SELECT count(*) FROM users WHERE role = 'admin';
+
+-- name: ListUsersByIDs :many
+SELECT * FROM users WHERE id = ANY(@ids::uuid[]);

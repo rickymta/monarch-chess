@@ -45,7 +45,7 @@ type Deps struct {
 }
 
 // Service implements monarchv1connect.GameServiceHandler. RPCs that are not
-// implemented yet (ListLiveGames, WatchGame, UnwatchGame, ...) answer
+// implemented yet (ReportPlayer, ...) answer
 // Unimplemented through the embedded handler.
 type Service struct {
 	monarchv1connect.UnimplementedGameServiceHandler
@@ -143,10 +143,7 @@ func (s *Service) loadPlayers(ctx context.Context, q *store.Queries, g store.Gam
 
 // GetGame returns one game with all its moves.
 func (s *Service) GetGame(ctx context.Context, req *connect.Request[monarchv1.GetGameRequest]) (*connect.Response[monarchv1.GetGameResponse], error) {
-	me, err := caller(ctx)
-	if err != nil {
-		return nil, err
-	}
+	me := viewer(ctx) // public: guests may watch
 	id, err := uuid.Parse(req.Msg.GameId)
 	if err != nil {
 		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
@@ -165,6 +162,10 @@ func (s *Service) GetGame(ctx context.Context, req *connect.Request[monarchv1.Ge
 	}
 	if err != nil {
 		return nil, s.internal(err)
+	}
+	// A waiting room is visible to its players only.
+	if g.Status == "waiting" && (me == uuid.Nil || uuid.UUID(g.WhiteID.Bytes) != me && uuid.UUID(g.BlackID.Bytes) != me) {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
 	}
 	moves, err := q.ListGameMoves(ctx, g.ID)
 	if err != nil {

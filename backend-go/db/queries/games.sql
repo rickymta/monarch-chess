@@ -148,3 +148,12 @@ RETURNING *;
 INSERT INTO progression_outbox (game_id, kind, created_at, next_attempt_at)
 VALUES (@game_id, @kind, @now, @now)
 ON CONFLICT (game_id, kind) DO NOTHING;
+
+-- name: ListLiveGames :many
+SELECT * FROM games
+WHERE status = 'active' AND source = 'queue'
+ORDER BY started_at DESC, id
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: CountLiveGames :one
+SELECT count(*) FROM games WHERE status = 'active' AND source = 'queue';

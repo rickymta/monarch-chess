@@ -260,7 +260,7 @@ func TestJoinRace(t *testing.T) {
 	}
 }
 
-func TestCodeHiddenFromNonParticipants(t *testing.T) {
+func TestWaitingRoomHiddenFromNonParticipants(t *testing.T) {
 	api, _ := start(t)
 	a := api.NewPlayer(t, "alice", testenv.Verified())
 	c := api.NewPlayer(t, "carol", testenv.Verified())
@@ -268,9 +268,9 @@ func TestCodeHiddenFromNonParticipants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := get(t, c, g.Id).Game.Code; got != "" {
-		t.Fatalf("stranger sees code %q", got)
-	}
+	// A waiting room is hidden from strangers altogether (spec 12.13).
+	_, err = c.Game.GetGame(context.Background(), connect.NewRequest(&monarchv1.GetGameRequest{GameId: g.Id}))
+	wantCode(t, err, connect.CodeNotFound, apperr.MsgGameNotFound)
 	if got := get(t, a, g.Id).Game.Code; got != g.Code {
 		t.Fatalf("creator code = %q, want %q", got, g.Code)
 	}

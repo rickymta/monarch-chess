@@ -120,6 +120,7 @@ func (a *API) NewClient() *http.Client {
 
 // Guest is an anonymous visitor: Connect clients without cookies.
 type Guest struct {
+	url         string
 	HTTP        *http.Client
 	Game        monarchv1connect.GameServiceClient
 	Leaderboard monarchv1connect.LeaderboardServiceClient
@@ -132,7 +133,7 @@ type Guest struct {
 func (a *API) Guest() *Guest {
 	hc := &http.Client{Transport: originRT{}}
 	return &Guest{
-		HTTP: hc, Game: monarchv1connect.NewGameServiceClient(hc, a.URL),
+		url: a.URL, HTTP: hc, Game: monarchv1connect.NewGameServiceClient(hc, a.URL),
 		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
 		Realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 		System:      monarchv1connect.NewSystemServiceClient(hc, a.URL),

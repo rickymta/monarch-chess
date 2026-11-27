@@ -30,6 +30,11 @@ var PublicProcedures = map[string]bool{
 	// Guests get a guest ticket; a valid cookie still yields a user ticket.
 	monarchv1connect.RealtimeServiceIssueTicketProcedure:   true,
 	monarchv1connect.SystemServiceGetSystemStatusProcedure: true,
+	// Guests may watch live games.
+	monarchv1connect.GameServiceGetGameProcedure:       true,
+	monarchv1connect.GameServiceListLiveGamesProcedure: true,
+	monarchv1connect.GameServiceWatchGameProcedure:     true,
+	monarchv1connect.GameServiceUnwatchGameProcedure:   true,
 }
 
 // NewInterceptor authenticates requests via the session cookie or a Bearer

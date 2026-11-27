@@ -1197,14 +1197,14 @@ const file_monarch_v1_game_proto_rawDesc = "" +
 	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\"i\n" +
 	"\x15ListLiveGamesResponse\x12&\n" +
 	"\x05games\x18\x01 \x03(\v2\x10.monarch.v1.GameR\x05games\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"Z\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"d\n" +
 	"\x10WatchGameRequest\x12!\n" +
-	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12#\n" +
-	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\"\x13\n" +
-	"\x11WatchGameResponse\"\\\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12-\n" +
+	"\rconnection_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\fconnectionId\"\x13\n" +
+	"\x11WatchGameResponse\"f\n" +
 	"\x12UnwatchGameRequest\x12!\n" +
-	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12#\n" +
-	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\"\x15\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12-\n" +
+	"\rconnection_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\fconnectionId\"\x15\n" +
 	"\x13UnwatchGameResponse2\x85\a\n" +
 	"\vGameService\x12K\n" +
 	"\n" +
