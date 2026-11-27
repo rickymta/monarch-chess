@@ -247,7 +247,7 @@ func TestGetUserProfile(t *testing.T) {
 		t.Fatalf("ban: %v", b)
 	}
 
-	// a fresh user: defaults everywhere, no history, never seen => last_seen from the session
+	// a fresh user: defaults everywhere, no history, only the login session exists
 	fresh := api.NewPlayer(t, "Fresh")
 	res, err = get(staff.Staff, fresh.ID.String())
 	if err != nil {

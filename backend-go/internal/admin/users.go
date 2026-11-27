@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"monarch/backend/internal/progression"
 	"monarch/backend/internal/rating"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/report"
 	"monarch/backend/internal/shop"
 	"monarch/backend/internal/store"
 )
@@ -243,7 +245,7 @@ func (s *UserService) GetUser(ctx context.Context, req *connect.Request[monarchv
 	}
 	q := s.d.Queries
 	u, err := q.GetUserByID(ctx, pgUUID(uid))
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.New(connect.CodeNotFound, apperr.MsgPlayerNotFound)
 	}
 	if err != nil {
@@ -299,7 +301,7 @@ func (s *UserService) GetUser(ctx context.Context, req *connect.Request[monarchv
 		res.Sessions = append(res.Sessions, sp)
 	}
 	for _, r := range reports {
-		res.ReportsAgainst = append(res.ReportsAgainst, reportProto(r, names))
+		res.ReportsAgainst = append(res.ReportsAgainst, report.ReportProto(r, names))
 	}
 	for _, b := range bans {
 		res.Bans = append(res.Bans, banProto(b, names))
@@ -327,38 +329,6 @@ func (s *UserService) summaries(ctx context.Context, refs []pgtype.UUID) (map[pg
 		out[u.ID] = account.Summary(u)
 	}
 	return out, nil
-}
-
-var reasonProto = map[string]monarchv1.ReportReason{
-	"cheating": monarchv1.ReportReason_REPORT_REASON_CHEATING,
-	"abuse":    monarchv1.ReportReason_REPORT_REASON_ABUSE,
-	"stalling": monarchv1.ReportReason_REPORT_REASON_STALLING,
-	"other":    monarchv1.ReportReason_REPORT_REASON_OTHER,
-}
-
-var statusProto = map[string]monarchv1.ReportStatus{
-	"open":      monarchv1.ReportStatus_REPORT_STATUS_OPEN,
-	"resolved":  monarchv1.ReportStatus_REPORT_STATUS_RESOLVED,
-	"dismissed": monarchv1.ReportStatus_REPORT_STATUS_DISMISSED,
-}
-
-func reportProto(r store.Report, names map[pgtype.UUID]*monarchv1.UserSummary) *monarchv1.Report {
-	out := &monarchv1.Report{
-		Id:        uuid.UUID(r.ID.Bytes).String(),
-		Reporter:  names[r.ReporterID],
-		Target:    names[r.TargetID],
-		Reason:    reasonProto[r.Reason],
-		Details:   r.Details,
-		Status:    statusProto[r.Status],
-		CreatedAt: ts(r.CreatedAt),
-		HandledAt: ts(r.HandledAt),
-		HandledBy: names[r.HandledBy],
-		Note:      r.Note,
-	}
-	if r.GameID.Valid {
-		out.GameId = uuid.UUID(r.GameID.Bytes).String()
-	}
-	return out
 }
 
 func banProto(b store.Ban, names map[pgtype.UUID]*monarchv1.UserSummary) *monarchv1.BanRecord {
