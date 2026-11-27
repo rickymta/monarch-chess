@@ -31,14 +31,12 @@ import { startRealtimeSocket } from "./socket";
 
 type RealtimeState = {
   presence: ReadonlyMap<string, boolean>;
-  announcement: string | undefined;
   /** `Hello.connection_id` of the open socket; undefined before Hello and after close. */
   connectionId: string | undefined;
 };
 
 const EMPTY: RealtimeState = {
   presence: new Map(),
-  announcement: undefined,
   connectionId: undefined,
 };
 
@@ -62,11 +60,6 @@ type OwnedState = RealtimeState & { owner: string | undefined };
 /** Whether the opponent is online in `gameId`; undefined until the server says. */
 export function useOpponentPresence(gameId: string, opponentColor: Color): boolean | undefined {
   return useContext(RealtimeContext).presence.get(presenceKey(gameId, opponentColor));
-}
-
-/** The current site-wide announcement, if any. */
-export function useAnnouncement(): string | undefined {
-  return useContext(RealtimeContext).announcement;
 }
 
 /** The id of the open socket's connection; changes on every reconnect. */
@@ -293,11 +286,6 @@ function handleEvent(
         ...s,
         presence: new Map(s.presence).set(presenceKey(gameId, color), online),
       }));
-      return;
-    }
-    case "announcement": {
-      const message = p.value.message || undefined;
-      setState((s) => ({ ...s, announcement: message }));
       return;
     }
     default:

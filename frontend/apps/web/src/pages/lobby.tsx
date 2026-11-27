@@ -10,6 +10,7 @@ import { hasTimeLimit } from "@/game/rules";
 import { useMe, useRefetchMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { useMaintenance } from "@/system/system-status";
 
 type Choice = { initialSeconds: number; incrementSeconds: number; label: string };
 
@@ -32,6 +33,7 @@ function CreateRoomCard() {
   const { me } = useMe();
   const navigate = useNavigate();
   const refetchMe = useRefetchMe();
+  const maintenance = useMaintenance();
   const [choice, setChoice] = useState<Choice>(DEFAULT_PRESET);
   const [rated, setRated] = useState(false);
   const [color, setColor] = useState<Color>(Color.UNSPECIFIED);
@@ -143,7 +145,7 @@ function CreateRoomCard() {
             ) : null}
           </p>
         ) : null}
-        <Button className="w-full" disabled={create.isPending} onClick={submit}>
+        <Button className="w-full" disabled={create.isPending || maintenance} onClick={submit}>
           Tạo phòng
         </Button>
       </div>
@@ -155,6 +157,7 @@ function JoinCard() {
   const { me } = useMe();
   const navigate = useNavigate();
   const refetchMe = useRefetchMe();
+  const maintenance = useMaintenance();
   const [code, setCode] = useState("");
   const join = useMutation(GameService.method.joinRoom, {
     onSuccess: (res) => {
@@ -194,7 +197,7 @@ function JoinCard() {
             ) : null}
           </p>
         ) : null}
-        <Button type="submit" className="w-full" disabled={join.isPending}>
+        <Button type="submit" className="w-full" disabled={join.isPending || maintenance}>
           Vào phòng
         </Button>
       </form>
@@ -204,6 +207,7 @@ function JoinCard() {
 
 export function LobbyPage() {
   const { me } = useMe();
+  const maintenance = useMaintenance();
   return (
     <div className="space-y-4">
       {me?.activeGameId ? (
@@ -217,6 +221,11 @@ export function LobbyPage() {
             Quay lại
           </Link>
         </Card>
+      ) : null}
+      {maintenance ? (
+        <p className="text-sm text-muted-foreground">
+          Đang bảo trì, tạm thời chưa thể bắt đầu ván mới.
+        </p>
       ) : null}
       <div className="grid gap-4 md:grid-cols-2">
         <CreateRoomCard />

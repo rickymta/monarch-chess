@@ -1,16 +1,14 @@
-import { create, toJson } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions } from "@connectrpc/connect-query";
 import {
   AccountService,
-  AnnouncementSchema,
   AuthService,
   GameService,
   GetMeResponseSchema,
   MeSchema,
   ProgressSchema,
   RealtimeService,
-  ServerEventSchema,
   ShopService,
   UserSummarySchema,
 } from "@monarch/api";
@@ -180,7 +178,7 @@ it("route guard treats a cached getMe in an error state as a guest", async () =>
   expect(isRedirect(thrown)).toBe(true);
 });
 
-it("a different user reconnects and starts with clean presence and announcement", async () => {
+it("a different user reconnects and gets a fresh socket", async () => {
   let id = "u1";
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, { getMe: () => ({ me: makeMe(id) }) });
@@ -190,13 +188,6 @@ it("a different user reconnects and starts with clean presence and announcement"
   const { router } = renderApp("/cua-hang", transport);
   await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
   const first = FakeWebSocket.instances[0]!;
-  const frame = create(ServerEventSchema, {
-    topic: "broadcast",
-    seq: 1n,
-    payload: { case: "announcement", value: create(AnnouncementSchema, { message: "Bảo trì" }) },
-  });
-  act(() => first.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, frame)) }));
-  expect(await screen.findByText("Bảo trì")).toBeInTheDocument();
   id = "u2";
   await act(() =>
     router.options.context.queryClient.invalidateQueries({
@@ -205,5 +196,4 @@ it("a different user reconnects and starts with clean presence and announcement"
   );
   await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
   expect(first.close).toHaveBeenCalled();
-  expect(screen.queryByText("Bảo trì")).not.toBeInTheDocument();
 });

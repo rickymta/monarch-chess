@@ -3,14 +3,14 @@ import { AuthService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { BookOpen, Crown, History, Home, Store, User } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useToast } from "@/components/toast";
 import { VerifyBanner } from "@/components/verify-banner";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { isUnauthenticated, signOut } from "@/lib/session";
-import { useAnnouncement } from "@/realtime/realtime-provider";
+import { SystemBanner, SystemEvents } from "@/system/system-banner";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -22,6 +22,22 @@ const links = [
 
 function AvatarMenu({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onPointer = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onPointer);
+    };
+  }, [open]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const transport = useTransport();
@@ -40,7 +56,7 @@ function AvatarMenu({ name }: { name: string }) {
     },
   });
   return (
-    <div className="relative">
+    <div ref={menuRef} className="relative">
       <Button
         variant="ghost"
         size="icon"
@@ -100,7 +116,6 @@ function useBannerHeightVar(
 
 export function Layout() {
   const { me, isGuest } = useMe();
-  const announcement = useAnnouncement();
   const rootRef = useRef<HTMLDivElement>(null);
   const bannersRef = useRef<HTMLDivElement>(null);
   useBannerHeightVar(rootRef, bannersRef);
@@ -108,6 +123,7 @@ export function Layout() {
   const active = { className: "text-primary" };
   return (
     <div ref={rootRef} className="flex min-h-dvh flex-col bg-background text-foreground">
+      <SystemEvents />
       <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-card px-4">
         <Link to="/" className="flex items-center gap-2 font-heading text-lg text-primary">
           <Crown size={20} /> Monarch
@@ -138,11 +154,7 @@ export function Layout() {
         </div>
       </header>
       <div ref={bannersRef}>
-        {announcement && (
-          <div role="status" className="border-b bg-primary/10 px-4 py-2 text-center text-sm">
-            {announcement}
-          </div>
-        )}
+        <SystemBanner />
         {me && !me.emailVerified && <VerifyBanner />}
       </div>
       <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 md:pb-4">

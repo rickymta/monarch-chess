@@ -168,7 +168,7 @@ it("RF2 refetches getGame when a topic sequence has a gap", async () => {
   expect(ws.send).not.toHaveBeenCalled();
 });
 
-it("drops garbage frames, accepts unknown fields and shows announcements", async () => {
+it("drops garbage frames, accepts unknown fields and ignores announcements it does not own", async () => {
   setup();
   const ws = await connect();
   act(() => ws.onmessage?.({ data: "not json" }));
@@ -183,7 +183,8 @@ it("drops garbage frames, accepts unknown fields and shows announcements", async
       },
     }),
   );
-  expect(await screen.findByText("Bảo trì lúc 2h")).toBeInTheDocument();
+  // Announcements are handled by the system banner (see system/system-banner.test.tsx).
+  expect(screen.queryByText("Bảo trì lúc 2h")).not.toBeInTheDocument();
 });
 
 it("RF1 reconnects with a fresh ticket after the socket closes", async () => {
