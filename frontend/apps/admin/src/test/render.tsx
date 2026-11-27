@@ -5,6 +5,7 @@ import {
   AdminStatsService,
   GetDashboardResponseSchema,
   GetMeResponseSchema,
+  GetTimeSeriesResponseSchema,
   MeSchema,
   RealtimeService,
   UserSummarySchema,
@@ -38,6 +39,7 @@ export function createTestTransport(
     });
     router.service(AdminStatsService, {
       getDashboard: () => create(GetDashboardResponseSchema, {}),
+      getTimeSeries: () => create(GetTimeSeriesResponseSchema, {}),
     });
     router.service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
     opts.routes?.(router);
