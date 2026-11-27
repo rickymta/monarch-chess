@@ -52,6 +52,8 @@ const (
 	MsgNoDrawOffer        = "Không có lời mời hòa nào."
 	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
 
+	MsgMaintenance = "Hệ thống đang bảo trì, tạm thời chưa thể bắt đầu ván mới."
+
 	// MsgSeasonStartedFmt announces a new season; the argument is the season id.
 	MsgSeasonStartedFmt = "Mùa %s đã bắt đầu."
 )

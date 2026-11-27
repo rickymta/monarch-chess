@@ -422,3 +422,45 @@ func TestListMyGamesHugePage(t *testing.T) {
 		t.Fatalf("resp = %v", res.Msg)
 	}
 }
+
+func TestCreateRoomBlockedInMaintenance(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "Alice", testenv.Verified())
+	if err := api.App.System.SetMaintenance(context.Background(), true, "x", uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err := create(t, a, tc(300, 0), false, monarchv1.Color_COLOR_WHITE)
+	wantCode(t, err, connect.CodeFailedPrecondition, apperr.MsgMaintenance)
+}
+
+func TestJoinRoomBlockedInMaintenance(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "Alice", testenv.Verified())
+	b := api.NewPlayer(t, "Bob", testenv.Verified())
+	g, err := create(t, a, tc(300, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := api.App.System.SetMaintenance(context.Background(), true, "x", uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = join(b, g.Code)
+	wantCode(t, err, connect.CodeFailedPrecondition, apperr.MsgMaintenance)
+}
+
+func TestMakeMoveAllowedInMaintenance(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "Alice", testenv.Verified())
+	b := api.NewPlayer(t, "Bob", testenv.Verified())
+	g, err := create(t, a, tc(300, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := join(b, g.Code); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.App.System.SetMaintenance(context.Background(), true, "x", uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	mustMove(t, a, g.Id, "e2e4", 0)
+}

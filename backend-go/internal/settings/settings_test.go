@@ -1,7 +1,11 @@
 package settings_test
 
 import (
+	"encoding/json"
+	"strings"
+
 	"context"
+	"github.com/google/uuid"
 	"log/slog"
 	"testing"
 	"time"
@@ -185,5 +189,97 @@ func TestInvalidateRereads(t *testing.T) {
 	st.Invalidate()
 	if s, _ := st.Get(ctx); s.XPWin != 50 {
 		t.Fatalf("after Invalidate XPWin = %d", s.XPWin)
+	}
+}
+
+func TestSettingsNewKeysDefaultsAndParse(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	log := slog.Default()
+
+	d := settings.Defaults()
+	if d.MMInitialRange != 100 || d.MMRangeStep != 50 || d.MMRangeStepEvery != 5*time.Second ||
+		d.MMAnyAfter != 30*time.Second || d.MMRematchCooldown != 120*time.Second ||
+		d.EloDailyGamesPerOpponent != 3 || d.Maintenance || d.MaintenanceMessage != "" || d.Banner != "" {
+		t.Fatalf("defaults: %+v", d)
+	}
+
+	ins := func(key, val string) {
+		t.Helper()
+		if _, err := env.Pool.Exec(ctx,
+			`INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())`, key, val); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins("mm_initial_range", `0`)
+	ins("mm_range_step", `75`)
+	ins("mm_range_step_seconds", `0`) // below min 1: keeps default
+	ins("mm_any_after_seconds", `45`)
+	ins("mm_rematch_cooldown_seconds", `0`)
+	ins("elo_daily_games_per_opponent", `0`) // below min 1: keeps default
+	ins("maintenance", `{"enabled":true,"message":"Bảo trì"}`)
+	ins("announcement_banner", `"`+strings.Repeat("x", 501)+`"`)
+
+	got, err := settings.NewStore(env.Queries, 0, log).Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MMInitialRange != 0 || got.MMRangeStep != 75 || got.MMRangeStepEvery != 5*time.Second ||
+		got.MMAnyAfter != 45*time.Second || got.MMRematchCooldown != 0 || got.EloDailyGamesPerOpponent != 3 {
+		t.Fatalf("parse: %+v", got)
+	}
+	if !got.Maintenance || got.MaintenanceMessage != "Bảo trì" {
+		t.Fatalf("maintenance: %v %q", got.Maintenance, got.MaintenanceMessage)
+	}
+	if got.Banner != "" {
+		t.Fatalf("501-char banner accepted: %d", len(got.Banner))
+	}
+}
+
+func TestStoreSetRejectsInvalid(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	st := settings.NewStore(env.Queries, 0, slog.Default())
+	for key, val := range map[string]string{
+		"maintenance":           `{"enabled":"x"}`,
+		"announcement_banner":   `"` + strings.Repeat("x", 501) + `"`,
+		"mm_range_step_seconds": `0`,
+		"no_such_key":           `1`,
+	} {
+		if err := st.Set(ctx, key, json.RawMessage(val), uuid.Nil); err == nil {
+			t.Fatalf("Set(%s) accepted invalid value", key)
+		}
+	}
+	var n int
+	if err := env.Pool.QueryRow(ctx, `SELECT count(*) FROM settings`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rows written: %d %v", n, err)
+	}
+}
+
+func TestStoreSetWritesAndInvalidates(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	fixed := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	st := settings.NewStore(env.Queries, time.Hour, slog.Default()).WithClock(func() time.Time { return fixed })
+	if _, err := st.Get(ctx); err != nil { // warm the cache
+		t.Fatal(err)
+	}
+	if err := st.Set(ctx, "mm_range_step", json.RawMessage(`70`), uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Get(ctx)
+	if err != nil || got.MMRangeStep != 70 {
+		t.Fatalf("after Set: %d %v", got.MMRangeStep, err)
+	}
+	var at time.Time
+	if err := env.Pool.QueryRow(ctx, `SELECT updated_at FROM settings WHERE key='mm_range_step'`).Scan(&at); err != nil || !at.Equal(fixed) {
+		t.Fatalf("updated_at = %v %v", at, err)
+	}
+	// Upsert replaces.
+	if err := st.Set(ctx, "mm_range_step", json.RawMessage(`80`), uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Get(ctx); got.MMRangeStep != 80 {
+		t.Fatalf("upsert: %d", got.MMRangeStep)
 	}
 }

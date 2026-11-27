@@ -100,11 +100,15 @@ func (a *API) NewClient() *http.Client {
 type Guest struct {
 	HTTP     *http.Client
 	Realtime monarchv1connect.RealtimeServiceClient
+	System   monarchv1connect.SystemServiceClient
 }
 
 // Guest returns clients that carry no session cookie. Later tasks add the
 // services guests may call.
 func (a *API) Guest() *Guest {
 	hc := &http.Client{Transport: originRT{}}
-	return &Guest{HTTP: hc, Realtime: monarchv1connect.NewRealtimeServiceClient(hc, a.URL)}
+	return &Guest{
+		HTTP: hc, Realtime: monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		System: monarchv1connect.NewSystemServiceClient(hc, a.URL),
+	}
 }

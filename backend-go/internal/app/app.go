@@ -29,6 +29,7 @@ import (
 	"monarch/backend/internal/settings"
 	"monarch/backend/internal/shop"
 	"monarch/backend/internal/store"
+	"monarch/backend/internal/system"
 	"monarch/backend/internal/validation"
 )
 
@@ -68,6 +69,8 @@ type App struct {
 	Bus     *realtime.Bus
 	// Settings is the shared runtime settings store.
 	Settings *settings.Store
+	// System changes maintenance mode and the banner.
+	System *system.Controller
 	// Game is the game service; Sweeper ends expired games and is also
 	// registered as a worker (tests call Sweeper.Tick directly).
 	Game    *game.Service
@@ -97,7 +100,7 @@ func New(o Options) (*App, error) {
 	}
 	queries := store.New(o.Pool)
 	sessions := auth.NewSessions(queries, o.Now)
-	settingsStore := settings.NewStore(queries, 0, o.Log)
+	settingsStore := settings.NewStore(queries, 0, o.Log).WithClock(o.Now)
 	bus := realtime.NewBus(o.Redis)
 	tickets := realtime.NewTickets(o.Redis, 0)
 	hub := realtime.NewHub(realtime.HubOptions{
@@ -147,6 +150,7 @@ func New(o Options) (*App, error) {
 		Auth:         authSvc,
 		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now),
 		Season:       progression.NewSeasonService(progDeps),
+		System:       system.NewService(settingsStore, o.Log),
 		Game:         gameSvc,
 		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
 		Realtime:     realtime.NewService(tickets),
@@ -154,7 +158,7 @@ func New(o Options) (*App, error) {
 		Origins:      o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
+		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, System: system.NewController(settingsStore, bus, o.Now), Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
 		workers: []Worker{sweeper, abandon, prog, seasons}, disableWorkers: o.DisableWorkers,
 	}, nil
 }

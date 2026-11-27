@@ -73,6 +73,9 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	if snap.Maintenance {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgMaintenance)
+	}
 	if !unlimited && !snap.Allows(settings.TimeControl{InitialSeconds: initial, IncrementSeconds: inc}) {
 		return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgBadTimeControl)
 	}
@@ -184,6 +187,9 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	snap, err := s.d.Settings.Get(ctx)
 	if err != nil {
 		return nil, s.internal(err)
+	}
+	if snap.Maintenance {
+		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgMaintenance)
 	}
 	now := s.d.Now()
 

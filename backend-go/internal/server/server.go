@@ -47,6 +47,8 @@ type Deps struct {
 	Game monarchv1connect.GameServiceHandler
 	// Season serves SeasonService; nil mounts the Unimplemented handler.
 	Season monarchv1connect.SeasonServiceHandler
+	// System serves SystemService; nil mounts the Unimplemented handler.
+	System monarchv1connect.SystemServiceHandler
 	// WS serves GET /ws; nil answers 501.
 	WS http.Handler
 	// Origins are the browser origins allowed to send the session cookie.
@@ -98,6 +100,11 @@ func NewHandler(d Deps) http.Handler {
 		seasonH = d.Season
 	}
 	mount(monarchv1connect.NewSeasonServiceHandler(seasonH, opts))
+	var systemH monarchv1connect.SystemServiceHandler = monarchv1connect.UnimplementedSystemServiceHandler{}
+	if d.System != nil {
+		systemH = d.System
+	}
+	mount(monarchv1connect.NewSystemServiceHandler(systemH, opts))
 	mount(monarchv1connect.NewAdminUserServiceHandler(monarchv1connect.UnimplementedAdminUserServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminGameServiceHandler(monarchv1connect.UnimplementedAdminGameServiceHandler{}, opts))
 	mount(monarchv1connect.NewAdminReportServiceHandler(monarchv1connect.UnimplementedAdminReportServiceHandler{}, opts))
