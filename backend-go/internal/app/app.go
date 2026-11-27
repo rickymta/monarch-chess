@@ -27,6 +27,7 @@ import (
 	"monarch/backend/internal/progression"
 	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/report"
 	"monarch/backend/internal/server"
 	"monarch/backend/internal/settings"
 	"monarch/backend/internal/shop"
@@ -165,6 +166,7 @@ func New(o Options) (*App, error) {
 		Auth:         authSvc,
 		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
 		Matchmaking:  matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
+		Report:       report.NewService(report.Deps{Queries: queries, Now: o.Now, Log: o.Log}),
 		Leaderboard:  leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
 		Season:       progression.NewSeasonService(progDeps),
 		System:       system.NewService(settingsStore, o.Log),

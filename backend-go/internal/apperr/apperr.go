@@ -26,6 +26,10 @@ const (
 	MsgPlayerNotFound = "Không tìm thấy người chơi."
 	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
 
+	MsgCannotReportSelf = "Bạn không thể báo cáo chính mình."
+	MsgNotInGame        = "Người này không chơi trong ván đó."
+	MsgAlreadyReported  = "Bạn đã báo cáo người này, quản trị viên đang xem xét."
+
 	MsgItemNotFound    = "Không tìm thấy vật phẩm."
 	MsgItemOwned       = "Bạn đã sở hữu vật phẩm này."
 	MsgNotEnoughPoints = "Bạn không đủ điểm để mua vật phẩm này."

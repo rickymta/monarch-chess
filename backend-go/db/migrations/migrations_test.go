@@ -224,8 +224,17 @@ func TestMigration00006(t *testing.T) {
 	if !exists(`SELECT count(*) FROM pg_constraint WHERE conrelid = 'games'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%source%queue%'`) {
 		t.Fatal("games.source CHECK missing")
 	}
+	hasReports := func() bool {
+		return exists(`SELECT count(*) FROM information_schema.tables WHERE table_name = 'reports'`)
+	}
+	if !hasReports() || !hasIndex("reports_open_once") || !hasIndex("reports_status_created_idx") {
+		t.Fatal("reports table or indexes missing after Up")
+	}
 	if _, err := p.DownTo(ctx, 5); err != nil {
 		t.Fatalf("down to 5: %v", err)
+	}
+	if hasReports() {
+		t.Fatal("reports table remains after Down")
 	}
 	if hasSource() || hasIndex("games_live_idx") || hasIndex("rating_changes_user_created_idx") {
 		t.Fatal("00006 objects remain after Down")

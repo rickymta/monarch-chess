@@ -40,6 +40,8 @@ type Player struct {
 	Matchmaking monarchv1connect.MatchmakingServiceClient
 	// Leaderboard reads the public leaderboards.
 	Leaderboard monarchv1connect.LeaderboardServiceClient
+	// Report files player reports.
+	Report monarchv1connect.ReportServiceClient
 
 	api      *API
 	realtime monarchv1connect.RealtimeServiceClient
@@ -88,6 +90,7 @@ func (a *API) NewPlayer(t *testing.T, name string, opts ...PlayerOption) *Player
 		Game:        monarchv1connect.NewGameServiceClient(hc, a.URL),
 		Matchmaking: monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
 		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
+		Report:      monarchv1connect.NewReportServiceClient(hc, a.URL),
 		realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 	}
 }

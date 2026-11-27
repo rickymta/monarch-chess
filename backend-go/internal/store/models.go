@@ -141,6 +141,19 @@ type RatingChange struct {
 	CreatedAt    pgtype.Timestamptz
 }
 
+type Report struct {
+	ID         pgtype.UUID
+	ReporterID pgtype.UUID
+	TargetID   pgtype.UUID
+	GameID     pgtype.UUID
+	Reason     string
+	Details    string
+	Status     string
+	CreatedAt  pgtype.Timestamptz
+	HandledAt  pgtype.Timestamptz
+	HandledBy  pgtype.UUID
+}
+
 type Season struct {
 	ID       string
 	StartsAt pgtype.Timestamptz
