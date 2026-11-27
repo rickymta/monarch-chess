@@ -1,5 +1,6 @@
 import type { Transport } from "@connectrpc/connect";
 import { createMonarchTransport } from "@monarch/api";
+import type { ReactNode } from "react";
 import { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -16,6 +17,8 @@ import { Role } from "@/lib/role";
 import { DashboardPage } from "@/pages/dashboard";
 import { LoginPage } from "@/pages/login";
 import { PlaceholderPage } from "@/pages/placeholder";
+import { UserDetailPage } from "@/pages/users/user-detail";
+import { UsersPage } from "@/pages/users/users-page";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
 
@@ -35,13 +38,13 @@ const loginRoute = createRoute({
 });
 
 // Each page is gated again at the route (direct URL) with the same role as its nav entry.
-const page = (path: string, title: string, min: Role) =>
+const page = (path: string, min: Role, element: ReactNode) =>
   createRoute({
     getParentRoute: () => layoutRoute,
     path,
     component: () => (
       <RoleGate min={min}>
-        <PlaceholderPage title={title} />
+        {element}
       </RoleGate>
     ),
   });
@@ -58,15 +61,15 @@ const routeTree = rootRoute.addChildren([
         </RoleGate>
       ),
     }),
-    page("/users", "Người dùng", Role.MODERATOR),
-    page("/users/$id", "Chi tiết người dùng", Role.MODERATOR),
-    page("/games", "Ván đấu", Role.MODERATOR),
-    page("/games/$id", "Chi tiết ván đấu", Role.MODERATOR),
-    page("/reports", "Báo cáo", Role.MODERATOR),
-    page("/shop", "Cửa hàng", Role.ADMIN),
-    page("/settings", "Cài đặt", Role.ADMIN),
-    page("/audit", "Audit log", Role.ADMIN),
-    page("/progression", "Outbox tiến trình", Role.ADMIN),
+    page("/users", Role.MODERATOR, <UsersPage />),
+    page("/users/$id", Role.MODERATOR, <UserDetailPage />),
+    page("/games", Role.MODERATOR, <PlaceholderPage title="Ván đấu" />),
+    page("/games/$id", Role.MODERATOR, <PlaceholderPage title="Chi tiết ván đấu" />),
+    page("/reports", Role.MODERATOR, <PlaceholderPage title="Báo cáo" />),
+    page("/shop", Role.ADMIN, <PlaceholderPage title="Cửa hàng" />),
+    page("/settings", Role.ADMIN, <PlaceholderPage title="Cài đặt" />),
+    page("/audit", Role.ADMIN, <PlaceholderPage title="Audit log" />),
+    page("/progression", Role.ADMIN, <PlaceholderPage title="Outbox tiến trình" />),
   ]),
 ]);
 

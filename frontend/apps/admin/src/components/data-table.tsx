@@ -25,6 +25,8 @@ type Props<T> = {
   onPageChange: (page: number) => void;
   loading?: boolean;
   empty?: string;
+  /** Makes each row clickable when set. */
+  onRowClick?: (row: T) => void;
 };
 
 /** Table with server-side pagination ("Trang x / y"); the caller fetches each page. */
@@ -37,6 +39,7 @@ export function DataTable<T>({
   onPageChange,
   loading,
   empty = "Không có dữ liệu",
+  onRowClick,
 }: Props<T>) {
   const table = useReactTable({ columns, data, getCoreRowModel: getCoreRowModel() });
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -56,7 +59,11 @@ export function DataTable<T>({
         </TableHeader>
         <TableBody>
           {table.getRowModel().rows.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow
+              key={row.id}
+              className={onRowClick ? "cursor-pointer" : undefined}
+              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+            >
               {row.getVisibleCells().map((c) => (
                 <TableCell key={c.id}>{flexRender(c.column.columnDef.cell, c.getContext())}</TableCell>
               ))}
