@@ -31,10 +31,7 @@ export function PublicProfilePage({ id }: { id: string }) {
         <div>
           <h1 className="font-heading text-xl text-primary">{profile.user?.displayName}</h1>
           <p className="text-sm text-muted-foreground">Cấp độ {profile.progress?.level ?? 1}</p>
-          {/* The backend does not fill the game count yet; show it only when known. */}
-          {profile.gamesPlayed > 0 && (
-            <p className="text-sm text-muted-foreground">Số ván: {profile.gamesPlayed}</p>
-          )}
+          <p className="text-sm text-muted-foreground">Số ván: {profile.gamesPlayed}</p>
         </div>
         {canReport ? (
           <div className="ml-auto self-start">

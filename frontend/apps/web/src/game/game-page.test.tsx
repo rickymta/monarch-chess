@@ -231,6 +231,45 @@ it("shows points only to the winner", async () => {
   postGameStore.reset();
 });
 
+it("result dialog shows elo after reload", async () => {
+  postGameStore.reset();
+  setup(
+    finishedWhiteWins({
+      rated: true,
+      outcome: create(GameOutcomeSchema, {
+        whiteRatingDelta: 8,
+        blackRatingDelta: -8,
+        pointsAwarded: 10n,
+        xpGained: 30n,
+        progressionReady: true,
+      }),
+    }),
+  );
+  expect(await screen.findByText("Bạn thắng")).toBeInTheDocument();
+  expect(screen.getByText("Elo: +8")).toBeInTheDocument();
+  expect(screen.getByText("Điểm: +10")).toBeInTheDocument();
+  expect(screen.getByText("Kinh nghiệm: +30")).toBeInTheDocument();
+});
+
+it("falls back to event store before progression is ready", async () => {
+  postGameStore.reset();
+  postGameStore.put("g1", { xpGained: 25n, levelUp: true, level: 4 });
+  setup(
+    finishedWhiteWins({
+      rated: true,
+      outcome: create(GameOutcomeSchema, {
+        whiteRatingDelta: 8,
+        blackRatingDelta: -8,
+        progressionReady: false,
+      }),
+    }),
+  );
+  expect(await screen.findByText("Elo: +8")).toBeInTheDocument();
+  expect(screen.getByText("Kinh nghiệm: +25")).toBeInTheDocument();
+  expect(screen.getByText("Lên cấp 4")).toBeInTheDocument();
+  postGameStore.reset();
+});
+
 it("shows the result next to the reason after closing the dialog", async () => {
   setup(finishedWhiteWins());
   fireEvent.click(await screen.findByRole("button", { name: "Xem lại" }));

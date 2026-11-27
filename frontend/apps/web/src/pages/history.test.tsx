@@ -3,6 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { createRouterTransport } from "@connectrpc/connect";
 import {
   AccountService,
+  GameOutcomeSchema,
   GameResult,
   GameSchema,
   GameService,
@@ -59,6 +60,21 @@ it("lists a finished game and opens it on click", async () => {
   expect(screen.getByRole("link", { name: "Chi" })).toHaveAttribute("href", "/nguoi-choi/u2");
   fireEvent.click(screen.getByRole("link", { name: /Thắng/ }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/van/g1"));
+});
+
+it("history shows rating delta", async () => {
+  const rated = create(GameSchema, {
+    ...game,
+    rated: true,
+    outcome: create(GameOutcomeSchema, { whiteRatingDelta: 8, blackRatingDelta: -8 }),
+  });
+  const listMyGames = vi.fn(() => ({
+    games: [rated],
+    page: { page: 1, pageSize: 20, total: 1 },
+  }));
+  renderApp("/lich-su", transport(listMyGames));
+  expect(await screen.findByText("+8")).toBeInTheDocument();
+  expect(screen.queryByText("-8")).not.toBeInTheDocument();
 });
 
 it("pages through history, 1-based", async () => {

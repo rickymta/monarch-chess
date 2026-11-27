@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { Avatar } from "@/components/avatar";
 import { terminationLabel, resultFor, type GameOutcome } from "./labels";
 import { myColorIn } from "./permissions";
+import { resultFigures, signed } from "./result-dialog";
 import { UNLIMITED } from "./presets";
 import { hasTimeLimit } from "./rules";
 
@@ -38,6 +39,7 @@ export function GameRow({ game, myId }: { game: Game; myId: string }) {
   const color = myColorIn(game, myId);
   const opponent = color === Color.WHITE ? game.black : game.white;
   const outcome = resultFor(game, color);
+  const delta = resultFigures(game, color, undefined).ratingDelta;
   const termination = upperFirst(terminationLabel(game.termination));
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border bg-card p-3 hover:border-primary">
@@ -48,6 +50,13 @@ export function GameRow({ game, myId }: { game: Game; myId: string }) {
       >
         {statusText(game, outcome)}
       </Link>
+      {delta !== undefined && (
+        <span
+          className={`text-sm font-medium ${delta > 0 ? "text-primary" : delta < 0 ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          {signed(delta)}
+        </span>
+      )}
       <span className="text-sm text-muted-foreground">{termination}</span>
       <span className="relative z-10 flex items-center gap-2">
         <Avatar value={opponent?.avatar ?? ""} size={24} />

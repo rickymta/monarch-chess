@@ -143,7 +143,7 @@ it("revokes another session but never the current one", async () => {
   );
 });
 
-it("public profile shows dashes without ratings and hides the game count", async () => {
+it("public profile shows dashes without ratings and shows a zero game count", async () => {
   const getPublicProfile = vi.fn(() => ({
     profile: {
       user: create(UserSummarySchema, { id: "u2", displayName: "Chi", avatar: "rook" }),
@@ -156,7 +156,7 @@ it("public profile shows dashes without ratings and hides the game count", async
   renderApp("/nguoi-choi/u2", transport({ account: { getPublicProfile } }));
   expect(await screen.findByRole("heading", { name: "Chi" })).toBeInTheDocument();
   expect(screen.getByText("Blitz").closest("li")).toHaveTextContent("Blitz —");
-  expect(screen.queryByText(/Số ván/)).not.toBeInTheDocument();
+  expect(screen.getByText("Số ván: 0")).toBeInTheDocument();
 });
 
 it("public profile shows ratings and game count when the backend provides them", async () => {
