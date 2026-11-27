@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { Color, GameStatus } from "@monarch/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -15,12 +16,16 @@ import { MoveList } from "./move-list";
 import { myColorIn } from "./permissions";
 import { hasTimeLimit, oppositeColor, sideToMove } from "./rules";
 import { PlayerBar } from "./player-bar";
+import { SpectatorPanel } from "./spectator-panel";
 import { ReplayControls } from "./replay-controls";
 import { ResultDialog, resultHeadline } from "./result-dialog";
 import { applyUci, fenAtPly, START_FEN, useGame, useNow } from "./use-game";
+import { useWatchGame } from "./use-watch-game";
+
+const isNotFound = (err: unknown) => err instanceof ConnectError && err.code === Code.NotFound;
 
 export function GamePage({ id }: { id: string }) {
-  const { me } = useMe();
+  const { me, isLoading: meLoading } = useMe();
   const navigate = useNavigate();
   const { game, isLoading, error, makeMove, pendingUci } = useGame(id);
   const post = usePostGame(id);
@@ -34,15 +39,22 @@ export function GamePage({ id }: { id: string }) {
   );
   const active = game?.status === GameStatus.ACTIVE;
   const timed = hasTimeLimit(game?.timeControl);
+  // Not seated and the player query settled: watch live instead of playing.
+  const spectator = !!game && !meLoading && myColor === Color.UNSPECIFIED;
+  useWatchGame(id, spectator && active);
   const now = useNow(100, active && (timed || (game?.moves.length ?? 0) < 2));
 
   if (isLoading) return <p className="text-center text-muted-foreground">Đang tải ván…</p>;
   if (!game) {
     return (
       <Card className="mx-auto max-w-md text-center">
-        <p className="mb-3 text-sm">{error ? errorMessage(error) : "Không tìm thấy ván."}</p>
+        <p className="mb-3 text-sm">
+          {error && !isNotFound(error)
+            ? errorMessage(error)
+            : "Không tìm thấy ván này. Ván có thể chưa bắt đầu hoặc không tồn tại."}
+        </p>
         <Link to="/" className="text-primary">
-          Về sảnh
+          Xem các ván đang diễn ra
         </Link>
       </Card>
     );
@@ -94,20 +106,32 @@ export function GamePage({ id }: { id: string }) {
         {over ? (
           <div className="space-y-3">
             <ReplayControls ply={ply} total={total} onChange={setReplayPly} />
-            {!dialogOpen ? (
+            {spectator ? (
+              <SpectatorPanel game={game} />
+            ) : !dialogOpen ? (
               <p className="text-center text-sm text-muted-foreground">
                 {resultHeadline(game, myColor)} · {terminationLabel(game.termination)}
               </p>
             ) : null}
-            <Button className="w-full" variant="outline" onClick={() => void navigate({ to: "/" })}>
-              Về sảnh
-            </Button>
+            {me ? (
+              <Button
+                className="w-full"
+                variant="outline"
+                onClick={() => void navigate({ to: "/" })}
+              >
+                Về sảnh
+              </Button>
+            ) : null}
           </div>
         ) : !waiting ? (
-          <GameActions game={game} myColor={myColor} />
+          spectator ? (
+            <SpectatorPanel game={game} />
+          ) : (
+            <GameActions game={game} myColor={myColor} />
+          )
         ) : null}
       </div>
-      {over && dialogOpen ? (
+      {over && dialogOpen && !spectator ? (
         <ResultDialog
           game={game}
           myColor={myColor}

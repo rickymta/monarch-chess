@@ -113,12 +113,13 @@ const routeTree = rootRoute.addChildren([
   authPage("/xac-minh-email", VerifyEmailPage, tokenSearch),
   layoutRoute.addChildren([
     route(layoutRoute, "/cua-hang", ShopPage),
+    // Anyone may watch a game; seated players are recognised by `GetMe`, not by a guard.
+    route(layoutRoute, "/van/$id", GameRoute),
     leaderboardRoute,
     route(layoutRoute, "/nguoi-choi/$id", PublicProfileRoute),
     authedRoute.addChildren([
       route(authedRoute, "/", LobbyPage),
       route(authedRoute, "/phong/$code", JoinRoomRoute),
-      route(authedRoute, "/van/$id", GameRoute),
       route(authedRoute, "/lich-su", HistoryPage),
       route(authedRoute, "/ho-so", ProfilePage),
       route(authedRoute, "/bo-suu-tap", CollectionPage),

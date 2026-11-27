@@ -126,4 +126,8 @@ describe("formatClock", () => {
     expect(formatClock(0)).toBe("0:00.0");
     expect(formatClock(-5)).toBe("0:00.0");
   });
+
+  it("formatClock handles NaN", () => {
+    expect(formatClock(NaN)).toBe("0:00");
+  });
 });

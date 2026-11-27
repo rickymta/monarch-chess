@@ -49,6 +49,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export function formatClock(ms: number): string {
   if (ms === Infinity) return "∞";
+  if (Number.isNaN(ms)) return "0:00";
   const safe = Math.max(0, ms);
   if (safe < 10_000) {
     const tenths = Math.floor(safe / 100);

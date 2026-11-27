@@ -50,7 +50,12 @@ export function Board2D(props: BoardViewProps) {
       className={`${BOARD_BOX} rounded-md p-[2%]`}
       style={{ backgroundColor: theme.frame, boxShadow: `inset 0 0 0 2px ${theme.trim}` }}
     >
-      <div role="grid" aria-label="Bàn cờ" className="grid h-full w-full grid-cols-8 grid-rows-8">
+      <div
+        role="grid"
+        aria-label="Bàn cờ"
+        aria-disabled={!props.interactive}
+        className="grid h-full w-full grid-cols-8 grid-rows-8"
+      >
         {rows.map((row, r) => (
           <div key={r} role="row" className="contents">
             {row.map((sq, c) => {
