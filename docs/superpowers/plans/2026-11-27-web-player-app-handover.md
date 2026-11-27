@@ -1,6 +1,6 @@
 # Bàn giao: app người chơi `frontend/apps/web`
 
-> Cập nhật: 2026-11-27 11:16 — **tạm dừng** theo yêu cầu chủ dự án (giới hạn 30 phút). Viết để người khác (hoặc phiên Claude khác) làm tiếp.
+> Cập nhật: 2026-11-27 — **tạm dừng sau Task 3**. Viết để người khác (hoặc phiên Claude khác) làm tiếp.
 
 ## Vị trí làm việc
 - Worktree: `.claude/worktrees/frontend-web-bea8cc`
@@ -16,15 +16,17 @@
 6. Kế hoạch triển khai: [`2026-11-27-web-player-app.md`](2026-11-27-web-player-app.md) — 11 task.
 7. **Task 1 (khung app, trạng thái đăng nhập, layout) — xong, đã review** (commit `919af6f`, sửa `4df14ab`). Guard đăng nhập nằm ở `beforeLoad` của route `authed` (`src/lib/auth.tsx` `requireAuth`), router có context `{queryClient, transport}` và đã đăng ký kiểu (`Register`).
 8. **Task 2 (đăng ký, đăng nhập, xác minh email, quên/đặt lại mật khẩu, dải nhắc xác minh, đăng xuất) — xong, đã review** (commit `47e70d7`, `8dcc4e9`). `renderApp(path, transport, { strict })` trong `src/test/render.tsx` dùng cho test.
-9. Kiểm tra lúc tạm dừng: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
+9. **Task 3 (plugin asset catalog) — xong, đã review** (commit `7b21063`). `frontend/apps/web/vite-plugin-catalog-assets.ts` đọc `backend-go/db/assetseed/catalog.json` + `assets/` (chỉ đọc), phục vụ `/catalog-assets/…` khi dev và copy vào `dist/catalog-assets/` khi build (98 mục, 450 tệp, ~14 MB); lớp `src/catalog/assets.ts` (`useCatalogManifest`, `pieceImageUrl`, `pieceModel`, `useBoardTheme`). Reviewer đã chạy thử dev server: đúng content type, mọi kiểu vượt thư mục đều 404.
+10. Kiểm tra sau Task 2: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
 
 ## Chưa làm (theo thứ tự)
-1. Làm tiếp từ **Task 3** (plugin asset catalog) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
+1. Làm tiếp từ **Task 4** (kết nối realtime, bù lệch đồng hồ, cập nhật cache ván) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
 2. Kiểm tra: `pnpm -r build`, `pnpm -r test` (trong `frontend/`), `make test`; chơi tay một ván trọn vẹn giữa hai trình duyệt trên `make dev` (lấy email xác minh ở Mailpit :8025).
 3. Commit trên nhánh này; hỏi chủ dự án trước khi push/merge.
 
 ## Cách làm tiếp quy trình
 - Sổ theo dõi (ledger) của quy trình nằm ở `.superpowers/sdd/2026-11-27-web-player-app/progress.md` trong worktree (git bỏ qua, **không được commit**; mất nếu chạy `git clean -fdx`). Trong đó có bảng rà soát trước khi chạy, ruling và các task đã xong. Nếu ledger mất, dựa vào `git log` và tài liệu này.
+- Ruling: kind trong seed là `boards` (số nhiều); `ManifestEntry.kind` dùng `board`.
 - Ruling đã chốt: `useBoardController` nhận thêm `lastUci?: string` (Task 5 — văn bản kế hoạch có dùng nhưng chữ ký thiếu).
 
 ## Ghi chú nhỏ để xử lý sau (review ghi lại, chưa sửa — đưa vào review cuối nhánh)
@@ -35,6 +37,7 @@
 - `validateSearch` gõ kiểu `Record<string,string|undefined>` làm lỏng kiểu search (`router.tsx`); prop `transport` thừa trong `App`.
 - Quên mật khẩu: lỗi mạng/`Unavailable` vẫn hiện câu "nếu email tồn tại…".
 - `safeNext` nên từ chối dấu `\` (vd. `/\evil.com`), reviewer đánh giá không khai thác được.
+- Plugin asset import `buildManifest` từ `assets.ts` nên kéo react-query vào cấu hình Vite → tách sang `src/catalog/manifest.ts`; import không đuôi gây cảnh báo `configLoader` của Vite 8 mỗi lần chạy; build chưa kiểm tra đường dẫn là thư mục; kind lạ trong seed bị coi là bàn; thiếu catalog.json khi dev trả 500 trần; middleware chưa có test HTTP tự động.
 - Test: shim `userEvent` thực chất là `fireEvent`; thiếu test cho mật khẩu nhập lại không khớp, thiếu token, lỗi xác minh, toast gửi lại.
 
 ## Ràng buộc cần nhớ
