@@ -22,6 +22,6 @@ Mỗi giai đoạn có một file kế hoạch riêng, được viết chi tiế
 
 ## Nguyên tắc xuyên suốt
 
-- Không merge vào `main`, không push lên `origin` cho đến bước chuyển đổi cuối của giai đoạn 6.
+- Chủ dự án tự merge vào `main` và tự push lên GitHub `origin`. Agent chỉ merge vào `develop` khi được đồng ý, và hỏi trước khi push `origin`. Tuyệt đối không push remote `openai` (push `openai/main` sẽ deploy đè site cũ) cho đến bước chuyển đổi cuối của giai đoạn 6.
 - Code cũ (`backend/`, `dist/`, `drizzle/`, `scripts/`, `package.json`, `.openai/`) giữ nguyên, không sửa.
 - Từ giai đoạn 1 đến 5, các luồng người chơi được kiểm bằng integration test Go (client Connect thật, Postgres và Redis thật qua testcontainers), chưa dùng trình duyệt.
