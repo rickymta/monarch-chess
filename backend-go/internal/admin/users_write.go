@@ -579,6 +579,11 @@ func deletedStateOf(u store.User) deletedState {
 // DeleteUser soft-deletes an account: it is hidden from the public side,
 // cannot sign in, loses every session and socket and leaves the matchmaking
 // queue. Same hierarchy as banning: not yourself, only a strictly lower role.
+//
+// Lock order: the user row first, then the user's waiting games rows taken with
+// FOR NO KEY UPDATE SKIP LOCKED. The rest of the code locks games before users,
+// so this call never waits for a games row: a room being joined, aborted or
+// swept at the same moment is skipped (it stays and is handled by that flow).
 func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monarchv1.DeleteUserRequest]) (*connect.Response[monarchv1.DeleteUserResponse], error) {
 	p, err := actor(ctx)
 	if err != nil {
@@ -609,7 +614,13 @@ func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monar
 			return err
 		}
 		// Their open (waiting) rooms disappear so nobody can join a ghost.
-		rooms, err := q.AbortWaitingRoomsByCreator(ctx, store.AbortWaitingRoomsByCreatorParams{CreatorID: u.ID, Now: tsPG(now)})
+		// Games rows are locked without waiting (SKIP LOCKED) so this user->games
+		// order cannot deadlock with the games->users order used elsewhere.
+		locked, err := q.LockWaitingRoomsByCreator(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		rooms, err := q.AbortWaitingRooms(ctx, store.AbortWaitingRoomsParams{Ids: locked, Now: tsPG(now)})
 		if err != nil {
 			return err
 		}

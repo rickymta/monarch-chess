@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const abortWaitingRoomsByCreator = `-- name: AbortWaitingRoomsByCreator :many
+const abortWaitingRooms = `-- name: AbortWaitingRooms :many
 UPDATE games SET
     status = 'aborted',
     termination = 'aborted',
@@ -20,18 +20,18 @@ UPDATE games SET
     draw_offer = NULL,
     version = version + 1,
     updated_at = $1
-WHERE creator_id = $2 AND status = 'waiting'
+WHERE id = ANY($2::uuid[]) AND status = 'waiting'
 RETURNING id
 `
 
-type AbortWaitingRoomsByCreatorParams struct {
-	Now       pgtype.Timestamptz
-	CreatorID pgtype.UUID
+type AbortWaitingRoomsParams struct {
+	Now pgtype.Timestamptz
+	Ids []pgtype.UUID
 }
 
-// Used when an account is soft-deleted: its open rooms disappear.
-func (q *Queries) AbortWaitingRoomsByCreator(ctx context.Context, arg AbortWaitingRoomsByCreatorParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, abortWaitingRoomsByCreator, arg.Now, arg.CreatorID)
+// Second step: aborts exactly the rooms locked above.
+func (q *Queries) AbortWaitingRooms(ctx context.Context, arg AbortWaitingRoomsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, abortWaitingRooms, arg.Now, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -954,6 +954,35 @@ func (q *Queries) LockUserRow(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const lockWaitingRoomsByCreator = `-- name: LockWaitingRoomsByCreator :many
+SELECT id FROM games
+WHERE creator_id = $1 AND status = 'waiting'
+ORDER BY id
+FOR NO KEY UPDATE SKIP LOCKED
+`
+
+// First step of cancelling a soft-deleted account's rooms. SKIP LOCKED: a room
+// someone else is already changing (join, abort, sweep) is left to them.
+func (q *Queries) LockWaitingRoomsByCreator(ctx context.Context, creatorID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockWaitingRoomsByCreator, creatorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recentColorBalance = `-- name: RecentColorBalance :one

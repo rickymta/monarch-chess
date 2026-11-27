@@ -129,8 +129,16 @@ UPDATE games SET
 WHERE id = @id
 RETURNING *;
 
--- name: AbortWaitingRoomsByCreator :many
--- Used when an account is soft-deleted: its open rooms disappear.
+-- name: LockWaitingRoomsByCreator :many
+-- First step of cancelling a soft-deleted account's rooms. SKIP LOCKED: a room
+-- someone else is already changing (join, abort, sweep) is left to them.
+SELECT id FROM games
+WHERE creator_id = @creator_id AND status = 'waiting'
+ORDER BY id
+FOR NO KEY UPDATE SKIP LOCKED;
+
+-- name: AbortWaitingRooms :many
+-- Second step: aborts exactly the rooms locked above.
 UPDATE games SET
     status = 'aborted',
     termination = 'aborted',
@@ -139,7 +147,7 @@ UPDATE games SET
     draw_offer = NULL,
     version = version + 1,
     updated_at = @now
-WHERE creator_id = @creator_id AND status = 'waiting'
+WHERE id = ANY(@ids::uuid[]) AND status = 'waiting'
 RETURNING id;
 
 -- name: FinishGame :one
