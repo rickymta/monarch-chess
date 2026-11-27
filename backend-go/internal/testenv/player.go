@@ -6,6 +6,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/auth"
 	"monarch/backend/internal/points"
 	"monarch/backend/internal/store"
 )
@@ -27,6 +29,33 @@ func (originRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Origin", BrowserOrigin)
 	return http.DefaultTransport.RoundTrip(r)
+}
+
+// staffRT carries a player's admin-scope session on Admin* calls. The session
+// is created on first use straight in the database (bypassing the staff-only
+// login check, so a plain player still reaches the role check), so players that
+// never use the console keep a single session.
+type staffRT struct {
+	api    *API
+	userID uuid.UUID
+	once   sync.Once
+	token  string
+	err    error
+}
+
+func (r *staffRT) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.once.Do(func() {
+		r.token, _, r.err = auth.NewSessions(r.api.Env.Queries, nil).Create(
+			context.Background(), r.userID, auth.ScopeAdmin, "testenv-staff", "")
+	})
+	if r.err != nil {
+		return nil, r.err
+	}
+	req = req.Clone(req.Context())
+	req.Header.Set("Origin", BrowserOrigin)
+	req.Header.Set(auth.ScopeHeader, string(auth.ScopeAdmin))
+	req.Header.Set("Cookie", auth.AdminCookieName+"="+r.token)
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 // Player is a registered test user with its own cookie jar and Connect clients.
@@ -42,11 +71,13 @@ type Player struct {
 	Leaderboard monarchv1connect.LeaderboardServiceClient
 	// Report files player reports.
 	Report monarchv1connect.ReportServiceClient
-	// Staff holds the admin console clients; they share the player's cookies.
+	// Staff holds the admin console clients; they use an admin-scope session of
+	// the same user, created on first use.
 	Staff StaffClients
 
-	api      *API
-	realtime monarchv1connect.RealtimeServiceClient
+	api           *API
+	realtime      monarchv1connect.RealtimeServiceClient
+	staffRealtime monarchv1connect.RealtimeServiceClient
 }
 
 // PlayerOption customises NewPlayer.
@@ -85,16 +116,18 @@ func (a *API) NewPlayer(t *testing.T, name string, opts ...PlayerOption) *Player
 			t.Fatalf("testenv: verify %s: %v", name, err)
 		}
 	}
+	staffHC := &http.Client{Transport: &staffRT{api: a, userID: id}}
 	return &Player{
 		ID: id, HTTP: hc, api: a,
-		Account:     monarchv1connect.NewAccountServiceClient(hc, a.URL),
-		Shop:        monarchv1connect.NewShopServiceClient(hc, a.URL),
-		Game:        monarchv1connect.NewGameServiceClient(hc, a.URL),
-		Matchmaking: monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
-		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
-		Report:      monarchv1connect.NewReportServiceClient(hc, a.URL),
-		Staff:       newStaffClients(hc, a.URL),
-		realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		Account:       monarchv1connect.NewAccountServiceClient(hc, a.URL),
+		Shop:          monarchv1connect.NewShopServiceClient(hc, a.URL),
+		Game:          monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Matchmaking:   monarchv1connect.NewMatchmakingServiceClient(hc, a.URL),
+		Leaderboard:   monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
+		Report:        monarchv1connect.NewReportServiceClient(hc, a.URL),
+		Staff:         newStaffClients(staffHC, a.URL),
+		realtime:      monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
+		staffRealtime: monarchv1connect.NewRealtimeServiceClient(staffHC, a.URL),
 	}
 }
 
@@ -121,6 +154,12 @@ type WS struct {
 func (p *Player) Dial(t *testing.T) *WS {
 	t.Helper()
 	return dialWS(t, p.api.URL, p.realtime)
+}
+
+// DialAdmin opens /ws with a ticket from the player's admin-scope session.
+func (p *Player) DialAdmin(t *testing.T) *WS {
+	t.Helper()
+	return dialWS(t, p.api.URL, p.staffRealtime)
 }
 
 // Dial opens /ws with a guest ticket.

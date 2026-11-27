@@ -180,7 +180,7 @@ func (q *Queries) AdminListUserBans(ctx context.Context, userID pgtype.UUID) ([]
 }
 
 const adminListUserSessions = `-- name: AdminListUserSessions :many
-SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at FROM sessions WHERE user_id = $1
+SELECT id, user_id, token_hash, user_agent, ip, created_at, last_seen_at, expires_at, revoked_at, scope FROM sessions WHERE user_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT 20
 `
@@ -204,6 +204,7 @@ func (q *Queries) AdminListUserSessions(ctx context.Context, userID pgtype.UUID)
 			&i.LastSeenAt,
 			&i.ExpiresAt,
 			&i.RevokedAt,
+			&i.Scope,
 		); err != nil {
 			return nil, err
 		}

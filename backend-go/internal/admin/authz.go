@@ -89,6 +89,10 @@ func (i *interceptor) authorize(ctx context.Context, spec connect.Spec, peer con
 	if !ok {
 		return ctx, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
+	if p.Scope != principal.ScopeAdmin {
+		// Defence in depth: the auth interceptor already refuses these.
+		return ctx, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	}
 	min, known := Procedures[spec.Procedure]
 	if !known || rank(p.Role) < rank(min) {
 		return ctx, apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)

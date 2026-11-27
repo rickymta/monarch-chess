@@ -20,6 +20,9 @@ func TestOriginGuard(t *testing.T) {
 	}{
 		{"cookie + good origin", map[string]string{"Cookie": "monarch_session=x", "Origin": "https://monarch.vn"}, 200},
 		{"cookie + bad origin", map[string]string{"Cookie": "monarch_session=x", "Origin": "https://evil.example"}, 403},
+		{"admin cookie + good origin", map[string]string{"Cookie": "monarch_admin_session=x", "Origin": "https://monarch.vn"}, 200},
+		{"admin cookie + bad origin", map[string]string{"Cookie": "monarch_admin_session=x", "Origin": "https://evil.example"}, 403},
+		{"admin cookie + no origin", map[string]string{"Cookie": "monarch_admin_session=x"}, 403},
 		{"cookie + no origin", map[string]string{"Cookie": "monarch_session=x"}, 403},
 		{"other cookie + no origin", map[string]string{"Cookie": "theme=dark"}, 200},
 		{"bearer + no origin", map[string]string{"Authorization": "Bearer abc"}, 200},

@@ -47,7 +47,7 @@ func TestSessionLifecycle(t *testing.T) {
 	_, s, clk, uid := setup(t)
 	ctx := context.Background()
 
-	raw, sid, err := s.Create(ctx, uid, "ua", "203.0.113.7")
+	raw, sid, err := s.Create(ctx, uid, auth.ScopePlayer, "ua", "203.0.113.7")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Fatalf("expired err = %v", err)
 	}
 
-	raw2, sid2, err := s.Create(ctx, uid, "ua", "")
+	raw2, sid2, err := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestSessionLifecycle(t *testing.T) {
 func TestRevokeNoMatch(t *testing.T) {
 	env, s, _, uid := setup(t)
 	ctx := context.Background()
-	_, sid, _ := s.Create(ctx, uid, "ua", "")
+	_, sid, _ := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 	other := newUser(t, env, "bob")
 	if err := s.Revoke(ctx, other, sid); !errors.Is(err, auth.ErrNoSession) {
 		t.Fatalf("other user's session: %v", err)
@@ -101,8 +101,8 @@ func TestRevokeNoMatch(t *testing.T) {
 func TestRevokeAllAndList(t *testing.T) {
 	_, s, _, uid := setup(t)
 	ctx := context.Background()
-	rawA, sidA, _ := s.Create(ctx, uid, "a", "")
-	rawB, _, _ := s.Create(ctx, uid, "b", "")
+	rawA, sidA, _ := s.Create(ctx, uid, auth.ScopePlayer, "a", "")
+	rawB, _, _ := s.Create(ctx, uid, auth.ScopePlayer, "b", "")
 	list, err := s.List(ctx, uid)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list = %d, %v", len(list), err)
@@ -127,7 +127,7 @@ func TestRevokeAllAndList(t *testing.T) {
 func TestSessionSlidingTouch(t *testing.T) {
 	_, s, clk, uid := setup(t)
 	ctx := context.Background()
-	raw, _, err := s.Create(ctx, uid, "ua", "")
+	raw, _, err := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestSessionSlidingTouch(t *testing.T) {
 func TestAuthenticateBanned(t *testing.T) {
 	env, s, clk, uid := setup(t)
 	ctx := context.Background()
-	raw, _, _ := s.Create(ctx, uid, "ua", "")
+	raw, _, _ := s.Create(ctx, uid, auth.ScopePlayer, "ua", "")
 
 	until := clk.now().Add(time.Hour)
 	if _, err := env.Pool.Exec(ctx, `UPDATE users SET banned_until=$2, ban_reason='spam' WHERE id=$1`, uid, until); err != nil {
@@ -179,7 +179,7 @@ func TestAuthenticateTouchedFlag(t *testing.T) {
 	clk := &fakeClock{t: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)} // far from DB now()
 	s := auth.NewSessions(env.Queries, clk.now)
 	ctx := context.Background()
-	raw, _, err := s.Create(ctx, newUser(t, env, "carol"), "ua", "")
+	raw, _, err := s.Create(ctx, newUser(t, env, "carol"), auth.ScopePlayer, "ua", "")
 	if err != nil {
 		t.Fatal(err)
 	}

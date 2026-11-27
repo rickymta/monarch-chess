@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
+	"monarch/backend/internal/principal"
 )
 
 // MaxWatchedPerConn caps the games one connection can follow as a spectator.
@@ -60,5 +62,5 @@ const (
 // TopicLookup returns the extra topics a user is subscribed to when a
 // connection opens (for example the games they are playing).
 type TopicLookup interface {
-	UserTopics(ctx context.Context, userID uuid.UUID) ([]string, error)
+	UserTopics(ctx context.Context, userID uuid.UUID, scope principal.Scope) ([]string, error)
 }
