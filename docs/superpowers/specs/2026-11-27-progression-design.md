@@ -171,12 +171,12 @@ Cơ chế cần có ngay từ giai đoạn lõi ván đấu để mô hình sở
 Khi admin annul một ván đã kết thúc (RPC `AdminGameService.AnnulGame` làm ở giai đoạn 4), transaction annul ghi thêm một dòng `progression_outbox(game_id, kind = 'annul')`. Worker xử lý dòng này như sau, trong một transaction:
 
 1. **Chờ phần cộng xong trước:** nếu dòng `finish` của ván chưa được xử lý, đánh dấu nó là đã xử lý mà không cộng gì, coi như chưa từng có, rồi kết thúc.
-2. **Hoàn XP:** với mỗi người chơi, trừ đúng số XP ở `xp_awards` của ván và đặt `annulled_at`. Level suy ra lại từ tổng XP, nên có thể giảm. Giới hạn XP mỗi ngày không cộng bù lại.
+2. **Hoàn XP:** với mỗi người chơi, trừ đúng số XP ở `xp_awards` của ván và đặt `annulled_at`. Level suy ra lại từ tổng XP, nên có thể giảm. Giới hạn XP mỗi ngày không cộng bù lại: XP của ván bị annul vẫn tính vào phần đã nhận trong ngày đó.
 3. **Hoàn điểm rank** cho mùa chứa ván, kể cả khi mùa đã đóng:
    - trừ `delta`, không áp sàn bậc khi hoàn, chặn dưới ở 0;
    - giảm `games` đi 1;
    - đặt `annulled_at` trên `rank_changes`;
-   - tính lại `peak_points` bằng giá trị lớn nhất của `points_after` trong các `rank_changes` chưa bị annul của mùa đó; không còn dòng nào thì lấy điểm khởi đầu mùa.
+   - tính lại `peak_points` = lớn nhất trong ba giá trị: điểm khởi đầu mùa, `points` mới sau khi hoàn, và `points_after` lớn nhất của các `rank_changes` chưa bị annul cùng mùa. Nhờ vậy `peak_points` không bao giờ thấp hơn điểm khởi đầu hay điểm hiện tại, và annul một ván thua không làm mất thưởng mùa *(sửa sau review Task 17)*.
 4. **Thu hồi đồ thưởng không còn đủ điều kiện:**
    - mốc level: thu hồi các nguồn `level:N` có N lớn hơn level mới;
    - nếu mùa đã đóng: tính lại điều kiện thưởng mùa (bậc của `peak_points` mới, `games` mới ≥ `season_min_games`) và thu hồi các nguồn `season:…` không còn đủ điều kiện;
