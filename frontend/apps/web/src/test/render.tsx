@@ -6,6 +6,6 @@ import { createAppRouter } from "@/router";
 
 /** Renders the whole app at `path` with a fake transport and in-memory history. */
 export function renderApp(path: string, transport: Transport) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
-  return { router, ...render(<App router={router} transport={transport} />) };
+  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }), { transport });
+  return { router, ...render(<App router={router} />) };
 }

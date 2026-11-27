@@ -1,16 +1,17 @@
-import { createMonarchTransport } from "@monarch/api";
 import type { Transport } from "@connectrpc/connect";
 import { TransportProvider } from "@connectrpc/connect-query";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
 import { ToastProvider } from "@/components/toast";
+import type { createAppRouter } from "@/router";
 
-export function App({ router, transport }: { router: AnyRouter; transport?: Transport }) {
-  const [queryClient] = useState(() => new QueryClient());
-  const [defaultTransport] = useState(() => (transport ? undefined : createMonarchTransport()));
+type AppRouter = ReturnType<typeof createAppRouter>;
+
+/** The router context owns the query client and transport, so guards and hooks share one cache. */
+export function App({ router, transport }: { router: AppRouter; transport?: Transport }) {
+  const { queryClient, transport: routerTransport } = router.options.context;
   return (
-    <TransportProvider transport={transport ?? defaultTransport!}>
+    <TransportProvider transport={transport ?? routerTransport}>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <RouterProvider router={router} />

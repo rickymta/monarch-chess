@@ -29,6 +29,20 @@ it("redirects guests from a protected route to the login page", async () => {
       },
     });
   });
-  renderApp("/lich-su", transport);
+  const { router } = renderApp("/lich-su", transport);
   expect(await screen.findByRole("heading", { name: "Đăng nhập" })).toBeInTheDocument();
+  expect(router.state.location.search).toEqual({ next: "/lich-su" });
+});
+
+it("shows a retryable error for non-auth failures on a guarded route", async () => {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => {
+        throw new ConnectError("", Code.Unavailable);
+      },
+    });
+  });
+  renderApp("/lich-su", transport);
+  expect(await screen.findByText("Có lỗi xảy ra, thử lại sau")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Thử lại" })).toBeInTheDocument();
 });
