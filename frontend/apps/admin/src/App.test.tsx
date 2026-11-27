@@ -9,3 +9,7 @@ it("renders the admin shell with sidebar and dashboard", async () => {
     expect(nav).toHaveTextContent(label);
   }
 });
+
+it("never opens a real WebSocket in tests", () => {
+  expect(new WebSocket("ws://x")).not.toHaveProperty("readyState");
+});

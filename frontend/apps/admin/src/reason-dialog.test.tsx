@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { ReasonDialog } from "@/components/reason-dialog";
 
 const props = { open: true, title: "Khoá tài khoản", confirmLabel: "Khoá", onClose: () => {} };
@@ -27,4 +28,35 @@ it("locks confirm while submitting", async () => {
   fireEvent.click(confirm);
   await waitFor(() => expect(confirm).toBeDisabled());
   await act(async () => release());
+});
+
+it("focuses the reason field, traps Tab, and restores focus on close", async () => {
+  function Host() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Mở</button>
+        <ReasonDialog {...props} open={open} requireReason onClose={() => setOpen(false)} onConfirm={() => {}} />
+      </>
+    );
+  }
+  render(<Host />);
+  const opener = screen.getByRole("button", { name: "Mở" });
+  opener.focus();
+  fireEvent.click(opener);
+  const textarea = screen.getByLabelText("Lý do");
+  await waitFor(() => expect(textarea).toHaveFocus());
+  // Shift+Tab from the first focusable wraps to the last (confirm is disabled, so "Huỷ").
+  fireEvent.keyDown(textarea, { key: "Tab", shiftKey: true });
+  expect(screen.getByRole("button", { name: "Huỷ" })).toHaveFocus();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Huỷ" }), { key: "Tab" });
+  expect(textarea).toHaveFocus();
+  fireEvent.keyDown(textarea, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(opener).toHaveFocus();
+});
+
+it("keeps confirm disabled while the caller says so", () => {
+  render(<ReasonDialog {...props} requireReason={false} confirmDisabled onConfirm={() => {}} />);
+  expect(screen.getByRole("button", { name: "Khoá" })).toBeDisabled();
 });

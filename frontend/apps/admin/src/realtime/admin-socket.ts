@@ -1,5 +1,6 @@
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { createClient, type Transport } from "@connectrpc/connect";
+import { isUnauthenticated } from "@/lib/errors";
 import { RealtimeService, ServerEventSchema, type AdminStats } from "@monarch/api";
 
 const BACKOFF_MS = [1000, 2000, 5000, 10_000];
@@ -39,8 +40,11 @@ export function connectAdminSocket(
     let ticket: string;
     try {
       ticket = (await client.issueTicket({})).ticket;
-    } catch {
-      if (!stopped) scheduleReconnect();
+    } catch (err) {
+      if (stopped) return;
+      // A dead session cannot get a ticket; retrying would only hammer the server.
+      if (isUnauthenticated(err)) onState(false);
+      else scheduleReconnect();
       return;
     }
     if (stopped) return;

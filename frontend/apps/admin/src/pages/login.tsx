@@ -1,12 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
+import { hasRole, Role } from "@/lib/role";
 import { errorMessage } from "@/lib/errors";
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { me, role, login } = useAuth();
+  const router = useRouter();
+  // Staff who open /login while signed in have nothing to do here.
+  useEffect(() => {
+    if (me && hasRole(role, Role.MODERATOR)) void router.navigate({ to: "/" });
+  }, [me, role, router]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();

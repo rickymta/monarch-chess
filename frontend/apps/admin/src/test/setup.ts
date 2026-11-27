@@ -17,4 +17,5 @@ class IdleWebSocket {
   onclose: (() => void) | null = null;
   close() {}
 }
-globalThis.WebSocket ??= IdleWebSocket as unknown as typeof WebSocket;
+// Unconditional: Node and jsdom both ship a real WebSocket that must never open in tests.
+globalThis.WebSocket = IdleWebSocket as unknown as typeof WebSocket;

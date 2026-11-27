@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +15,8 @@ type Props = {
   requireReason: boolean;
   /** Extra fields shown above the reason (e.g. a points amount). */
   extra?: ReactNode;
+  /** Extra reason to keep confirm disabled (e.g. an invalid amount in `extra`). */
+  confirmDisabled?: boolean;
   /** Close without confirming. Also called after a successful confirm. */
   onClose: () => void;
   /** Receives the trimmed reason; a rejection keeps the dialog open and shows its message. */
@@ -29,10 +31,12 @@ export function ReasonDialog({
   confirmLabel,
   requireReason,
   extra,
+  confirmDisabled,
   onClose,
   onConfirm,
 }: Props) {
   const [reason, setReason] = useState("");
+  const inputId = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const trimmed = reason.trim();
@@ -62,11 +66,11 @@ export function ReasonDialog({
     <Dialog open={open} title={title} onClose={close}>
       {description && <p className="mb-3 text-sm text-muted-foreground">{description}</p>}
       {extra && <div className="mb-3">{extra}</div>}
-      <label className="mb-1 block text-sm" htmlFor="reason-input">
+      <label className="mb-1 block text-sm" htmlFor={inputId}>
         Lý do{requireReason ? "" : " (không bắt buộc)"}
       </label>
       <Textarea
-        id="reason-input"
+        id={inputId}
         value={reason}
         maxLength={MAX_REASON}
         onChange={(e) => setReason(e.target.value)}
@@ -80,7 +84,7 @@ export function ReasonDialog({
         <Button variant="ghost" onClick={close} disabled={pending}>
           Huỷ
         </Button>
-        <Button onClick={() => void submit()} disabled={invalid || pending}>
+        <Button onClick={() => void submit()} disabled={invalid || pending || confirmDisabled}>
           {confirmLabel}
         </Button>
       </div>

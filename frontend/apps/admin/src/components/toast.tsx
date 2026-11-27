@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type Tone = "info" | "error" | "success";
@@ -16,10 +16,19 @@ let nextId = 1;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
   const show = useCallback((text: string, tone: Tone = "info") => {
     const id = nextId++;
     setItems((cur) => [...cur, { id, text, tone }]);
-    setTimeout(() => setItems((cur) => cur.filter((i) => i.id !== id)), 4000);
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      setItems((cur) => cur.filter((i) => i.id !== id));
+    }, 4000);
+    timers.current.add(t);
   }, []);
   const api = useMemo(() => ({ show }), [show]);
   return (

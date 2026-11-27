@@ -9,6 +9,7 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { Layout } from "@/components/layout";
+import { RouteError } from "@/components/route-error";
 import { RoleGate } from "@/components/role-gate";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/role";
@@ -18,13 +19,14 @@ import { PlaceholderPage } from "@/pages/placeholder";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
 
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet });
+const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet, errorComponent: RouteError });
 
 const layoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "layout",
   beforeLoad: ({ context }) => requireAuth(context),
   component: Layout,
+  errorComponent: RouteError,
 });
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,

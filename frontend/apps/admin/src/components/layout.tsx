@@ -49,7 +49,8 @@ function NoAccess() {
 
 export function Layout() {
   const { me, role, loading, logout } = useAuth();
-  if (loading) return null;
+  // No `me` means a guest or an expired session: AuthProvider is already redirecting to login.
+  if (loading || !me) return null;
   if (!hasRole(role, Role.MODERATOR)) return <NoAccess />;
   return (
     <div className="flex min-h-screen bg-background text-foreground">

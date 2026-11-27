@@ -3,8 +3,9 @@ import { createQueryOptions, useMutation, useQuery } from "@connectrpc/connect-q
 import { AccountService, AuthService, type Me } from "@monarch/api";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { redirect, useRouter } from "@tanstack/react-router";
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { isUnauthenticated } from "./errors";
+import { createContext, useCallback, useEffect, useContext, useMemo, type ReactNode } from "react";
+import { useToast } from "@/components/toast";
+import { errorMessage, isUnauthenticated } from "./errors";
 import { Role } from "./role";
 
 export type AuthApi = {
@@ -25,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const query = useQuery(AccountService.method.getMe, {}, { retry: false });
+  const toast = useToast();
   const loginRpc = useMutation(AuthService.method.login);
   const logoutRpc = useMutation(AuthService.method.logout);
   // A failed getMe keeps its last data: an expired session must not look signed in.
@@ -49,11 +51,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await logoutRpc.mutateAsync({});
-    } finally {
-      await refreshMe();
-      await router.navigate({ to: "/login" });
+    } catch (err) {
+      // The session is still alive: stay put and say so.
+      toast.show(errorMessage(err), "error");
+      return;
     }
-  }, [logoutRpc, refreshMe, router]);
+    await refreshMe();
+    await router.navigate({ to: "/login" });
+  }, [logoutRpc, refreshMe, router, toast]);
+
+  // An expired session (any getMe answering Unauthenticated) goes back to the login page.
+  const expired = isUnauthenticated(query.error);
+  useEffect(() => {
+    if (expired && router.state.location.pathname !== "/login") {
+      void router.navigate({ to: "/login" });
+    }
+  }, [expired, router]);
 
   const value = useMemo<AuthApi>(
     () => ({

@@ -1,5 +1,5 @@
 import { create, toJson } from "@bufbuild/protobuf";
-import { createRouterTransport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { AdminStatsSchema, RealtimeService, ServerEventSchema } from "@monarch/api";
 import { connectAdminSocket } from "./admin-socket";
 
@@ -86,4 +86,20 @@ it("does not reconnect after being closed", async () => {
   socket.onclose?.();
   await vi.advanceTimersByTimeAsync(20_000);
   expect(FakeSocket.all).toHaveLength(1);
+});
+
+it("stops retrying when the ticket is refused as Unauthenticated", async () => {
+  let calls = 0;
+  const denied = createRouterTransport(({ service }) => {
+    service(RealtimeService, {
+      issueTicket: () => {
+        calls++;
+        throw new ConnectError("Bạn cần đăng nhập", Code.Unauthenticated);
+      },
+    });
+  });
+  connectAdminSocket(denied, () => {}, () => {});
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(calls).toBe(1);
+  expect(FakeSocket.all).toHaveLength(0);
 });
