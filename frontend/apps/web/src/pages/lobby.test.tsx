@@ -36,13 +36,21 @@ const makeMe = (emailVerified: boolean, activeGameId = "") =>
     activeGameId,
   });
 
+const setAppearance = vi.fn();
+
 function transportWith(
   me: ReturnType<typeof makeMe>,
   game: Record<string, unknown> = {},
   extra: Record<string, unknown> = {},
 ) {
   return createRouterTransport(({ service }) => {
-    service(AccountService, { getMe: () => ({ me }) });
+    service(AccountService, {
+      getMe: () => ({ me }),
+      setAppearance: (req: { appearance?: unknown }) => {
+        setAppearance(req);
+        return { me: { ...me, appearance: req.appearance } };
+      },
+    } as never);
     service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
     service(GameService, {
       getGame: () => ({ game: create(GameSchema, { id: "g1" }) }),
@@ -261,4 +269,9 @@ it("saves a wardrobe change for the signed-in user", async () => {
   expect(group.getByRole("radio", { name: "Nữ" })).toHaveAttribute("aria-checked", "true");
   expect(await screen.findByText("Đã lưu: Nữ")).toBeInTheDocument();
   expect(window.localStorage.getItem("monarch.lobbyAvatar.u1")).toContain('"nu"');
+  await waitFor(() =>
+    expect(setAppearance).toHaveBeenCalledWith(
+      expect.objectContaining({ appearance: expect.objectContaining({ body: "nu" }) }),
+    ),
+  );
 });

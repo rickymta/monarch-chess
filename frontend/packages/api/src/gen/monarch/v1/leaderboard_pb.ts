@@ -5,7 +5,7 @@
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
-import type { PageInfo, PageRequest, RankTier, RatingCategory, UserSummary } from "./common_pb.js";
+import type { AvatarAppearance, PageInfo, PageRequest, RankTier, RatingCategory, UserSummary } from "./common_pb.js";
 import { file_monarch_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/leaderboard.proto.
  */
 export const file_monarch_v1_leaderboard: GenFile = /*@__PURE__*/
-  fileDesc("Chxtb25hcmNoL3YxL2xlYWRlcmJvYXJkLnByb3RvEgptb25hcmNoLnYxIrEBChBMZWFkZXJib2FyZEVudHJ5EgwKBHJhbmsYASABKA0SJQoEdXNlchgCIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSDgoGcmF0aW5nGAMgASgFEg0KBWdhbWVzGAQgASgNEiIKBHRpZXIYBSABKA4yFC5tb25hcmNoLnYxLlJhbmtUaWVyEhAKCGRpdmlzaW9uGAYgASgNEhMKC3JhbmtfcG9pbnRzGAcgASgFIqMBChVHZXRMZWFkZXJib2FyZFJlcXVlc3QSOAoIY2F0ZWdvcnkYASABKA4yGi5tb25hcmNoLnYxLlJhdGluZ0NhdGVnb3J5Qgq6SAeCAQQQASAAEiUKBHBhZ2UYAiABKAsyFy5tb25hcmNoLnYxLlBhZ2VSZXF1ZXN0EikKBGtpbmQYAyABKA4yGy5tb25hcmNoLnYxLkxlYWRlcmJvYXJkS2luZCJ+ChZHZXRMZWFkZXJib2FyZFJlc3BvbnNlEi0KB2VudHJpZXMYASADKAsyHC5tb25hcmNoLnYxLkxlYWRlcmJvYXJkRW50cnkSIgoEcGFnZRgCIAEoCzIULm1vbmFyY2gudjEuUGFnZUluZm8SEQoJc2Vhc29uX2lkGAMgASgJKm8KD0xlYWRlcmJvYXJkS2luZBIgChxMRUFERVJCT0FSRF9LSU5EX1VOU1BFQ0lGSUVEEAASGAoUTEVBREVSQk9BUkRfS0lORF9FTE8QARIgChxMRUFERVJCT0FSRF9LSU5EX1NFQVNPTl9SQU5LEAIybQoSTGVhZGVyYm9hcmRTZXJ2aWNlElcKDkdldExlYWRlcmJvYXJkEiEubW9uYXJjaC52MS5HZXRMZWFkZXJib2FyZFJlcXVlc3QaIi5tb25hcmNoLnYxLkdldExlYWRlcmJvYXJkUmVzcG9uc2VCKloobW9uYXJjaC9iYWNrZW5kL2dlbi9tb25hcmNoL3YxO21vbmFyY2h2MWIGcHJvdG8z", [file_buf_validate_validate, file_monarch_v1_common]);
+  fileDesc("Chxtb25hcmNoL3YxL2xlYWRlcmJvYXJkLnByb3RvEgptb25hcmNoLnYxIuMBChBMZWFkZXJib2FyZEVudHJ5EgwKBHJhbmsYASABKA0SJQoEdXNlchgCIAEoCzIXLm1vbmFyY2gudjEuVXNlclN1bW1hcnkSDgoGcmF0aW5nGAMgASgFEg0KBWdhbWVzGAQgASgNEiIKBHRpZXIYBSABKA4yFC5tb25hcmNoLnYxLlJhbmtUaWVyEhAKCGRpdmlzaW9uGAYgASgNEhMKC3JhbmtfcG9pbnRzGAcgASgFEjAKCmFwcGVhcmFuY2UYCCABKAsyHC5tb25hcmNoLnYxLkF2YXRhckFwcGVhcmFuY2UiowEKFUdldExlYWRlcmJvYXJkUmVxdWVzdBI4CghjYXRlZ29yeRgBIAEoDjIaLm1vbmFyY2gudjEuUmF0aW5nQ2F0ZWdvcnlCCrpIB4IBBBABIAASJQoEcGFnZRgCIAEoCzIXLm1vbmFyY2gudjEuUGFnZVJlcXVlc3QSKQoEa2luZBgDIAEoDjIbLm1vbmFyY2gudjEuTGVhZGVyYm9hcmRLaW5kIn4KFkdldExlYWRlcmJvYXJkUmVzcG9uc2USLQoHZW50cmllcxgBIAMoCzIcLm1vbmFyY2gudjEuTGVhZGVyYm9hcmRFbnRyeRIiCgRwYWdlGAIgASgLMhQubW9uYXJjaC52MS5QYWdlSW5mbxIRCglzZWFzb25faWQYAyABKAkqbwoPTGVhZGVyYm9hcmRLaW5kEiAKHExFQURFUkJPQVJEX0tJTkRfVU5TUEVDSUZJRUQQABIYChRMRUFERVJCT0FSRF9LSU5EX0VMTxABEiAKHExFQURFUkJPQVJEX0tJTkRfU0VBU09OX1JBTksQAjJtChJMZWFkZXJib2FyZFNlcnZpY2USVwoOR2V0TGVhZGVyYm9hcmQSIS5tb25hcmNoLnYxLkdldExlYWRlcmJvYXJkUmVxdWVzdBoiLm1vbmFyY2gudjEuR2V0TGVhZGVyYm9hcmRSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.LeaderboardEntry
@@ -57,6 +57,13 @@ export type LeaderboardEntry = Message<"monarch.v1.LeaderboardEntry"> & {
    * @generated from field: int32 rank_points = 7;
    */
   rankPoints: number;
+
+  /**
+   * appearance is unset when the player never chose one.
+   *
+   * @generated from field: monarch.v1.AvatarAppearance appearance = 8;
+   */
+  appearance?: AvatarAppearance | undefined;
 };
 
 /**

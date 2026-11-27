@@ -66,6 +66,11 @@
     0 2px 12px rgb(0 0 0 / 0.5);
 }
 
+/* The label of an open zone the player stands in would sit over its podium plates. */
+.lobby-hall__label[data-standing="true"] {
+  display: none;
+}
+
 .lobby-hall__name {
   padding: 0.1rem 0.5rem;
   border-radius: 0.4rem;
@@ -178,4 +183,50 @@
   .lobby-hall__panel {
     animation: none;
   }
+}
+
+/* Podium name plates and NPC greeting bubble: positioned each frame through `transform`. */
+.lobby-hall__plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.lobby-hall__plate {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 60%, white 20%);
+  border-radius: 0.6rem;
+  background: rgb(10 18 19 / 0.78);
+  color: var(--color-foreground);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lobby-hall__plate strong {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.lobby-hall__plate-rank {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.lobby-hall__plate-score {
+  color: var(--color-muted-foreground);
+  font-size: 0.7rem;
+}
+
+.lobby-hall__plate:hover,
+.lobby-hall__plate:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent);
 }

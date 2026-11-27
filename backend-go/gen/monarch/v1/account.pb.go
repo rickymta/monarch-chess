@@ -37,7 +37,9 @@ type Me struct {
 	SeasonRanks   []*SeasonRank          `protobuf:"bytes,10,rep,name=season_ranks,json=seasonRanks,proto3" json:"season_ranks,omitempty"`
 	SeasonId      string                 `protobuf:"bytes,11,opt,name=season_id,json=seasonId,proto3" json:"season_id,omitempty"`
 	// queue is empty when the caller is not in a matchmaking queue.
-	Queue         *QueueState `protobuf:"bytes,12,opt,name=queue,proto3" json:"queue,omitempty"`
+	Queue *QueueState `protobuf:"bytes,12,opt,name=queue,proto3" json:"queue,omitempty"`
+	// appearance is unset when the player never chose one.
+	Appearance    *AvatarAppearance `protobuf:"bytes,13,opt,name=appearance,proto3" json:"appearance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -152,6 +154,13 @@ func (x *Me) GetSeasonId() string {
 func (x *Me) GetQueue() *QueueState {
 	if x != nil {
 		return x.Queue
+	}
+	return nil
+}
+
+func (x *Me) GetAppearance() *AvatarAppearance {
+	if x != nil {
+		return x.Appearance
 	}
 	return nil
 }
@@ -332,6 +341,94 @@ func (x *UpdateProfileResponse) GetMe() *Me {
 	return nil
 }
 
+type SetAppearanceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Appearance    *AvatarAppearance      `protobuf:"bytes,1,opt,name=appearance,proto3" json:"appearance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAppearanceRequest) Reset() {
+	*x = SetAppearanceRequest{}
+	mi := &file_monarch_v1_account_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAppearanceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAppearanceRequest) ProtoMessage() {}
+
+func (x *SetAppearanceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_account_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAppearanceRequest.ProtoReflect.Descriptor instead.
+func (*SetAppearanceRequest) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SetAppearanceRequest) GetAppearance() *AvatarAppearance {
+	if x != nil {
+		return x.Appearance
+	}
+	return nil
+}
+
+type SetAppearanceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Me            *Me                    `protobuf:"bytes,1,opt,name=me,proto3" json:"me,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAppearanceResponse) Reset() {
+	*x = SetAppearanceResponse{}
+	mi := &file_monarch_v1_account_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAppearanceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAppearanceResponse) ProtoMessage() {}
+
+func (x *SetAppearanceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_account_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAppearanceResponse.ProtoReflect.Descriptor instead.
+func (*SetAppearanceResponse) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetAppearanceResponse) GetMe() *Me {
+	if x != nil {
+		return x.Me
+	}
+	return nil
+}
+
 type SetLoadoutRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Loadout       *Loadout               `protobuf:"bytes,1,opt,name=loadout,proto3" json:"loadout,omitempty"`
@@ -341,7 +438,7 @@ type SetLoadoutRequest struct {
 
 func (x *SetLoadoutRequest) Reset() {
 	*x = SetLoadoutRequest{}
-	mi := &file_monarch_v1_account_proto_msgTypes[5]
+	mi := &file_monarch_v1_account_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +450,7 @@ func (x *SetLoadoutRequest) String() string {
 func (*SetLoadoutRequest) ProtoMessage() {}
 
 func (x *SetLoadoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_account_proto_msgTypes[5]
+	mi := &file_monarch_v1_account_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +463,7 @@ func (x *SetLoadoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLoadoutRequest.ProtoReflect.Descriptor instead.
 func (*SetLoadoutRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_account_proto_rawDescGZIP(), []int{5}
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SetLoadoutRequest) GetLoadout() *Loadout {
@@ -385,7 +482,7 @@ type SetLoadoutResponse struct {
 
 func (x *SetLoadoutResponse) Reset() {
 	*x = SetLoadoutResponse{}
-	mi := &file_monarch_v1_account_proto_msgTypes[6]
+	mi := &file_monarch_v1_account_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -397,7 +494,7 @@ func (x *SetLoadoutResponse) String() string {
 func (*SetLoadoutResponse) ProtoMessage() {}
 
 func (x *SetLoadoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_account_proto_msgTypes[6]
+	mi := &file_monarch_v1_account_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -410,7 +507,7 @@ func (x *SetLoadoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLoadoutResponse.ProtoReflect.Descriptor instead.
 func (*SetLoadoutResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_account_proto_rawDescGZIP(), []int{6}
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SetLoadoutResponse) GetMe() *Me {
@@ -421,20 +518,22 @@ func (x *SetLoadoutResponse) GetMe() *Me {
 }
 
 type PublicProfile struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *UserSummary           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	Ratings       []*Rating              `protobuf:"bytes,2,rep,name=ratings,proto3" json:"ratings,omitempty"`
-	GamesPlayed   uint32                 `protobuf:"varint,3,opt,name=games_played,json=gamesPlayed,proto3" json:"games_played,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	Progress      *Progress              `protobuf:"bytes,5,opt,name=progress,proto3" json:"progress,omitempty"`
-	SeasonRanks   []*SeasonRank          `protobuf:"bytes,6,rep,name=season_ranks,json=seasonRanks,proto3" json:"season_ranks,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	User        *UserSummary           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	Ratings     []*Rating              `protobuf:"bytes,2,rep,name=ratings,proto3" json:"ratings,omitempty"`
+	GamesPlayed uint32                 `protobuf:"varint,3,opt,name=games_played,json=gamesPlayed,proto3" json:"games_played,omitempty"`
+	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Progress    *Progress              `protobuf:"bytes,5,opt,name=progress,proto3" json:"progress,omitempty"`
+	SeasonRanks []*SeasonRank          `protobuf:"bytes,6,rep,name=season_ranks,json=seasonRanks,proto3" json:"season_ranks,omitempty"`
+	// appearance is unset when the player never chose one.
+	Appearance    *AvatarAppearance `protobuf:"bytes,7,opt,name=appearance,proto3" json:"appearance,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PublicProfile) Reset() {
 	*x = PublicProfile{}
-	mi := &file_monarch_v1_account_proto_msgTypes[7]
+	mi := &file_monarch_v1_account_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +545,7 @@ func (x *PublicProfile) String() string {
 func (*PublicProfile) ProtoMessage() {}
 
 func (x *PublicProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_account_proto_msgTypes[7]
+	mi := &file_monarch_v1_account_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +558,7 @@ func (x *PublicProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicProfile.ProtoReflect.Descriptor instead.
 func (*PublicProfile) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_account_proto_rawDescGZIP(), []int{7}
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PublicProfile) GetUser() *UserSummary {
@@ -504,6 +603,13 @@ func (x *PublicProfile) GetSeasonRanks() []*SeasonRank {
 	return nil
 }
 
+func (x *PublicProfile) GetAppearance() *AvatarAppearance {
+	if x != nil {
+		return x.Appearance
+	}
+	return nil
+}
+
 type GetPublicProfileRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
@@ -513,7 +619,7 @@ type GetPublicProfileRequest struct {
 
 func (x *GetPublicProfileRequest) Reset() {
 	*x = GetPublicProfileRequest{}
-	mi := &file_monarch_v1_account_proto_msgTypes[8]
+	mi := &file_monarch_v1_account_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -525,7 +631,7 @@ func (x *GetPublicProfileRequest) String() string {
 func (*GetPublicProfileRequest) ProtoMessage() {}
 
 func (x *GetPublicProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_account_proto_msgTypes[8]
+	mi := &file_monarch_v1_account_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -538,7 +644,7 @@ func (x *GetPublicProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPublicProfileRequest.ProtoReflect.Descriptor instead.
 func (*GetPublicProfileRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_account_proto_rawDescGZIP(), []int{8}
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetPublicProfileRequest) GetUserId() string {
@@ -557,7 +663,7 @@ type GetPublicProfileResponse struct {
 
 func (x *GetPublicProfileResponse) Reset() {
 	*x = GetPublicProfileResponse{}
-	mi := &file_monarch_v1_account_proto_msgTypes[9]
+	mi := &file_monarch_v1_account_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -569,7 +675,7 @@ func (x *GetPublicProfileResponse) String() string {
 func (*GetPublicProfileResponse) ProtoMessage() {}
 
 func (x *GetPublicProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_account_proto_msgTypes[9]
+	mi := &file_monarch_v1_account_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -582,7 +688,7 @@ func (x *GetPublicProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPublicProfileResponse.ProtoReflect.Descriptor instead.
 func (*GetPublicProfileResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_account_proto_rawDescGZIP(), []int{9}
+	return file_monarch_v1_account_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetPublicProfileResponse) GetProfile() *PublicProfile {
@@ -597,7 +703,7 @@ var File_monarch_v1_account_proto protoreflect.FileDescriptor
 const file_monarch_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"\x18monarch/v1/account.proto\x12\n" +
-	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xfc\x03\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xba\x04\n" +
 	"\x02Me\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -612,7 +718,10 @@ const file_monarch_v1_account_proto_rawDesc = "" +
 	"\fseason_ranks\x18\n" +
 	" \x03(\v2\x16.monarch.v1.SeasonRankR\vseasonRanks\x12\x1b\n" +
 	"\tseason_id\x18\v \x01(\tR\bseasonId\x12,\n" +
-	"\x05queue\x18\f \x01(\v2\x16.monarch.v1.QueueStateR\x05queue\"\x0e\n" +
+	"\x05queue\x18\f \x01(\v2\x16.monarch.v1.QueueStateR\x05queue\x12<\n" +
+	"\n" +
+	"appearance\x18\r \x01(\v2\x1c.monarch.v1.AvatarAppearanceR\n" +
+	"appearance\"\x0e\n" +
 	"\fGetMeRequest\"/\n" +
 	"\rGetMeResponse\x12\x1e\n" +
 	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"c\n" +
@@ -620,11 +729,17 @@ const file_monarch_v1_account_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\vdisplayName\x12\x1f\n" +
 	"\x06avatar\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18 R\x06avatar\"7\n" +
 	"\x15UpdateProfileResponse\x12\x1e\n" +
+	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"\\\n" +
+	"\x14SetAppearanceRequest\x12D\n" +
+	"\n" +
+	"appearance\x18\x01 \x01(\v2\x1c.monarch.v1.AvatarAppearanceB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"appearance\"7\n" +
+	"\x15SetAppearanceResponse\x12\x1e\n" +
 	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"B\n" +
 	"\x11SetLoadoutRequest\x12-\n" +
 	"\aloadout\x18\x01 \x01(\v2\x13.monarch.v1.LoadoutR\aloadout\"4\n" +
 	"\x12SetLoadoutResponse\x12\x1e\n" +
-	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"\xb5\x02\n" +
+	"\x02me\x18\x01 \x01(\v2\x0e.monarch.v1.MeR\x02me\"\xf3\x02\n" +
 	"\rPublicProfile\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12,\n" +
 	"\aratings\x18\x02 \x03(\v2\x12.monarch.v1.RatingR\aratings\x12!\n" +
@@ -632,14 +747,18 @@ const file_monarch_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x120\n" +
 	"\bprogress\x18\x05 \x01(\v2\x14.monarch.v1.ProgressR\bprogress\x129\n" +
-	"\fseason_ranks\x18\x06 \x03(\v2\x16.monarch.v1.SeasonRankR\vseasonRanks\"2\n" +
+	"\fseason_ranks\x18\x06 \x03(\v2\x16.monarch.v1.SeasonRankR\vseasonRanks\x12<\n" +
+	"\n" +
+	"appearance\x18\a \x01(\v2\x1c.monarch.v1.AvatarAppearanceR\n" +
+	"appearance\"2\n" +
 	"\x17GetPublicProfileRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"O\n" +
 	"\x18GetPublicProfileResponse\x123\n" +
-	"\aprofile\x18\x01 \x01(\v2\x19.monarch.v1.PublicProfileR\aprofile2\xd0\x02\n" +
+	"\aprofile\x18\x01 \x01(\v2\x19.monarch.v1.PublicProfileR\aprofile2\xa6\x03\n" +
 	"\x0eAccountService\x12<\n" +
 	"\x05GetMe\x12\x18.monarch.v1.GetMeRequest\x1a\x19.monarch.v1.GetMeResponse\x12T\n" +
-	"\rUpdateProfile\x12 .monarch.v1.UpdateProfileRequest\x1a!.monarch.v1.UpdateProfileResponse\x12K\n" +
+	"\rUpdateProfile\x12 .monarch.v1.UpdateProfileRequest\x1a!.monarch.v1.UpdateProfileResponse\x12T\n" +
+	"\rSetAppearance\x12 .monarch.v1.SetAppearanceRequest\x1a!.monarch.v1.SetAppearanceResponse\x12K\n" +
 	"\n" +
 	"SetLoadout\x12\x1d.monarch.v1.SetLoadoutRequest\x1a\x1e.monarch.v1.SetLoadoutResponse\x12]\n" +
 	"\x10GetPublicProfile\x12#.monarch.v1.GetPublicProfileRequest\x1a$.monarch.v1.GetPublicProfileResponseB*Z(monarch/backend/gen/monarch/v1;monarchv1b\x06proto3"
@@ -656,57 +775,66 @@ func file_monarch_v1_account_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_account_proto_rawDescData
 }
 
-var file_monarch_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_monarch_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_monarch_v1_account_proto_goTypes = []any{
 	(*Me)(nil),                       // 0: monarch.v1.Me
 	(*GetMeRequest)(nil),             // 1: monarch.v1.GetMeRequest
 	(*GetMeResponse)(nil),            // 2: monarch.v1.GetMeResponse
 	(*UpdateProfileRequest)(nil),     // 3: monarch.v1.UpdateProfileRequest
 	(*UpdateProfileResponse)(nil),    // 4: monarch.v1.UpdateProfileResponse
-	(*SetLoadoutRequest)(nil),        // 5: monarch.v1.SetLoadoutRequest
-	(*SetLoadoutResponse)(nil),       // 6: monarch.v1.SetLoadoutResponse
-	(*PublicProfile)(nil),            // 7: monarch.v1.PublicProfile
-	(*GetPublicProfileRequest)(nil),  // 8: monarch.v1.GetPublicProfileRequest
-	(*GetPublicProfileResponse)(nil), // 9: monarch.v1.GetPublicProfileResponse
-	(*UserSummary)(nil),              // 10: monarch.v1.UserSummary
-	(*Loadout)(nil),                  // 11: monarch.v1.Loadout
-	(*Rating)(nil),                   // 12: monarch.v1.Rating
-	(*timestamppb.Timestamp)(nil),    // 13: google.protobuf.Timestamp
-	(*Progress)(nil),                 // 14: monarch.v1.Progress
-	(*SeasonRank)(nil),               // 15: monarch.v1.SeasonRank
-	(*QueueState)(nil),               // 16: monarch.v1.QueueState
+	(*SetAppearanceRequest)(nil),     // 5: monarch.v1.SetAppearanceRequest
+	(*SetAppearanceResponse)(nil),    // 6: monarch.v1.SetAppearanceResponse
+	(*SetLoadoutRequest)(nil),        // 7: monarch.v1.SetLoadoutRequest
+	(*SetLoadoutResponse)(nil),       // 8: monarch.v1.SetLoadoutResponse
+	(*PublicProfile)(nil),            // 9: monarch.v1.PublicProfile
+	(*GetPublicProfileRequest)(nil),  // 10: monarch.v1.GetPublicProfileRequest
+	(*GetPublicProfileResponse)(nil), // 11: monarch.v1.GetPublicProfileResponse
+	(*UserSummary)(nil),              // 12: monarch.v1.UserSummary
+	(*Loadout)(nil),                  // 13: monarch.v1.Loadout
+	(*Rating)(nil),                   // 14: monarch.v1.Rating
+	(*timestamppb.Timestamp)(nil),    // 15: google.protobuf.Timestamp
+	(*Progress)(nil),                 // 16: monarch.v1.Progress
+	(*SeasonRank)(nil),               // 17: monarch.v1.SeasonRank
+	(*QueueState)(nil),               // 18: monarch.v1.QueueState
+	(*AvatarAppearance)(nil),         // 19: monarch.v1.AvatarAppearance
 }
 var file_monarch_v1_account_proto_depIdxs = []int32{
-	10, // 0: monarch.v1.Me.user:type_name -> monarch.v1.UserSummary
-	11, // 1: monarch.v1.Me.loadout:type_name -> monarch.v1.Loadout
-	12, // 2: monarch.v1.Me.ratings:type_name -> monarch.v1.Rating
-	13, // 3: monarch.v1.Me.created_at:type_name -> google.protobuf.Timestamp
-	14, // 4: monarch.v1.Me.progress:type_name -> monarch.v1.Progress
-	15, // 5: monarch.v1.Me.season_ranks:type_name -> monarch.v1.SeasonRank
-	16, // 6: monarch.v1.Me.queue:type_name -> monarch.v1.QueueState
-	0,  // 7: monarch.v1.GetMeResponse.me:type_name -> monarch.v1.Me
-	0,  // 8: monarch.v1.UpdateProfileResponse.me:type_name -> monarch.v1.Me
-	11, // 9: monarch.v1.SetLoadoutRequest.loadout:type_name -> monarch.v1.Loadout
-	0,  // 10: monarch.v1.SetLoadoutResponse.me:type_name -> monarch.v1.Me
-	10, // 11: monarch.v1.PublicProfile.user:type_name -> monarch.v1.UserSummary
-	12, // 12: monarch.v1.PublicProfile.ratings:type_name -> monarch.v1.Rating
-	13, // 13: monarch.v1.PublicProfile.created_at:type_name -> google.protobuf.Timestamp
-	14, // 14: monarch.v1.PublicProfile.progress:type_name -> monarch.v1.Progress
-	15, // 15: monarch.v1.PublicProfile.season_ranks:type_name -> monarch.v1.SeasonRank
-	7,  // 16: monarch.v1.GetPublicProfileResponse.profile:type_name -> monarch.v1.PublicProfile
-	1,  // 17: monarch.v1.AccountService.GetMe:input_type -> monarch.v1.GetMeRequest
-	3,  // 18: monarch.v1.AccountService.UpdateProfile:input_type -> monarch.v1.UpdateProfileRequest
-	5,  // 19: monarch.v1.AccountService.SetLoadout:input_type -> monarch.v1.SetLoadoutRequest
-	8,  // 20: monarch.v1.AccountService.GetPublicProfile:input_type -> monarch.v1.GetPublicProfileRequest
-	2,  // 21: monarch.v1.AccountService.GetMe:output_type -> monarch.v1.GetMeResponse
-	4,  // 22: monarch.v1.AccountService.UpdateProfile:output_type -> monarch.v1.UpdateProfileResponse
-	6,  // 23: monarch.v1.AccountService.SetLoadout:output_type -> monarch.v1.SetLoadoutResponse
-	9,  // 24: monarch.v1.AccountService.GetPublicProfile:output_type -> monarch.v1.GetPublicProfileResponse
-	21, // [21:25] is the sub-list for method output_type
-	17, // [17:21] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	12, // 0: monarch.v1.Me.user:type_name -> monarch.v1.UserSummary
+	13, // 1: monarch.v1.Me.loadout:type_name -> monarch.v1.Loadout
+	14, // 2: monarch.v1.Me.ratings:type_name -> monarch.v1.Rating
+	15, // 3: monarch.v1.Me.created_at:type_name -> google.protobuf.Timestamp
+	16, // 4: monarch.v1.Me.progress:type_name -> monarch.v1.Progress
+	17, // 5: monarch.v1.Me.season_ranks:type_name -> monarch.v1.SeasonRank
+	18, // 6: monarch.v1.Me.queue:type_name -> monarch.v1.QueueState
+	19, // 7: monarch.v1.Me.appearance:type_name -> monarch.v1.AvatarAppearance
+	0,  // 8: monarch.v1.GetMeResponse.me:type_name -> monarch.v1.Me
+	0,  // 9: monarch.v1.UpdateProfileResponse.me:type_name -> monarch.v1.Me
+	19, // 10: monarch.v1.SetAppearanceRequest.appearance:type_name -> monarch.v1.AvatarAppearance
+	0,  // 11: monarch.v1.SetAppearanceResponse.me:type_name -> monarch.v1.Me
+	13, // 12: monarch.v1.SetLoadoutRequest.loadout:type_name -> monarch.v1.Loadout
+	0,  // 13: monarch.v1.SetLoadoutResponse.me:type_name -> monarch.v1.Me
+	12, // 14: monarch.v1.PublicProfile.user:type_name -> monarch.v1.UserSummary
+	14, // 15: monarch.v1.PublicProfile.ratings:type_name -> monarch.v1.Rating
+	15, // 16: monarch.v1.PublicProfile.created_at:type_name -> google.protobuf.Timestamp
+	16, // 17: monarch.v1.PublicProfile.progress:type_name -> monarch.v1.Progress
+	17, // 18: monarch.v1.PublicProfile.season_ranks:type_name -> monarch.v1.SeasonRank
+	19, // 19: monarch.v1.PublicProfile.appearance:type_name -> monarch.v1.AvatarAppearance
+	9,  // 20: monarch.v1.GetPublicProfileResponse.profile:type_name -> monarch.v1.PublicProfile
+	1,  // 21: monarch.v1.AccountService.GetMe:input_type -> monarch.v1.GetMeRequest
+	3,  // 22: monarch.v1.AccountService.UpdateProfile:input_type -> monarch.v1.UpdateProfileRequest
+	5,  // 23: monarch.v1.AccountService.SetAppearance:input_type -> monarch.v1.SetAppearanceRequest
+	7,  // 24: monarch.v1.AccountService.SetLoadout:input_type -> monarch.v1.SetLoadoutRequest
+	10, // 25: monarch.v1.AccountService.GetPublicProfile:input_type -> monarch.v1.GetPublicProfileRequest
+	2,  // 26: monarch.v1.AccountService.GetMe:output_type -> monarch.v1.GetMeResponse
+	4,  // 27: monarch.v1.AccountService.UpdateProfile:output_type -> monarch.v1.UpdateProfileResponse
+	6,  // 28: monarch.v1.AccountService.SetAppearance:output_type -> monarch.v1.SetAppearanceResponse
+	8,  // 29: monarch.v1.AccountService.SetLoadout:output_type -> monarch.v1.SetLoadoutResponse
+	11, // 30: monarch.v1.AccountService.GetPublicProfile:output_type -> monarch.v1.GetPublicProfileResponse
+	26, // [26:31] is the sub-list for method output_type
+	21, // [21:26] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_account_proto_init() }
@@ -721,7 +849,7 @@ func file_monarch_v1_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_account_proto_rawDesc), len(file_monarch_v1_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
