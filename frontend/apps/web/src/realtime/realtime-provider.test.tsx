@@ -1,6 +1,6 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
-import { createRouterTransport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions, TransportProvider } from "@connectrpc/connect-query";
 import {
   AccountService,
@@ -22,13 +22,21 @@ import {
   Color,
   GameEndedSchema,
   OpponentPresenceSchema,
+  QueueStatusSchema,
+  type ServerEvent,
   RewardGrantedSchema,
   RewardRevokedSchema,
   ShopService,
 } from "@monarch/api";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
-import { RealtimeProvider, useOpponentPresence } from "./realtime-provider";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  RealtimeProvider,
+  useConnectionId,
+  useGuestRealtime,
+  useOpponentPresence,
+  useServerEvent,
+} from "./realtime-provider";
 import { recordServerTime, serverNow } from "./clock-offset";
 import { postGameStore } from "./post-game-store";
 import { renderApp } from "@/test/render";
@@ -378,4 +386,115 @@ it("clears presence on Hello and when the game ends", async () => {
     }),
   );
   expect(screen.getByTestId("presence")).toHaveTextContent("undefined");
+});
+
+function mount(
+  transport: ReturnType<typeof createRouterTransport>,
+  children: React.ReactNode,
+  onAuthLost?: () => void,
+) {
+  return render(
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={new QueryClient()}>
+        <RealtimeProvider onAuthLost={onAuthLost}>{children}</RealtimeProvider>
+      </QueryClientProvider>
+    </TransportProvider>,
+  );
+}
+
+function helloFrame(seq: bigint, fields: { connectionId?: string; guest?: boolean }) {
+  return create(ServerEventSchema, {
+    topic: "user:u1",
+    seq,
+    payload: { case: "hello", value: create(HelloSchema, fields) },
+  });
+}
+
+function loggedInTransport(issueTicket = vi.fn(() => ({ ticket: "t" }))) {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({ me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }) }),
+    });
+    service(RealtimeService, { issueTicket });
+  });
+  return { transport, issueTicket };
+}
+
+function ConnectionProbe() {
+  return <div data-testid="cid">{String(useConnectionId())}</div>;
+}
+
+function NeedsGuest() {
+  useGuestRealtime(true);
+  return null;
+}
+
+it("guest socket opens only on demand", async () => {
+  const issueTicket = vi.fn(() => ({ ticket: "g" }));
+  const getMe = vi.fn(() => {
+    throw new ConnectError("no session", Code.Unauthenticated);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket });
+  });
+  const first = mount(transport, null);
+  await waitFor(() => expect(getMe).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(issueTicket).not.toHaveBeenCalled();
+  expect(FakeWebSocket.instances).toHaveLength(0);
+  first.unmount();
+
+  const second = mount(transport, <NeedsGuest />);
+  const ws = await connect();
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+  second.unmount();
+  expect(ws.close).toHaveBeenCalled();
+});
+
+it("exposes connection id from hello and clears on close", async () => {
+  const { transport } = loggedInTransport();
+  mount(transport, <ConnectionProbe />);
+  const ws = await connect();
+  expect(screen.getByTestId("cid")).toHaveTextContent("undefined");
+  ws.emit(helloFrame(1n, { connectionId: "c1" }));
+  expect(screen.getByTestId("cid")).toHaveTextContent("c1");
+  act(() => ws.onclose?.());
+  expect(screen.getByTestId("cid")).toHaveTextContent("undefined");
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+  FakeWebSocket.instances[1]!.emit(helloFrame(1n, { connectionId: "c2" }));
+  expect(screen.getByTestId("cid")).toHaveTextContent("c2");
+});
+
+it("logged-in Hello.guest triggers auth lost", async () => {
+  const { transport, issueTicket } = loggedInTransport();
+  const onAuthLost = vi.fn();
+  mount(transport, null, onAuthLost);
+  const ws = await connect();
+  ws.emit(helloFrame(1n, { guest: true }));
+  expect(onAuthLost).toHaveBeenCalledTimes(1);
+  expect(ws.close).toHaveBeenCalled();
+  await new Promise((r) => setTimeout(r, 30));
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+  expect(FakeWebSocket.instances).toHaveLength(1);
+});
+
+it("useServerEvent receives parsed events", async () => {
+  const { transport } = loggedInTransport();
+  const seen: ServerEvent[] = [];
+  function Listener() {
+    useServerEvent((ev) => seen.push(ev));
+    return null;
+  }
+  mount(transport, <Listener />);
+  const ws = await connect();
+  ws.emit(helloFrame(1n, { connectionId: "c1" }));
+  ws.emit(
+    create(ServerEventSchema, {
+      topic: "user:u1",
+      seq: 2n,
+      payload: { case: "queueStatus", value: create(QueueStatusSchema, { inQueue: true }) },
+    }),
+  );
+  expect(seen.map((e) => e.payload.case)).toEqual(["hello", "queueStatus"]);
 });

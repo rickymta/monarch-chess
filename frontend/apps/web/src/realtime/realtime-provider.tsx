@@ -14,7 +14,15 @@ import {
   type ServerEvent,
 } from "@monarch/api";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useToast } from "@/components/toast";
 import { useMe } from "@/lib/auth";
 import { isMethodKey, queryKeys } from "@/lib/query-keys";
@@ -28,13 +36,31 @@ const BACKOFF_MS = [1000, 2000, 5000, 10_000, 15_000];
 type RealtimeState = {
   presence: ReadonlyMap<string, boolean>;
   announcement: string | undefined;
+  /** `Hello.connection_id` of the open socket; undefined before Hello and after close. */
+  connectionId: string | undefined;
 };
 
-const EMPTY: RealtimeState = { presence: new Map(), announcement: undefined };
+const EMPTY: RealtimeState = {
+  presence: new Map(),
+  announcement: undefined,
+  connectionId: undefined,
+};
 
 const RealtimeContext = createContext<RealtimeState>(EMPTY);
 
-/** Realtime state belongs to one player; `owner` is the user id it was collected for. */
+type ServerEventListener = (ev: ServerEvent) => void;
+
+/** Stable handles pages use to ask for a guest socket and to listen to events. */
+type RealtimeControl = {
+  needGuest: () => () => void;
+  listen: (listener: ServerEventListener) => () => void;
+};
+
+const NOOP_CONTROL: RealtimeControl = { needGuest: () => () => {}, listen: () => () => {} };
+
+const RealtimeControlContext = createContext<RealtimeControl>(NOOP_CONTROL);
+
+/** Realtime state belongs to one connection owner: a user id, or "guest". */
 type OwnedState = RealtimeState & { owner: string | undefined };
 
 /** Whether the opponent is online in `gameId`; undefined until the server says. */
@@ -45,6 +71,30 @@ export function useOpponentPresence(gameId: string, opponentColor: Color): boole
 /** The current site-wide announcement, if any. */
 export function useAnnouncement(): string | undefined {
   return useContext(RealtimeContext).announcement;
+}
+
+/** The id of the open socket's connection; changes on every reconnect. */
+export function useConnectionId(): string | undefined {
+  return useContext(RealtimeContext).connectionId;
+}
+
+/**
+ * Pages call this while they need live events even for a guest. The provider opens a
+ * guest socket while at least one page asks (logged-in players always have a socket).
+ */
+export function useGuestRealtime(enabled: boolean): void {
+  const { needGuest } = useContext(RealtimeControlContext);
+  useEffect(() => (enabled ? needGuest() : undefined), [enabled, needGuest]);
+}
+
+/** Listens to every parsed server event, after the provider has applied it. */
+export function useServerEvent(handler: (ev: ServerEvent) => void): void {
+  const { listen } = useContext(RealtimeControlContext);
+  const latest = useRef(handler);
+  useEffect(() => {
+    latest.current = handler;
+  });
+  useEffect(() => listen((ev) => latest.current(ev)), [listen]);
 }
 
 function presenceKey(gameId: string, color: Color): string {
@@ -81,9 +131,26 @@ export function RealtimeProvider({
   /** Called when the server refuses a ticket as Unauthenticated (the session is gone). */
   onAuthLost?: () => void;
 }) {
-  const { me } = useMe();
-  // Keyed on the player, not a boolean: switching user reconnects and starts clean.
-  const userId = me ? (me.user?.id ?? "") : undefined;
+  const { me, isGuest } = useMe();
+  const [guestDemand, setGuestDemand] = useState(0);
+  const listeners = useRef(new Set<ServerEventListener>());
+  const control = useMemo<RealtimeControl>(
+    () => ({
+      needGuest: () => {
+        setGuestDemand((n) => n + 1);
+        return () => setGuestDemand((n) => n - 1);
+      },
+      listen: (listener) => {
+        listeners.current.add(listener);
+        return () => void listeners.current.delete(listener);
+      },
+    }),
+    [],
+  );
+  // Keyed on the connection owner, not a boolean: switching user (or user <-> guest)
+  // reconnects and starts clean. A guest only holds a socket while a page needs one.
+  const userId = me ? (me.user?.id ?? "") : isGuest && guestDemand > 0 ? "guest" : undefined;
+  const loggedIn = me !== undefined;
   const queryClient = useQueryClient();
   const transport = useTransport();
   const toast = useToast();
@@ -115,6 +182,13 @@ export function RealtimeProvider({
       (() => void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) }));
     let stopped = false;
     let ws: WebSocket | undefined;
+    const closeSocket = () => {
+      if (!ws) return;
+      ws.onclose = null;
+      ws.onmessage = null;
+      ws.close();
+      ws = undefined;
+    };
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
     const client = createClient(RealtimeService, transport);
@@ -155,23 +229,40 @@ export function RealtimeProvider({
           if (last !== undefined && ev.seq > last + 1n) invalidateGames();
           lastSeq.set(ev.topic, ev.seq);
           if (ev.payload.case === "hello") {
+            if (ev.payload.value.guest && loggedIn) {
+              // The cookie expired while we were connected: the session is gone.
+              stopped = true;
+              closeSocket();
+              update((s) => ({ ...s, connectionId: undefined }));
+              authLost();
+              return;
+            }
             attempt = 0;
             if (ev.payload.value.serverTime)
               recordServerTime(timestampMs(ev.payload.value.serverTime));
+            const connectionId = ev.payload.value.connectionId || undefined;
             // Presence from a previous connection is stale; the server resends it.
-            update((s) => ({ ...s, presence: new Map() }));
+            update((s) => ({ ...s, presence: new Map(), connectionId }));
             // Topics are subscribed only after Hello, so any GetGame that raced
             // the handshake (or a previous connection) may have missed events.
             invalidateGames();
-            return;
+          } else {
+            handleEvent(ev, queryClient, transport, toast.show, update);
           }
-          handleEvent(ev, queryClient, transport, toast.show, update);
         } catch {
           // A malformed event must never break the socket.
+        }
+        for (const listener of [...listeners.current]) {
+          try {
+            listener(ev);
+          } catch {
+            // A faulty listener must not affect the others or the socket.
+          }
         }
       };
       socket.onclose = () => {
         if (ws === socket) ws = undefined;
+        update((s) => ({ ...s, connectionId: undefined }));
         scheduleReconnect();
       };
     };
@@ -180,16 +271,17 @@ export function RealtimeProvider({
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
-      if (ws) {
-        ws.onclose = null;
-        ws.onmessage = null;
-        ws.close();
-      }
+      closeSocket();
+      update((s) => ({ ...s, connectionId: undefined }));
     };
-  }, [userId, queryClient, transport, toast.show, onAuthLost]);
+  }, [userId, loggedIn, queryClient, transport, toast.show, onAuthLost]);
 
   const value: RealtimeState = state.owner === userId ? state : EMPTY;
-  return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
+  return (
+    <RealtimeControlContext.Provider value={control}>
+      <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>
+    </RealtimeControlContext.Provider>
+  );
 }
 
 function handleEvent(
