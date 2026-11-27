@@ -10,6 +10,7 @@ import {
   PMREMGenerator,
   type Texture,
   type WebGLRenderer,
+  type WebGLRenderTarget,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { acquireGltf, release } from "../models/model-loader";
@@ -103,13 +104,15 @@ export function disposeInstances(group: Group): void {
 export async function loadEnvAssets(quality: Quality): Promise<EnvAssets> {
   const kitUrl = envUrl("kit", quality);
   const propsUrl = envUrl("props", quality);
-  const [kit, props] = await Promise.all([acquireGltf(kitUrl), acquireGltf(propsUrl)]).catch(
-    (e) => {
-      release(kitUrl);
-      release(propsUrl);
-      throw e;
-    },
-  );
+  // acquireGltf releases its own reference on failure; release only the ones that succeeded.
+  const [k, p] = await Promise.allSettled([acquireGltf(kitUrl), acquireGltf(propsUrl)]);
+  if (k.status === "rejected" || p.status === "rejected") {
+    if (k.status === "fulfilled") release(kitUrl);
+    if (p.status === "fulfilled") release(propsUrl);
+    throw k.status === "rejected" ? k.reason : (p as PromiseRejectedResult).reason;
+  }
+  const kit = k.value;
+  const props = p.value;
   const library = new Map<string, MeshStandardMaterial>();
   kit.scene.traverse((o) => {
     const m = (o as Mesh).material as MeshStandardMaterial | undefined;
@@ -187,49 +190,63 @@ export async function loadEnvAssets(quality: Quality): Promise<EnvAssets> {
 export async function loadEnvironmentMap(
   renderer: WebGLRenderer,
   quality: Quality,
-): Promise<Texture> {
-  const pmrem = new PMREMGenerator(renderer);
-  try {
-    if (quality === "high") {
-      const { HDRLoader } = await import("three/addons/loaders/HDRLoader.js");
-      const hdr = await new HDRLoader().loadAsync(`${ENV_BASE}hall.hdr`);
-      const rt = pmrem.fromEquirectangular(hdr);
-      hdr.dispose();
-      return rt.texture;
-    }
+  alive: () => boolean = () => true,
+): Promise<WebGLRenderTarget | undefined> {
+  let source: Texture | undefined;
+  let room: Object3D | undefined;
+  if (quality === "high") {
+    const { HDRLoader } = await import("three/addons/loaders/HDRLoader.js");
+    source = await new HDRLoader().loadAsync(`${ENV_BASE}hall.hdr`);
+  } else {
     const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
-    const room = new RoomEnvironment();
-    const rt = pmrem.fromScene(room, 0.04);
-    room.traverse((o) => {
+    room = new RoomEnvironment();
+  }
+  try {
+    // The last user may have gone while the file loaded: skip the PMREM work then.
+    if (!alive()) return undefined;
+    const pmrem = new PMREMGenerator(renderer);
+    try {
+      return source ? pmrem.fromEquirectangular(source) : pmrem.fromScene(room as never, 0.04);
+    } finally {
+      pmrem.dispose();
+    }
+  } finally {
+    source?.dispose();
+    room?.traverse((o) => {
       const m = o as Mesh;
       if (m.isMesh) {
         m.geometry.dispose();
         (m.material as Material).dispose();
       }
     });
-    return rt.texture;
-  } finally {
-    pmrem.dispose();
   }
 }
 
-const envMaps = new WeakMap<
-  WebGLRenderer,
-  { quality: Quality; tex: Promise<Texture>; refs: number }
->();
+interface EnvMapEntry {
+  quality: Quality;
+  target: Promise<WebGLRenderTarget | undefined>;
+  refs: number;
+}
+const envMaps = new WeakMap<WebGLRenderer, EnvMapEntry>();
 
 /**
  * Shared IBL per renderer (the hall and the zone interiors draw with the same renderer): the first
- * caller loads it, later callers reuse it; `releaseEnvironmentMap` frees it with the last user.
+ * caller loads it, later callers reuse it; `releaseEnvironmentMap` frees it (render target
+ * included) with the last user. Rejects if the map could not be made.
  */
 export function acquireEnvironmentMap(renderer: WebGLRenderer, quality: Quality): Promise<Texture> {
   let e = envMaps.get(renderer);
   if (!e || e.quality !== quality) {
-    e = { quality, tex: loadEnvironmentMap(renderer, quality), refs: 0 };
+    const entry: EnvMapEntry = { quality, target: Promise.resolve(undefined), refs: 0 };
+    entry.target = loadEnvironmentMap(renderer, quality, () => entry.refs > 0);
+    e = entry;
     envMaps.set(renderer, e);
   }
   e.refs++;
-  return e.tex;
+  return e.target.then((rt) => {
+    if (!rt) throw new Error("environment map released before it was ready");
+    return rt.texture;
+  });
 }
 
 export function releaseEnvironmentMap(renderer: WebGLRenderer): void {
@@ -238,8 +255,8 @@ export function releaseEnvironmentMap(renderer: WebGLRenderer): void {
   e.refs--;
   if (e.refs > 0) return;
   envMaps.delete(renderer);
-  void e.tex.then(
-    (t) => t.dispose(),
+  void e.target.then(
+    (rt) => rt?.dispose(),
     () => undefined,
   );
 }

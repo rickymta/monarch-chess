@@ -62,7 +62,7 @@ export function AvatarPreview({ look }: { look: AvatarLook }) {
   return (
     <div className="relative mx-auto h-64 w-full max-w-xs">
       {ready ? null : (
-        <div className="absolute inset-0 grid place-items-center">
+        <div aria-hidden="true" className="absolute inset-0 grid place-items-center">
           <AvatarPreviewSvg look={look} />
         </div>
       )}

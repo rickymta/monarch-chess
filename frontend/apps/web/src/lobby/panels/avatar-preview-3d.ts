@@ -201,6 +201,8 @@ export function mountAvatarPreview(
       envRt.dispose();
       pmrem.dispose();
       renderer.dispose();
+      // Free the GL context now; browsers cap live contexts and would drop the hall's.
+      renderer.forceContextLoss();
     },
   };
 }

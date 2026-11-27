@@ -32,6 +32,15 @@ describe("AvatarPreview", () => {
     expect(describeLook(look)).toContain("Hoàng gia");
   });
 
+  it("exposes a single image to assistive tech while the canvas loads", async () => {
+    hasWebGL.mockReturnValue(true);
+    mount.mockReturnValue({ setLook: vi.fn(), dispose: vi.fn() });
+    render(<AvatarPreview look={DEFAULT_LOOK} />);
+    await waitFor(() => expect(mount).toHaveBeenCalled());
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(screen.getByRole("img").tagName.toLowerCase()).toBe("canvas");
+  });
+
   it("returns to the SVG when the 3D module reports failure", async () => {
     hasWebGL.mockReturnValue(true);
     mount.mockImplementation((_c, _l, cb: { onFail(): void }) => {
