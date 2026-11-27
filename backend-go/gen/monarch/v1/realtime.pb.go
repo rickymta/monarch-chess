@@ -434,9 +434,12 @@ func (*ServerEvent_RewardGranted) isServerEvent_Payload() {}
 func (*ServerEvent_RewardRevoked) isServerEvent_Payload() {}
 
 type Hello struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ConnectionId  string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
-	ServerTime    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	ServerTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
+	// True when the connection is anonymous (guest ticket). A client that
+	// expected a logged-in connection can use it to detect a stale session.
+	Guest         bool `protobuf:"varint,3,opt,name=guest,proto3" json:"guest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -483,6 +486,13 @@ func (x *Hello) GetServerTime() *timestamppb.Timestamp {
 		return x.ServerTime
 	}
 	return nil
+}
+
+func (x *Hello) GetGuest() bool {
+	if x != nil {
+		return x.Guest
+	}
+	return false
 }
 
 type GameStarted struct {
@@ -1492,11 +1502,12 @@ const file_monarch_v1_realtime_proto_rawDesc = "" +
 	"\x13progression_updated\x18\x17 \x01(\v2\x1e.monarch.v1.ProgressionUpdatedH\x00R\x12progressionUpdated\x12B\n" +
 	"\x0ereward_granted\x18\x18 \x01(\v2\x19.monarch.v1.RewardGrantedH\x00R\rrewardGranted\x12B\n" +
 	"\x0ereward_revoked\x18\x19 \x01(\v2\x19.monarch.v1.RewardRevokedH\x00R\rrewardRevokedB\t\n" +
-	"\apayload\"i\n" +
+	"\apayload\"\x7f\n" +
 	"\x05Hello\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12;\n" +
 	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"serverTime\"3\n" +
+	"serverTime\x12\x14\n" +
+	"\x05guest\x18\x03 \x01(\bR\x05guest\"3\n" +
 	"\vGameStarted\x12$\n" +
 	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"\xdb\x01\n" +
 	"\bMoveMade\x12\x17\n" +

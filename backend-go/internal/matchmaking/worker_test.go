@@ -2,15 +2,18 @@ package matchmaking_test
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/matchmaking"
 	"monarch/backend/internal/platform/leader"
+	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/settings"
 	"monarch/backend/internal/testenv"
 )
@@ -186,6 +189,7 @@ func TestOfflineQueuedUserDropped(t *testing.T) {
 	if err := join(b, 180, 0, false); err != nil {
 		t.Fatal(err)
 	}
+	tick(t, api) // first sighting: A is offline from here on
 	clk.Advance(9 * time.Second)
 	tick(t, api)
 	if !queued(t, api, a) || !queued(t, api, b) || activeGame(t, b) != "" {
@@ -369,5 +373,139 @@ func TestTickCancelledAfterClaimKeepsPair(t *testing.T) {
 	}
 	if ga == "" && !queued(t, api, a) {
 		t.Fatal("a neither in a game nor queued")
+	}
+}
+
+// waitOnline polls Redis presence until the user's online state is want.
+func waitOnline(t *testing.T, api *testenv.API, id uuid.UUID, want bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		m, err := realtime.OnlineMany(context.Background(), api.Env.Redis, []uuid.UUID{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m[id] == want {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("user %s online != %v after 3s", id, want)
+}
+
+// A player who waited long and then disconnects is dropped only after being
+// continuously offline for 10 s, counted from the first tick that saw them offline.
+func TestOfflineDropCountsFromDisconnect(t *testing.T) {
+	api, clk := start(t)
+	ctx := context.Background()
+	a := api.NewPlayer(t, "Alice")
+	wa := a.Dial(t)
+	if err := join(a, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	sub := api.Env.Redis.Subscribe(ctx, "rt:ev:user:"+a.ID.String())
+	t.Cleanup(func() { _ = sub.Close() })
+	if _, err := sub.Receive(ctx); err != nil { // subscription confirmed
+		t.Fatal(err)
+	}
+	clk.Advance(60 * time.Second)
+	tick(t, api) // online: nothing to drop
+	wa.Close()
+	waitOnline(t, api, a.ID, false)
+	tick(t, api) // first offline sighting
+	clk.Advance(9 * time.Second)
+	tick(t, api)
+	if !queued(t, api, a) {
+		t.Fatal("dropped after 9 s offline although it waited 60 s")
+	}
+	clk.Advance(time.Second)
+	tick(t, api)
+	if queued(t, api, a) {
+		t.Fatal("still queued after 10 s offline")
+	}
+	for {
+		msg, err := sub.ReceiveMessage(ctx)
+		if err != nil {
+			t.Fatal("no QueueStatus{false} published:", err)
+		}
+		if strings.Contains(msg.Payload, "queueStatus") && !strings.Contains(msg.Payload, "inQueue") {
+			break
+		}
+	}
+}
+
+// Offline time resets when the player comes back: 5 s + 6 s with a reconnect between stays queued.
+func TestOfflineCountResetsWhenBackOnline(t *testing.T) {
+	api, clk := start(t)
+	a := api.NewPlayer(t, "Alice")
+	wa := a.Dial(t)
+	if err := join(a, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	wa.Close()
+	waitOnline(t, api, a.ID, false)
+	tick(t, api)
+	clk.Advance(5 * time.Second)
+	tick(t, api)
+	wa = a.Dial(t)
+	waitOnline(t, api, a.ID, true)
+	tick(t, api) // seen online: the counter is cleared
+	wa.Close()
+	waitOnline(t, api, a.ID, false)
+	tick(t, api) // new offline period starts here
+	clk.Advance(6 * time.Second)
+	tick(t, api)
+	if !queued(t, api, a) {
+		t.Fatal("dropped although neither offline period reached 10 s")
+	}
+}
+
+// A time control removed by an admin empties its pool and is never matched in.
+func TestRemovedTimeControlEmptiesPool(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	a := api.NewPlayer(t, "Alice")
+	b := api.NewPlayer(t, "Bob")
+	wa, _ := a.Dial(t), b.Dial(t)
+	for _, p := range []*testenv.Player{a, b} {
+		if err := join(p, 180, 0, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := api.App.Settings.Set(ctx, "time_controls", []byte(`[{"initial_seconds":300,"increment_seconds":0}]`), uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, api)
+	if queued(t, api, a) || queued(t, api, b) {
+		t.Fatal("players still queued in a removed time control")
+	}
+	if activeGame(t, a) != "" {
+		t.Fatal("a game was created in a removed time control")
+	}
+	wa.WaitFor(t, func(ev *monarchv1.ServerEvent) bool {
+		qs := ev.GetQueueStatus()
+		return qs != nil && !qs.InQueue
+	})
+}
+
+// Entering a room (or another game) while queued tells the user's other tabs the search ended.
+func TestCreateRoomWhileQueuedPublishesQueueStatus(t *testing.T) {
+	api, _ := start(t)
+	a := api.NewPlayer(t, "Alice", testenv.Verified())
+	wa := a.Dial(t)
+	if err := join(a, 180, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Game.CreateRoom(context.Background(), connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl: tcp(180, 0), PreferredColor: monarchv1.Color_COLOR_WHITE,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	wa.WaitFor(t, func(ev *monarchv1.ServerEvent) bool {
+		qs := ev.GetQueueStatus()
+		return qs != nil && !qs.InQueue
+	})
+	if queued(t, api, a) {
+		t.Fatal("still queued")
 	}
 }

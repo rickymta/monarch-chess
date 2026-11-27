@@ -208,3 +208,26 @@ func TestLeaderboardPaging(t *testing.T) {
 		t.Fatalf("default page = %d entries", len(r.Entries))
 	}
 }
+
+// A cache hit must not touch the database for the active season: a rollover
+// in the DB is seen only after the TTL.
+func TestActiveSeasonCached(t *testing.T) {
+	const ttl = 300 * time.Millisecond
+	a := start(t, testenv.WithLeaderboardTTL(ttl))
+	exec(t, a, `UPDATE seasons SET status = 'closed', closed_at = now() WHERE status = 'active'`)
+	exec(t, a, `INSERT INTO seasons (id, starts_at, ends_at, status) VALUES ('2090-01', '2089-12-31T17:00:00Z', '2090-01-31T17:00:00Z', 'active') ON CONFLICT (id) DO UPDATE SET status = 'active', closed_at = NULL`)
+	g := a.Guest().Leaderboard
+	req := blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_SEASON_RANK)
+	if r := get(t, g, req); r.SeasonId != "2090-01" {
+		t.Fatalf("season = %q", r.SeasonId)
+	}
+	exec(t, a, `UPDATE seasons SET status = 'closed', closed_at = now() WHERE id = '2090-01'`)
+	exec(t, a, `INSERT INTO seasons (id, starts_at, ends_at, status) VALUES ('2090-02', '2090-01-31T17:00:00Z', '2090-02-28T17:00:00Z', 'active')`)
+	if r := get(t, g, req); r.SeasonId != "2090-01" {
+		t.Fatalf("within TTL season = %q, want cached 2090-01", r.SeasonId)
+	}
+	time.Sleep(ttl + 700*time.Millisecond)
+	if r := get(t, g, req); r.SeasonId != "2090-02" {
+		t.Fatalf("after TTL season = %q, want 2090-02", r.SeasonId)
+	}
+}

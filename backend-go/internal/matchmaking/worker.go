@@ -21,7 +21,8 @@ import (
 
 const (
 	defaultInterval = 500 * time.Millisecond
-	// offlineDrop is how long a queued player may be offline before leaving the queue.
+	// offlineDrop is how long a queued player may be continuously offline
+	// before leaving the queue.
 	offlineDrop = 10 * time.Second
 	// statusEvery is the QueueStatus period in waited seconds.
 	statusEvery = 5 * time.Second
@@ -48,6 +49,11 @@ type Worker struct {
 	// buckets holds floor(waited/5s) of the last QueueStatus per user. It lives
 	// in the leader's memory: a new leader starts silently and resumes next bucket.
 	buckets map[uuid.UUID]int64
+	// offline holds, per queued user, the first tick time at which they were
+	// seen without presence. A new leader restarts counting. The entry is
+	// cleared when the user is seen online or leaves the queue, so only
+	// continuous absence counts (a reload or brief blip does not evict).
+	offline map[uuid.UUID]time.Time
 
 	afterClaim func() // test hook, called after a successful Claim
 }
@@ -63,7 +69,7 @@ func NewWorker(d WorkerDeps, interval time.Duration) *Worker {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	return &Worker{d: d, interval: interval, buckets: map[uuid.UUID]int64{}}
+	return &Worker{d: d, interval: interval, buckets: map[uuid.UUID]int64{}, offline: map[uuid.UUID]time.Time{}}
 }
 
 // Name identifies the worker in logs and errors.
@@ -122,6 +128,7 @@ func (w *Worker) Tick(ctx context.Context) error {
 			w.publish(ctx, id, &monarchv1.QueueStatus{InQueue: false})
 		}
 		clear(w.buckets)
+		clear(w.offline)
 		return nil
 	}
 	pools, err := w.d.Queue.Pools(ctx)
@@ -141,6 +148,11 @@ func (w *Worker) Tick(ctx context.Context) error {
 			delete(w.buckets, id)
 		}
 	}
+	for id := range w.offline {
+		if !seen[id] {
+			delete(w.offline, id)
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -148,6 +160,23 @@ func (w *Worker) tickPool(ctx context.Context, pool Pool, snap settings.Snapshot
 	entries, err := w.d.Queue.List(ctx, pool)
 	if err != nil {
 		return err
+	}
+	if !snap.Allows(pool.TC) {
+		// The time control was removed by an admin: empty the pool, never match in it.
+		var errs []error
+		for _, e := range entries {
+			left, err := w.d.Queue.Leave(ctx, e.UserID)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if left {
+				w.publish(ctx, e.UserID, &monarchv1.QueueStatus{InQueue: false})
+			}
+			delete(w.offline, e.UserID)
+			delete(w.buckets, e.UserID)
+		}
+		return errors.Join(errs...)
 	}
 	ids := make([]uuid.UUID, len(entries))
 	for i, e := range entries {
@@ -161,7 +190,15 @@ func (w *Worker) tickPool(ctx context.Context, pool Pool, snap settings.Snapshot
 	waiting := make([]Entry, 0, len(entries)) // still queued after drops
 	var ready []Entry                         // waiting and online: may be paired
 	for _, e := range entries {
-		if !online[e.UserID] && now.Sub(e.JoinedAt) >= offlineDrop {
+		since := now
+		if online[e.UserID] {
+			delete(w.offline, e.UserID)
+		} else if t, ok := w.offline[e.UserID]; ok {
+			since = t
+		} else {
+			w.offline[e.UserID] = now
+		}
+		if !online[e.UserID] && now.Sub(since) >= offlineDrop {
 			left, err := w.d.Queue.Leave(ctx, e.UserID)
 			if err != nil {
 				errs = append(errs, err)
@@ -171,6 +208,7 @@ func (w *Worker) tickPool(ctx context.Context, pool Pool, snap settings.Snapshot
 			if left {
 				w.publish(ctx, e.UserID, &monarchv1.QueueStatus{InQueue: false})
 			}
+			delete(w.offline, e.UserID)
 			continue
 		}
 		waiting = append(waiting, e)

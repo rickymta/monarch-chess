@@ -51,6 +51,7 @@ const (
 	ctlLeaveTopic        = "leave_topic"
 	ctlWatchConn         = "watch_conn"
 	ctlUnwatchConn       = "unwatch_conn"
+	ctlUnwatchTopic      = "unwatch_topic"
 )
 
 // TopicLookup returns the extra topics a user is subscribed to when a

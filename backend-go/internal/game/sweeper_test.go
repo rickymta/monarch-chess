@@ -8,10 +8,12 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/game"
+	"monarch/backend/internal/store"
 	"monarch/backend/internal/testenv"
 )
 
@@ -230,5 +232,25 @@ func TestSweeperPoisonedGameBackoff(t *testing.T) {
 	clk.Advance(time.Second)
 	if _, err := api.App.Sweeper.Tick(context.Background()); err == nil {
 		t.Fatal("poisoned game was not retried after the backoff")
+	}
+}
+
+// A nil exclude list must not hide expired games (ANY(NULL) is NULL in SQL).
+func TestListExpiredGameIDsNilExclude(t *testing.T) {
+	api, clk := start(t)
+	a := api.NewPlayer(t, "alice")
+	g, err := create(t, a, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(31 * time.Minute)
+	ids, err := api.Env.Queries.ListExpiredGameIDs(context.Background(), store.ListExpiredGameIDsParams{
+		Now: pgtype.Timestamptz{Time: clk.Now(), Valid: true}, Exclude: nil, PageLimit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || uuid.UUID(ids[0].Bytes).String() != g.Id {
+		t.Fatalf("ids = %v, want game %s", ids, g.Id)
 	}
 }

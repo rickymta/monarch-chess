@@ -89,7 +89,7 @@ SELECT * FROM games WHERE id = @id FOR NO KEY UPDATE;
 -- name: ListExpiredGameIDs :many
 SELECT id FROM games
 WHERE status IN ('waiting', 'active') AND deadline_at <= @now
-  AND NOT (id = ANY(@exclude::uuid[]))
+  AND NOT (id = ANY(COALESCE(@exclude::uuid[], '{}')))
 ORDER BY deadline_at, id
 LIMIT @page_limit;
 

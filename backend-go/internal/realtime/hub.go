@@ -214,8 +214,8 @@ func (h *Hub) handleControl(payload string) {
 		h.mu.Unlock()
 	case ctlDisconnectSession:
 		sid, err := uuid.Parse(m.SessionID)
-		if err != nil {
-			return
+		if err != nil || sid == uuid.Nil {
+			return // Nil would match every guest connection
 		}
 		h.mu.Lock()
 		for c := range h.all {
@@ -237,6 +237,9 @@ func (h *Hub) handleControl(payload string) {
 		return
 	case ctlWatchConn, ctlUnwatchConn:
 		h.handleWatch(m)
+		return
+	case ctlUnwatchTopic:
+		h.unwatchTopic(m.Topic)
 		return
 	default:
 		return
@@ -324,6 +327,34 @@ func (h *Hub) leaveTopic(uid uuid.UUID, topic string) {
 		}
 		if h.removeTopicLocked(c, topic) {
 			unsubscribe = true
+		}
+	}
+	h.mu.Unlock()
+	if unsubscribe {
+		_ = h.ps.Unsubscribe(context.Background(), eventChannel(topic))
+	}
+}
+
+// unwatchTopic removes topic from the spectator set of every connection on
+// this instance, so a finished game stops using watch slots and its Redis
+// subscription. Connections that also play the game keep the topic.
+func (h *Hub) unwatchTopic(topic string) {
+	if !strings.HasPrefix(topic, watchTopicPrefix) {
+		return
+	}
+	h.subMu.Lock()
+	defer h.subMu.Unlock()
+	h.mu.Lock()
+	unsubscribe := false
+	for c := range h.all {
+		if _, ok := c.watched[topic]; !ok {
+			continue
+		}
+		delete(c.watched, topic)
+		if _, playing := c.playing[topic]; !playing {
+			if h.removeTopicLocked(c, topic) {
+				unsubscribe = true
+			}
 		}
 	}
 	h.mu.Unlock()

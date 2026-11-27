@@ -62,4 +62,4 @@ Các điểm này phát hiện lúc khảo sát và đã được đưa vào k�
 
 ## Nhật ký phán quyết
 
-Chưa có (chưa bắt đầu thực thi).
+- **2026-11-27, review cuối, sửa quy tắc loại người offline khỏi hàng đợi:** loại người chơi chỉ sau khi họ **mất kết nối liên tục 10 giây** (worker nhớ thời điểm thấy offline đầu tiên của từng người trong bộ nhớ leader, xoá khi thấy online hoặc khi rời hàng; leader mới đếm lại từ đầu). Quy tắc cũ "đã vào hàng ≥ 10 giây mà không còn presence" tính từ lúc vào hàng, nên tải lại trang, rớt mạng thoáng qua hay deploy đều loại người đã chờ ≥ 10 giây ở tick kế tiếp. Lý do ban đầu "TTL presence 15 giây là thời gian ân hạn" là sai: đóng socket sạch (hub unregister) xoá presence ngay, không chờ hết TTL. Vẫn không bao giờ ghép người offline.

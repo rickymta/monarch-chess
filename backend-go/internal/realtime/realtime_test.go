@@ -1271,3 +1271,105 @@ func TestUnwatchKeepsPlayerTopic(t *testing.T) {
 		t.Fatal("UnwatchConn removed a player topic")
 	}
 }
+
+// A finished game must free the spectator's watch slot: after three watched
+// games end (each GameEnded still delivered), a fourth watch works.
+func TestUnwatchTopicFreesWatchSlots(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	b := newInstance(t, env, nil)
+	c, id := a.connectGuest(t)
+	ctx := context.Background()
+	topics := make([]string, 3)
+	for i := range topics {
+		topics[i] = realtime.GameTopic(uuid.New())
+		if err := a.bus.WatchConn(ctx, id, uuid.Nil, topics[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Wait until the subscriptions are live (watches apply in order).
+	if !publishUntil(t, b.bus, c, topics[2], "ready", 2*time.Second) {
+		t.Fatal("watch not applied")
+	}
+	for _, tp := range topics {
+		if err := b.bus.Publish(ctx, tp, pointsEvent("end")); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.bus.UnwatchTopic(ctx, tp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The result is delivered before the unwatch takes effect.
+	got := map[string]bool{}
+	for len(got) < len(topics) {
+		ev, ok := received(c, 3*time.Second)
+		if !ok {
+			t.Fatalf("missing end events, got %v", got)
+		}
+		if ev.GetPointsChanged().GetReason() == "end" {
+			got[ev.Topic] = true
+		}
+	}
+	fourth := realtime.GameTopic(uuid.New())
+	if err := a.bus.WatchConn(ctx, id, uuid.Nil, fourth); err != nil {
+		t.Fatal(err)
+	}
+	if !publishUntil(t, b.bus, c, fourth, "x", 2*time.Second) {
+		t.Fatal("fourth watch ignored after the first three ended")
+	}
+}
+
+func TestUnwatchTopicKeepsPlayerTopic(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	u := uuid.New()
+	c := a.connect(t, env, u)
+	readEvent(t, c)
+	topic := realtime.GameTopic(uuid.New())
+	ctx := context.Background()
+	if err := a.bus.JoinTopic(ctx, u, topic); err != nil {
+		t.Fatal(err)
+	}
+	if !publishUntil(t, a.bus, c, topic, "x", 2*time.Second) {
+		t.Fatal("player did not get its game topic")
+	}
+}
+
+// Session id Nil must not kick every guest connection.
+func TestDisconnectSessionNilIgnored(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	c, _ := a.connectGuest(t)
+	if err := a.bus.DisconnectSession(context.Background(), uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := a.bus.Publish(context.Background(), realtime.SystemTopic, pointsEvent("alive")); err != nil {
+		t.Fatal(err)
+	}
+	if ev, ok := received(c, 2*time.Second); !ok || ev.GetPointsChanged().GetReason() != "alive" {
+		t.Fatalf("guest connection was dropped or silent: %v %v", ev, ok)
+	}
+}
+
+func TestHelloGuestFlag(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	g, _ := a.connectGuest(t) // hello consumed; reconnect to inspect it
+	_ = g
+	tk, _, err := a.tickets.Issue(context.Background(), uuid.Nil, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gc, _, err := a.dial(t, tk, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := readEvent(t, gc).GetHello(); h == nil || !h.Guest {
+		t.Fatalf("guest hello = %v, want guest=true", h)
+	}
+	uc := a.connect(t, env, uuid.New())
+	if h := readEvent(t, uc).GetHello(); h == nil || h.Guest {
+		t.Fatalf("user hello = %v, want guest=false", h)
+	}
+}

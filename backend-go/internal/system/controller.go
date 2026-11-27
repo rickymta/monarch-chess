@@ -5,7 +5,6 @@ package system
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -66,12 +65,14 @@ func (c *Controller) Status(ctx context.Context) (settings.Snapshot, error) {
 	return c.store.Get(ctx)
 }
 
-// announce publishes the effective state after a successful write. A publish
-// failure is logged only: the write already committed.
+// announce publishes the effective state after a successful write. A read or
+// publish failure is logged only: the write already committed.
 func (c *Controller) announce(ctx context.Context) error {
 	snap, err := c.store.Get(ctx)
 	if err != nil {
-		return fmt.Errorf("read settings: %w", err)
+		// The write succeeded; failing the caller would invite a pointless retry.
+		c.log.Error("announce: read settings after write failed", "err", err)
+		return nil
 	}
 	ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_Announcement{Announcement: &monarchv1.Announcement{
 		Message: snap.MaintenanceMessage, Maintenance: snap.Maintenance, Banner: snap.Banner,

@@ -218,6 +218,11 @@ func (s *Service) announceEnd(ctx context.Context, e ended) {
 			s.d.Log.Error("clear presence keys", "err", err, "game", gid)
 		}
 	}
+	// Free the spectators' watch slots. Published after GameEnded: hubs see
+	// both in publish order, so watchers still receive the result first.
+	if err := s.d.Bus.UnwatchTopic(ctx, realtime.GameTopic(gid)); err != nil {
+		s.d.Log.Error("unwatch game topic", "err", err, "game", gid)
+	}
 	for _, id := range []uuid.UUID{uuidOf(g.WhiteID), uuidOf(g.BlackID)} {
 		if id == uuid.Nil {
 			continue

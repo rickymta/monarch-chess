@@ -117,22 +117,67 @@ func (s *Service) elo(ctx context.Context, cat rating.Category) (*monarchv1.GetL
 	})
 }
 
-func (s *Service) season(ctx context.Context, cat rating.Category) (*monarchv1.GetLeaderboardResponse, error) {
+// noSeason is the cached marker for "no active season".
+const (
+	activeSeasonKey = "lb:season:active"
+	noSeason        = "none"
+)
+
+// activeSeason returns the active season id, cached in Redis for the same TTL
+// as the lists so a cache hit costs no database query. At a season rollover
+// the id may be stale for up to one TTL.
+func (s *Service) activeSeason(ctx context.Context) (string, error) {
+	if s.d.Redis != nil {
+		rctx, cancel := context.WithTimeout(ctx, redisTimeout)
+		v, err := s.d.Redis.Get(rctx, activeSeasonKey).Result()
+		cancel()
+		switch {
+		case err == nil:
+			if v == noSeason {
+				return "", nil
+			}
+			return v, nil
+		case !errors.Is(err, redis.Nil):
+			s.d.Log.Warn("leaderboard: cache read failed", "key", activeSeasonKey, "err", err)
+		}
+	}
+	id := noSeason
 	season, err := s.d.Queries.GetActiveSeason(ctx)
-	if errors.Is(err, pgx.ErrNoRows) {
+	switch {
+	case err == nil:
+		id = season.ID
+	case !errors.Is(err, pgx.ErrNoRows):
+		return "", apperr.FromDB(err)
+	}
+	if s.d.Redis != nil {
+		rctx, cancel := context.WithTimeout(ctx, redisTimeout)
+		if err := s.d.Redis.Set(rctx, activeSeasonKey, id, s.d.TTL).Err(); err != nil {
+			s.d.Log.Warn("leaderboard: cache write failed", "key", activeSeasonKey, "err", err)
+		}
+		cancel()
+	}
+	if id == noSeason {
+		return "", nil
+	}
+	return id, nil
+}
+
+func (s *Service) season(ctx context.Context, cat rating.Category) (*monarchv1.GetLeaderboardResponse, error) {
+	seasonID, err := s.activeSeason(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if seasonID == "" {
 		return &monarchv1.GetLeaderboardResponse{}, nil
 	}
-	if err != nil {
-		return nil, apperr.FromDB(err)
-	}
-	return s.cached(ctx, fmt.Sprintf("lb:season:%s:%s", season.ID, cat), func() (*monarchv1.GetLeaderboardResponse, error) {
+	return s.cached(ctx, fmt.Sprintf("lb:season:%s:%s", seasonID, cat), func() (*monarchv1.GetLeaderboardResponse, error) {
 		rows, err := s.d.Queries.ListSeasonLeaderboard(ctx, store.ListSeasonLeaderboardParams{
-			SeasonID: season.ID, Category: string(cat), Now: ts(s.d.Now()), RowLimit: topN,
+			SeasonID: seasonID, Category: string(cat), Now: ts(s.d.Now()), RowLimit: topN,
 		})
 		if err != nil {
 			return nil, apperr.FromDB(err)
 		}
-		out := &monarchv1.GetLeaderboardResponse{SeasonId: season.ID}
+		out := &monarchv1.GetLeaderboardResponse{SeasonId: seasonID}
 		for i, r := range rows {
 			tier, div := progression.TierOf(int(r.Points))
 			out.Entries = append(out.Entries, &monarchv1.LeaderboardEntry{

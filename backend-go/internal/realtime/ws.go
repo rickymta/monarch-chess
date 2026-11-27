@@ -135,7 +135,7 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 	c := newConn(userID, sessionID, h.o.SendBuffer)
 
 	hello, err := protojson.Marshal(&monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_Hello{
-		Hello: &monarchv1.Hello{ConnectionId: c.id.String(), ServerTime: timestamppb.Now()},
+		Hello: &monarchv1.Hello{ConnectionId: c.id.String(), ServerTime: timestamppb.Now(), Guest: c.guest()},
 	}})
 	if err != nil {
 		_ = ws.Close(websocket.StatusInternalError, "internal error")

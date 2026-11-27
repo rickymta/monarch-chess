@@ -509,7 +509,7 @@ func (q *Queries) ListActiveGamesForPresence(ctx context.Context) ([]ListActiveG
 const listExpiredGameIDs = `-- name: ListExpiredGameIDs :many
 SELECT id FROM games
 WHERE status IN ('waiting', 'active') AND deadline_at <= $1
-  AND NOT (id = ANY($2::uuid[]))
+  AND NOT (id = ANY(COALESCE($2::uuid[], '{}')))
 ORDER BY deadline_at, id
 LIMIT $3
 `

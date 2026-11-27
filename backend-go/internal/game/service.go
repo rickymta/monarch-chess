@@ -84,8 +84,17 @@ func (s *Service) leaveQueue(ctx context.Context, id uuid.UUID) {
 	if s.d.Queue == nil {
 		return
 	}
-	if _, err := s.d.Queue.Leave(context.WithoutCancel(ctx), id); err != nil {
+	bg := context.WithoutCancel(ctx)
+	left, err := s.d.Queue.Leave(bg, id)
+	if err != nil {
 		s.d.Log.Error("leave queue", "err", err, "user", id)
+		return
+	}
+	if left { // tell the client's other tabs that the search is over
+		ev := &monarchv1.ServerEvent{Payload: &monarchv1.ServerEvent_QueueStatus{QueueStatus: &monarchv1.QueueStatus{InQueue: false}}}
+		if err := s.d.Bus.Publish(bg, realtime.UserTopic(id), ev); err != nil {
+			s.d.Log.Error("publish QueueStatus", "err", err, "user", id)
+		}
 	}
 }
 

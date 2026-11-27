@@ -46,6 +46,9 @@ message ServerEvent {
 message Hello {
   string connection_id = 1;
   google.protobuf.Timestamp server_time = 2;
+  // True when the connection is anonymous (guest ticket). A client that
+  // expected a logged-in connection can use it to detect a stale session.
+  bool guest = 3;
 }
 
 message GameStarted {

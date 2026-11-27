@@ -96,6 +96,16 @@ func (b *Bus) UnwatchConn(ctx context.Context, connID, userID uuid.UUID, topic s
 	return b.control(ctx, watchMessage(ctlUnwatchConn, connID, userID, topic))
 }
 
+// UnwatchTopic asks every instance to drop topic from the spectator set of all
+// connections (a connection that also holds it as a player keeps it until its
+// own LeaveTopic). Call it after publishing the topic's last event: the event
+// and control channels are both delivered over each hub's single pub/sub
+// connection, and Redis keeps publish order per connection, so the hub
+// dispatches that last event to its watchers before it applies the unwatch.
+func (b *Bus) UnwatchTopic(ctx context.Context, topic string) error {
+	return b.control(ctx, ctlMessage{Kind: ctlUnwatchTopic, Topic: topic})
+}
+
 func watchMessage(kind string, connID, userID uuid.UUID, topic string) ctlMessage {
 	m := ctlMessage{Kind: kind, ConnID: connID.String(), Topic: topic}
 	if userID != uuid.Nil {
