@@ -13,62 +13,56 @@ import { errorMessage } from "@/lib/errors";
 
 const MAX_TEXT = 500;
 
-function SystemForm({ status }: { status: GetSystemStatusResponse }) {
-  const [message, setMessage] = useState(status.maintenanceMessage);
-  const [banner, setBanner] = useState(status.banner);
-  const [confirming, setConfirming] = useState<"maintenance" | "banner">();
+/** Writes the status the server returned straight into the cache, then refetches. */
+function useRefreshStatus() {
   const queryClient = useQueryClient();
-  const toast = useToast();
-  const setMaintenance = useMutation(AdminSettingsService.method.setMaintenance);
-  const setBannerRpc = useMutation(AdminSettingsService.method.setBanner);
-
-  const refresh = () =>
-    queryClient.invalidateQueries({
+  return async (status?: GetSystemStatusResponse) => {
+    if (status) {
+      queryClient.setQueryData(
+        createConnectQueryKey({ schema: SystemService.method.getSystemStatus, input: {}, cardinality: "finite" }),
+        status,
+      );
+    }
+    await queryClient.invalidateQueries({
       queryKey: createConnectQueryKey({ schema: SystemService.method.getSystemStatus, cardinality: undefined }),
     });
+  };
+}
+
+function MaintenanceCard({ status }: { status: GetSystemStatusResponse }) {
+  const [message, setMessage] = useState(status.maintenanceMessage);
+  const [confirming, setConfirming] = useState(false);
+  const refresh = useRefreshStatus();
+  const toast = useToast();
+  const setMaintenance = useMutation(AdminSettingsService.method.setMaintenance);
   const turningOn = !status.maintenance;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <CardTitle>Bảo trì</CardTitle>
-        <div className="mb-3 flex items-center gap-2">
-          <Badge tone={status.maintenance ? "danger" : "default"}>
-            {status.maintenance ? "Bảo trì đang bật" : "Bảo trì đang tắt"}
-          </Badge>
-        </div>
-        <Label htmlFor="maintenance-message">Thông điệp bảo trì</Label>
-        <Textarea
-          id="maintenance-message"
-          value={message}
-          maxLength={MAX_TEXT}
-          rows={3}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-        <p className="mb-3 text-xs text-muted-foreground">{message.length}/{MAX_TEXT}</p>
-        <Button variant={turningOn ? "destructive" : "default"} onClick={() => setConfirming("maintenance")}>
-          {turningOn ? "Bật bảo trì" : "Tắt bảo trì"}
-        </Button>
-      </Card>
-      <Card>
-        <CardTitle>Banner thông báo</CardTitle>
-        <Label htmlFor="system-banner">Banner thông báo</Label>
-        <Textarea
-          id="system-banner"
-          value={banner}
-          maxLength={MAX_TEXT}
-          rows={3}
-          onChange={(e) => setBanner(e.target.value)}
-        />
-        <p className="mb-3 text-xs text-muted-foreground">
-          {banner.length}/{MAX_TEXT}. Để trống để gỡ banner.
-        </p>
-        <Button disabled={banner === status.banner} onClick={() => setConfirming("banner")}>
-          Lưu banner
-        </Button>
-      </Card>
+    <Card>
+      <CardTitle>Bảo trì</CardTitle>
+      <div className="mb-3 flex items-center gap-2">
+        <Badge tone={status.maintenance ? "danger" : "default"}>
+          {status.maintenance ? "Bảo trì đang bật" : "Bảo trì đang tắt"}
+        </Badge>
+      </div>
+      <Label htmlFor="maintenance-message">Thông điệp bảo trì</Label>
+      <Textarea
+        id="maintenance-message"
+        value={message}
+        maxLength={MAX_TEXT}
+        rows={3}
+        disabled={status.maintenance}
+        onChange={(e) => setMessage(e.target.value)}
+      />
+      <p className="mb-3 text-xs text-muted-foreground">
+        {message.length}/{MAX_TEXT}
+        {status.maintenance && ". Tắt bảo trì rồi bật lại để đổi thông điệp."}
+      </p>
+      <Button variant={turningOn ? "destructive" : "default"} onClick={() => setConfirming(true)}>
+        {turningOn ? "Bật bảo trì" : "Tắt bảo trì"}
+      </Button>
       <ReasonDialog
-        open={confirming === "maintenance"}
+        open={confirming}
         title={turningOn ? "Bật chế độ bảo trì" : "Tắt chế độ bảo trì"}
         description={
           turningOn
@@ -77,27 +71,55 @@ function SystemForm({ status }: { status: GetSystemStatusResponse }) {
         }
         confirmLabel={turningOn ? "Xác nhận bật bảo trì" : "Xác nhận tắt bảo trì"}
         requireReason={false}
-        onClose={() => setConfirming(undefined)}
+        onClose={() => setConfirming(false)}
         onConfirm={async (reason) => {
           // Turning off sends no message so the server keeps the previous one.
-          await setMaintenance.mutateAsync({ enabled: turningOn, message: turningOn ? message : "", reason });
-          await refresh();
+          const res = await setMaintenance.mutateAsync({ enabled: turningOn, message: turningOn ? message : "", reason });
+          await refresh(res.status);
           toast.show(turningOn ? "Đã bật bảo trì" : "Đã tắt bảo trì", "success");
         }}
       />
+    </Card>
+  );
+}
+
+function BannerCard({ status }: { status: GetSystemStatusResponse }) {
+  const [banner, setBanner] = useState(status.banner);
+  const [confirming, setConfirming] = useState(false);
+  const refresh = useRefreshStatus();
+  const toast = useToast();
+  const setBannerRpc = useMutation(AdminSettingsService.method.setBanner);
+
+  return (
+    <Card>
+      <CardTitle>Banner thông báo</CardTitle>
+      <Label htmlFor="system-banner">Banner thông báo</Label>
+      <Textarea
+        id="system-banner"
+        value={banner}
+        maxLength={MAX_TEXT}
+        rows={3}
+        onChange={(e) => setBanner(e.target.value)}
+      />
+      <p className="mb-3 text-xs text-muted-foreground">
+        {banner.length}/{MAX_TEXT}. Để trống để gỡ banner.
+      </p>
+      <Button disabled={banner === status.banner} onClick={() => setConfirming(true)}>
+        Lưu banner
+      </Button>
       <ReasonDialog
-        open={confirming === "banner"}
+        open={confirming}
         title="Lưu banner"
         confirmLabel="Xác nhận lưu banner"
         requireReason={false}
-        onClose={() => setConfirming(undefined)}
+        onClose={() => setConfirming(false)}
         onConfirm={async (reason) => {
-          await setBannerRpc.mutateAsync({ banner, reason });
-          await refresh();
+          const res = await setBannerRpc.mutateAsync({ banner, reason });
+          await refresh(res.status);
           toast.show("Đã lưu banner", "success");
         }}
       />
-    </div>
+    </Card>
   );
 }
 
@@ -112,11 +134,12 @@ export function SystemTab() {
     );
   }
   if (!status.data) return <p className="text-sm text-muted-foreground">Đang tải…</p>;
-  // Remount when the server state changes so the fields follow it.
+  // Each card remounts on its own server state so saving one never resets the other's draft.
+  const d = status.data;
   return (
-    <SystemForm
-      key={`${status.data.maintenance}|${status.data.maintenanceMessage}|${status.data.banner}`}
-      status={status.data}
-    />
+    <div className="grid gap-6 lg:grid-cols-2">
+      <MaintenanceCard key={`${d.maintenance}|${d.maintenanceMessage}`} status={d} />
+      <BannerCard key={d.banner} status={d} />
+    </div>
   );
 }

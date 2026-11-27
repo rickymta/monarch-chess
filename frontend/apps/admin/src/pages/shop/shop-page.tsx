@@ -29,6 +29,7 @@ function ItemRow({ item }: { item: CatalogItem }) {
   const [price, setPrice] = useState(String(item.price));
   const [sort, setSort] = useState(String(item.sortOrder));
   const [enabled, setEnabled] = useState(item.enabled);
+  const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -47,6 +48,7 @@ function ItemRow({ item }: { item: CatalogItem }) {
         price: BigInt(price),
         enabled,
         sortOrder: Number(sort),
+        reason: reason.trim(),
       });
       await queryClient.invalidateQueries({
         queryKey: createConnectQueryKey({ schema: AdminCatalogService.method.listItems, cardinality: undefined }),
@@ -65,6 +67,14 @@ function ItemRow({ item }: { item: CatalogItem }) {
           {item.isDefault && <Badge tone="primary">Mặc định</Badge>}
           {item.rewardOnly && <Badge>Chỉ phần thưởng</Badge>}
         </div>
+        <Input
+          aria-label="Lý do (không bắt buộc)"
+          className="mt-1 h-8 text-xs"
+          placeholder="Lý do (không bắt buộc)"
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
         {error && (
           <p role="alert" className="mt-1 text-xs text-destructive">
             {error}
@@ -78,7 +88,12 @@ function ItemRow({ item }: { item: CatalogItem }) {
         <Input aria-label="Thứ tự" inputMode="numeric" value={sort} onChange={(e) => setSort(e.target.value)} />
       </TableCell>
       <TableCell>
-        <input type="checkbox" aria-label="Bật bán" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <input
+          type="checkbox"
+          aria-label="Bật bán"
+          disabled={item.isDefault}
+          title={item.isDefault ? "Vật phẩm mặc định luôn được bật" : undefined}
+          checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
       </TableCell>
       <TableCell>
         <Button size="sm" disabled={!dirty || !valid || update.isPending} onClick={save}>
@@ -104,6 +119,7 @@ export function ShopPage() {
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
           {list.isLoading && <p className="text-sm text-muted-foreground">Đang tải…</p>}
+          {list.data && items.length === 0 && <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào</p>}
           {KINDS.map(([kind, label]) => {
             const group = items.filter((i) => i.kind === kind);
             if (group.length === 0) return null;

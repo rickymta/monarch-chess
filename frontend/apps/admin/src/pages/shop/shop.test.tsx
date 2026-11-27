@@ -49,9 +49,10 @@ describe("admin shop", () => {
     expect(within(row).getByRole("button", { name: "Lưu" })).toBeDisabled();
     fireEvent.change(within(row).getByLabelText("Giá"), { target: { value: "250" } });
     fireEvent.click(within(row).getByLabelText("Bật bán"));
+    fireEvent.change(within(row).getByLabelText("Lý do (không bắt buộc)"), { target: { value: "Giảm giá" } });
     fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toMatchObject({ itemId: "b1", name: "Bàn gỗ", price: 250n, enabled: true, sortOrder: 1 });
+    expect(calls[0]).toMatchObject({ itemId: "b1", name: "Bàn gỗ", price: 250n, enabled: true, sortOrder: 1, reason: "Giảm giá" });
   });
 
   it("blocks invalid values client-side", async () => {
@@ -64,11 +65,22 @@ describe("admin shop", () => {
     expect(within(row).getByRole("button", { name: "Lưu" })).toBeDisabled();
   });
 
-  it("shows the backend error on the row", async () => {
-    renderAdmin("/admin/shop", setup({ updateError: "Không thể tắt vật phẩm mặc định." }));
+  it("does not let the default item be disabled", async () => {
+    renderAdmin("/admin/shop", setup());
     const row = (await screen.findByDisplayValue("Quân vàng")).closest("tr")!;
-    fireEvent.click(within(row).getByLabelText("Bật bán"));
+    expect(within(row).getByLabelText("Bật bán")).toBeDisabled();
+  });
+
+  it("shows an empty state when there are no items", async () => {
+    renderAdmin("/admin/shop", createTestTransport({ routes: ({ service }) => service(AdminCatalogService, { listItems: () => ({ items: [] }), getSalesStats: () => ({ items: [] }) }) }));
+    expect(await screen.findByText("Chưa có vật phẩm nào")).toBeInTheDocument();
+  });
+
+  it("shows the backend error on the row", async () => {
+    renderAdmin("/admin/shop", setup({ updateError: "Không thể sửa vật phẩm này." }));
+    const row = (await screen.findByDisplayValue("Quân vàng")).closest("tr")!;
+    fireEvent.change(within(row).getByLabelText("Giá"), { target: { value: "600" } });
     fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
-    expect(await screen.findByText("Không thể tắt vật phẩm mặc định.")).toBeInTheDocument();
+    expect(await screen.findByText("Không thể sửa vật phẩm này.")).toBeInTheDocument();
   });
 });

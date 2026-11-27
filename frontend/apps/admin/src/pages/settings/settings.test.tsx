@@ -112,6 +112,38 @@ describe("admin settings", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("từ 2 trở lên");
   });
 
+  it("blocks save when two level rewards share a level", async () => {
+    renderAdmin("/admin/settings", setup());
+    fireEvent.click(await screen.findByRole("tab", { name: "Thưởng level" }));
+    const add = await screen.findByRole("button", { name: "Thêm dòng" });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    const select1 = screen.getByLabelText("Vật phẩm level 1");
+    await waitFor(() => expect(within(select1).getByRole("option", { name: "Quân thưởng" })).toBeInTheDocument());
+    for (const i of [1, 2]) {
+      fireEvent.change(screen.getByLabelText(`Level ${i}`), { target: { value: "5" } });
+      fireEvent.change(screen.getByLabelText(`Vật phẩm level ${i}`), { target: { value: "r1" } });
+    }
+    expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Level 5 bị trùng.");
+  });
+
+  it("does not lock the game tab for a stored 246 s time control", async () => {
+    baseSettings.time_controls = [{ initial_seconds: 246, increment_seconds: 0 }];
+    try {
+      const calls: UpdateSettingsRequest[] = [];
+      renderAdmin("/admin/settings", setup({ onUpdate: (r) => calls.push(r) }));
+      await screen.findByLabelText("Phút thể thức 1");
+      expect(screen.getByRole("button", { name: "Lưu" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+      fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu" }));
+      await waitFor(() => expect(calls).toHaveLength(1));
+      expect(valueOf(calls[0]!, "time_controls")).toEqual([{ initial_seconds: 246, increment_seconds: 0 }]);
+    } finally {
+      baseSettings.time_controls = [{ initial_seconds: 180, increment_seconds: 0 }];
+    }
+  });
+
   it("locks save and explains when a duplicate time control is added", async () => {
     renderAdmin("/admin/settings", setup());
     fireEvent.click(await screen.findByRole("button", { name: "Thêm thể thức" }));
@@ -175,6 +207,23 @@ describe("admin settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận bật bảo trì" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ enabled: true, message: "Bảo trì 1 giờ" });
+  });
+
+  it("keeps the maintenance draft when the banner is saved", async () => {
+    renderAdmin("/admin/settings", setup());
+    fireEvent.click(await screen.findByRole("tab", { name: "Hệ thống" }));
+    fireEvent.change(await screen.findByLabelText("Thông điệp bảo trì"), { target: { value: "Nháp bảo trì" } });
+    fireEvent.change(screen.getByLabelText("Banner thông báo"), { target: { value: "Mới" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu banner" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Xác nhận lưu banner" })).toBeNull());
+    expect(screen.getByLabelText("Thông điệp bảo trì")).toHaveValue("Nháp bảo trì");
+  });
+
+  it("disables the maintenance message while maintenance is on", async () => {
+    renderAdmin("/admin/settings", setup({ maintenance: true }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Hệ thống" }));
+    expect(await screen.findByLabelText("Thông điệp bảo trì")).toBeDisabled();
   });
 
   it("turns maintenance off after confirmation and shows current state", async () => {

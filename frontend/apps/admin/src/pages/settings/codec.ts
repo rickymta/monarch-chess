@@ -47,6 +47,8 @@ export function decodeTimeControls(v: JsonValue | undefined): TimeControlRow[] {
 }
 
 const seconds = (minutes: string) => Math.round(Number(minutes) * 60);
+/** True when minutes is a whole number of seconds (tolerates float noise like 4.1 * 60). */
+const wholeSeconds = (minutes: number) => Math.abs(minutes * 60 - Math.round(minutes * 60)) < 1e-6;
 
 export function encodeTimeControls(rows: TimeControlRow[]): JsonValue {
   return rows.map((r) => ({ initial_seconds: seconds(r.minutes), increment_seconds: Number(r.increment) }));
@@ -58,7 +60,7 @@ export function timeControlsError(rows: TimeControlRow[]): string | undefined {
   const seen = new Set<string>();
   for (const r of rows) {
     const m = Number(r.minutes);
-    if (r.minutes.trim() === "" || !Number.isFinite(m) || m < 0 || !Number.isInteger(m * 60) || m * 60 > MAX_INT) {
+    if (r.minutes.trim() === "" || !Number.isFinite(m) || m < 0 || !wholeSeconds(m) || m * 60 > MAX_INT) {
       return "Số phút phải là số không âm, chính xác đến từng giây.";
     }
     if (intError(r.increment, 0)) return "Giây cộng thêm phải là số nguyên không âm.";

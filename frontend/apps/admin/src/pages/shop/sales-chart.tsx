@@ -29,7 +29,12 @@ export function SalesChart() {
               <CartesianGrid stroke="#ffffff14" vertical={false} />
               <XAxis dataKey="name" {...axis} />
               <YAxis allowDecimals={false} tickFormatter={(v: number) => formatNumber(v)} {...axis} />
-              <Tooltip formatter={(v: unknown) => formatNumber(Number(v))} />
+              <Tooltip
+                formatter={(v: unknown, _n: unknown, item: { payload?: { purchases?: number } }) => [
+                  `${formatNumber(Number(v))} (${formatNumber(item.payload?.purchases ?? 0)} lượt mua)`,
+                  "Điểm đã tiêu",
+                ]}
+              />
               <Bar dataKey="points" name="Điểm đã tiêu" fill={GOLD} />
             </BarChart>
           </ResponsiveContainer>

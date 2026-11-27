@@ -28,6 +28,15 @@ describe("settings codec", () => {
     expect(encodeTimeControls(rows)).toEqual(json);
   });
 
+  it("round-trips seconds that are not whole or half minutes", () => {
+    for (const sec of [246, 123, 250, 61, 3599]) {
+      const json = [{ initial_seconds: sec, increment_seconds: 0 }];
+      const rows = decodeTimeControls(json);
+      expect(timeControlsError(rows)).toBeUndefined();
+      expect(encodeTimeControls(rows)).toEqual(json);
+    }
+  });
+
   it("rejects 0+0, duplicates and fractional seconds in time controls", () => {
     expect(timeControlsError([{ minutes: "0", increment: "0" }])).toMatch(/0 phút \+ 0 giây/);
     expect(

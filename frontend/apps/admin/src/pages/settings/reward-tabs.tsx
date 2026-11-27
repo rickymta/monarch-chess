@@ -25,12 +25,12 @@ type Values = Record<string, JsonValue>;
 function useRewardItems() {
   const list = useQuery(AdminCatalogService.method.listItems, {});
   const items = (list.data?.items ?? []).filter((i) => i.rewardOnly);
-  return { items, error: list.error };
+  return { items, error: list.error, loaded: !!list.data };
 }
 
-function ItemOptions({ items, current }: { items: CatalogItem[]; current: string }) {
+function ItemOptions({ items, current, loaded }: { items: CatalogItem[]; current: string; loaded: boolean }) {
   // Keep a saved id that is no longer listed visible instead of silently dropping it.
-  const missing = current && !items.some((i) => i.id === current);
+  const missing = loaded && current && !items.some((i) => i.id === current);
   return (
     <>
       {missing && <option value={current}>{current}</option>}
@@ -45,7 +45,7 @@ function ItemOptions({ items, current }: { items: CatalogItem[]; current: string
 
 export function LevelRewardsTab({ values }: { values: Values }) {
   const [rows, setRows] = useState<LevelRewardRow[]>(() => decodeLevelRewards(values.level_rewards));
-  const { items, error } = useRewardItems();
+  const { items, error, loaded } = useRewardItems();
   const setRow = (i: number, patch: Partial<LevelRewardRow>) =>
     setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
@@ -72,7 +72,7 @@ export function LevelRewardsTab({ values }: { values: Values }) {
               onChange={(e) => setRow(i, { itemId: e.target.value })}
             >
               <option value="">Chọn vật phẩm…</option>
-              <ItemOptions items={items} current={r.itemId} />
+              <ItemOptions items={items} current={r.itemId} loaded={loaded} />
             </Select>
             <Button variant="ghost" size="sm" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
               {`Xoá dòng ${i + 1}`}
@@ -90,7 +90,7 @@ export function LevelRewardsTab({ values }: { values: Values }) {
 
 export function SeasonRewardsTab({ values }: { values: Values }) {
   const [rewards, setRewards] = useState<SeasonRewards>(() => decodeSeasonRewards(values.season_rewards));
-  const { items, error } = useRewardItems();
+  const { items, error, loaded } = useRewardItems();
 
   return (
     <div>
@@ -107,7 +107,7 @@ export function SeasonRewardsTab({ values }: { values: Values }) {
               onChange={(e) => setRewards({ ...rewards, [tier]: e.target.value })}
             >
               <option value="">Không có</option>
-              <ItemOptions items={items} current={rewards[tier]} />
+              <ItemOptions items={items} current={rewards[tier]} loaded={loaded} />
             </Select>
           </div>
         ))}
