@@ -72,11 +72,12 @@ func (s *Service) ReportPlayer(ctx context.Context, req *connect.Request[monarch
 	if target == p.UserID {
 		return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgCannotReportSelf)
 	}
-	if _, err := s.d.Queries.GetUserByID(ctx, pgtype.UUID{Bytes: target, Valid: true}); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, apperr.New(connect.CodeNotFound, apperr.MsgPlayerNotFound)
-		}
+	exists, err := s.d.Queries.UserExists(ctx, pgtype.UUID{Bytes: target, Valid: true})
+	if err != nil {
 		return nil, s.internal(err)
+	}
+	if !exists {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgPlayerNotFound)
 	}
 	var gameID pgtype.UUID
 	if m.GetGameId() != "" {

@@ -94,9 +94,8 @@ func (s *Sessions) Authenticate(ctx context.Context, raw string) (p Principal, t
 		return Principal{}, false, err
 	}
 	now := s.now()
-	if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(now) {
-		return Principal{}, false, ErrNoSession
-	}
+	// A banned user is told so even on a session the ban just revoked, so the
+	// client can show the reason instead of a bare "log in again".
 	if row.BannedUntil.Valid {
 		until := row.BannedUntil.Time
 		if row.BannedUntil.InfinityModifier == pgtype.Infinity {
@@ -105,6 +104,9 @@ func (s *Sessions) Authenticate(ctx context.Context, raw string) (p Principal, t
 		if until.After(now) {
 			return Principal{}, false, &BanError{Until: until, Reason: row.BanReason.String}
 		}
+	}
+	if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(now) {
+		return Principal{}, false, ErrNoSession
 	}
 	if now.Add(SessionTTL).Sub(row.ExpiresAt.Time) >= touchInterval {
 		err := s.q.TouchSession(ctx, store.TouchSessionParams{

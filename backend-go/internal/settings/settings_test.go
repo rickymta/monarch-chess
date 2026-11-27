@@ -7,6 +7,7 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"log/slog"
+	"reflect"
 	"testing"
 	"time"
 
@@ -299,5 +300,79 @@ func TestStoreSetRejectsUnknownRewardItem(t *testing.T) {
 	var n int
 	if err := env.Pool.QueryRow(ctx, `SELECT count(*) FROM settings`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rows written: %d %v", n, err)
+	}
+}
+
+func TestEncodeRoundTrip(t *testing.T) {
+	want := settings.Defaults()
+	want.TimeControls = []settings.TimeControl{{90, 1}, {400, 4}}
+	want.WinPoints, want.DailyWinPointsCap = 15, 120
+	want.DisconnectTimeout, want.FirstMoveTimeout, want.RoomExpiry = 45*time.Second, 20*time.Second, 15*time.Minute
+	want.XPWin, want.XPDraw, want.XPLoss, want.DailyXPCap = 31, 21, 11, 301
+	want.RankWin, want.RankDraw, want.RankLoss = 21, 4, 16
+	want.RankUpsetBonusPerTier, want.RankUpsetBonusMax = 6, 16
+	want.SeasonMinGames, want.RankMinPly, want.RankDailyGamesPerOpponent = 11, 21, 4
+	want.MMInitialRange, want.MMRangeStep = 101, 51
+	want.MMRangeStepEvery, want.MMAnyAfter, want.MMRematchCooldown = 6*time.Second, 31*time.Second, 121*time.Second
+	want.EloDailyGamesPerOpponent = 4
+	want.Maintenance, want.MaintenanceMessage, want.Banner = true, "Bảo trì", "Giải đấu"
+	want.LevelRewards = []settings.LevelReward{{Level: 3, ItemID: "a"}, {Level: 5, ItemID: "b"}}
+	want.SeasonRewards = map[string]string{"ma": "a", "vua": "b"}
+	rewardOnly := []string{"a", "b"}
+
+	for _, s := range []settings.Snapshot{settings.Defaults(), want} {
+		enc := settings.Encode(s)
+		got := settings.Defaults()
+		for k, raw := range enc {
+			// Each key alone must parse on top of the defaults...
+			if _, err := settings.Validate(settings.Defaults(), k, raw, rewardOnly); err != nil {
+				t.Fatalf("key %s %s: %v", k, raw, err)
+			}
+			var err error
+			if got, err = settings.Validate(got, k, raw, rewardOnly); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// ...and all of them together must rebuild the snapshot.
+		if !reflect.DeepEqual(got, s) {
+			t.Fatalf("round trip:\n got %+v\nwant %+v", got, s)
+		}
+	}
+	if enc := settings.Encode(settings.Defaults()); string(enc["level_rewards"]) != "[]" || string(enc["season_rewards"]) != "{}" {
+		t.Fatalf("empty rewards encode as %s / %s", enc["level_rewards"], enc["season_rewards"])
+	}
+}
+
+func TestTimeControlsRejectZeroAndDuplicate(t *testing.T) {
+	for _, raw := range []string{
+		`[{"initial_seconds":0,"increment_seconds":0}]`,
+		`[{"initial_seconds":60,"increment_seconds":0},{"initial_seconds":0,"increment_seconds":0}]`,
+		`[{"initial_seconds":60,"increment_seconds":0},{"initial_seconds":60,"increment_seconds":0}]`,
+	} {
+		if _, err := settings.Validate(settings.Defaults(), "time_controls", json.RawMessage(raw), nil); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	// 0 + increment and same initial with different increment stay valid.
+	ok := `[{"initial_seconds":0,"increment_seconds":5},{"initial_seconds":60,"increment_seconds":0},{"initial_seconds":60,"increment_seconds":1}]`
+	if _, err := settings.Validate(settings.Defaults(), "time_controls", json.RawMessage(ok), nil); err != nil {
+		t.Errorf("rejected %s: %v", ok, err)
+	}
+}
+
+func TestLevelRewardsRejectNullAndDuplicate(t *testing.T) {
+	ro := []string{"a", "b"}
+	for _, raw := range []string{`null`, `[{"level":3,"item_id":"a"},{"level":3,"item_id":"b"}]`} {
+		if _, err := settings.Validate(settings.Defaults(), "level_rewards", json.RawMessage(raw), ro); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	for _, c := range []struct{ key, raw string }{{"level_rewards", `[]`}, {"season_rewards", `{}`}} {
+		if _, err := settings.Validate(settings.Defaults(), c.key, json.RawMessage(c.raw), ro); err != nil {
+			t.Errorf("rejected %s %s: %v", c.key, c.raw, err)
+		}
+	}
+	if _, err := settings.Validate(settings.Defaults(), "season_rewards", json.RawMessage(`null`), ro); err == nil {
+		t.Error("season_rewards null accepted")
 	}
 }

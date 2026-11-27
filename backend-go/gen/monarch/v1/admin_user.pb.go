@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -32,6 +33,9 @@ type AdminUser struct {
 	BannedUntil   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=banned_until,json=bannedUntil,proto3" json:"banned_until,omitempty"`
 	BanReason     string                 `protobuf:"bytes,7,opt,name=ban_reason,json=banReason,proto3" json:"ban_reason,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Xp            int64                  `protobuf:"varint,9,opt,name=xp,proto3" json:"xp,omitempty"`
+	Level         uint32                 `protobuf:"varint,10,opt,name=level,proto3" json:"level,omitempty"`
+	LastSeenAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -122,6 +126,228 @@ func (x *AdminUser) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *AdminUser) GetXp() int64 {
+	if x != nil {
+		return x.Xp
+	}
+	return 0
+}
+
+func (x *AdminUser) GetLevel() uint32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *AdminUser) GetLastSeenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSeenAt
+	}
+	return nil
+}
+
+type AdminSession struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	LastSeenAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	Ip            string                 `protobuf:"bytes,6,opt,name=ip,proto3" json:"ip,omitempty"`
+	UserAgent     string                 `protobuf:"bytes,7,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminSession) Reset() {
+	*x = AdminSession{}
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminSession) ProtoMessage() {}
+
+func (x *AdminSession) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminSession.ProtoReflect.Descriptor instead.
+func (*AdminSession) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AdminSession) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AdminSession) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *AdminSession) GetLastSeenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSeenAt
+	}
+	return nil
+}
+
+func (x *AdminSession) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *AdminSession) GetRevokedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RevokedAt
+	}
+	return nil
+}
+
+func (x *AdminSession) GetIp() string {
+	if x != nil {
+		return x.Ip
+	}
+	return ""
+}
+
+func (x *AdminSession) GetUserAgent() string {
+	if x != nil {
+		return x.UserAgent
+	}
+	return ""
+}
+
+type BanRecord struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	BannedBy  *UserSummary           `protobuf:"bytes,2,opt,name=banned_by,json=bannedBy,proto3" json:"banned_by,omitempty"`
+	Reason    string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Ignored by clients when permanent is true.
+	Until         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=until,proto3" json:"until,omitempty"`
+	Permanent     bool                   `protobuf:"varint,6,opt,name=permanent,proto3" json:"permanent,omitempty"`
+	LiftedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=lifted_at,json=liftedAt,proto3" json:"lifted_at,omitempty"`
+	LiftedBy      *UserSummary           `protobuf:"bytes,8,opt,name=lifted_by,json=liftedBy,proto3" json:"lifted_by,omitempty"`
+	LiftReason    string                 `protobuf:"bytes,9,opt,name=lift_reason,json=liftReason,proto3" json:"lift_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BanRecord) Reset() {
+	*x = BanRecord{}
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BanRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BanRecord) ProtoMessage() {}
+
+func (x *BanRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BanRecord.ProtoReflect.Descriptor instead.
+func (*BanRecord) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *BanRecord) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *BanRecord) GetBannedBy() *UserSummary {
+	if x != nil {
+		return x.BannedBy
+	}
+	return nil
+}
+
+func (x *BanRecord) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *BanRecord) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *BanRecord) GetUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Until
+	}
+	return nil
+}
+
+func (x *BanRecord) GetPermanent() bool {
+	if x != nil {
+		return x.Permanent
+	}
+	return false
+}
+
+func (x *BanRecord) GetLiftedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LiftedAt
+	}
+	return nil
+}
+
+func (x *BanRecord) GetLiftedBy() *UserSummary {
+	if x != nil {
+		return x.LiftedBy
+	}
+	return nil
+}
+
+func (x *BanRecord) GetLiftReason() string {
+	if x != nil {
+		return x.LiftReason
+	}
+	return ""
+}
+
 type ListUsersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Page          *PageRequest           `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
@@ -134,7 +360,7 @@ type ListUsersRequest struct {
 
 func (x *ListUsersRequest) Reset() {
 	*x = ListUsersRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[1]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +372,7 @@ func (x *ListUsersRequest) String() string {
 func (*ListUsersRequest) ProtoMessage() {}
 
 func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[1]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +385,7 @@ func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{1}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListUsersRequest) GetPage() *PageRequest {
@@ -200,7 +426,7 @@ type ListUsersResponse struct {
 
 func (x *ListUsersResponse) Reset() {
 	*x = ListUsersResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[2]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -212,7 +438,7 @@ func (x *ListUsersResponse) String() string {
 func (*ListUsersResponse) ProtoMessage() {}
 
 func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[2]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -225,7 +451,7 @@ func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{2}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListUsersResponse) GetUsers() []*AdminUser {
@@ -251,7 +477,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[3]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -263,7 +489,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[3]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -276,7 +502,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{3}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetUserRequest) GetUserId() string {
@@ -287,15 +513,22 @@ func (x *GetUserRequest) GetUserId() string {
 }
 
 type GetUserResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *AdminUser             `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	User  *AdminUser             `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// Newest 50.
+	Transactions []*PointTransaction `protobuf:"bytes,2,rep,name=transactions,proto3" json:"transactions,omitempty"`
+	// Newest 20.
+	Sessions []*AdminSession `protobuf:"bytes,3,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	// Newest 20.
+	ReportsAgainst []*Report    `protobuf:"bytes,4,rep,name=reports_against,json=reportsAgainst,proto3" json:"reports_against,omitempty"`
+	Bans           []*BanRecord `protobuf:"bytes,5,rep,name=bans,proto3" json:"bans,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetUserResponse) Reset() {
 	*x = GetUserResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[4]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -307,7 +540,7 @@ func (x *GetUserResponse) String() string {
 func (*GetUserResponse) ProtoMessage() {}
 
 func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[4]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -320,7 +553,7 @@ func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserResponse.ProtoReflect.Descriptor instead.
 func (*GetUserResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{4}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetUserResponse) GetUser() *AdminUser {
@@ -330,19 +563,48 @@ func (x *GetUserResponse) GetUser() *AdminUser {
 	return nil
 }
 
+func (x *GetUserResponse) GetTransactions() []*PointTransaction {
+	if x != nil {
+		return x.Transactions
+	}
+	return nil
+}
+
+func (x *GetUserResponse) GetSessions() []*AdminSession {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+func (x *GetUserResponse) GetReportsAgainst() []*Report {
+	if x != nil {
+		return x.ReportsAgainst
+	}
+	return nil
+}
+
+func (x *GetUserResponse) GetBans() []*BanRecord {
+	if x != nil {
+		return x.Bans
+	}
+	return nil
+}
+
 type BanUserRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	UserId string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	Reason string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	// Unset means permanent.
+	// Ignored when permanent is true.
 	Until         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=until,proto3" json:"until,omitempty"`
+	Permanent     bool                   `protobuf:"varint,4,opt,name=permanent,proto3" json:"permanent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BanUserRequest) Reset() {
 	*x = BanUserRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[5]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -354,7 +616,7 @@ func (x *BanUserRequest) String() string {
 func (*BanUserRequest) ProtoMessage() {}
 
 func (x *BanUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[5]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -367,7 +629,7 @@ func (x *BanUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BanUserRequest.ProtoReflect.Descriptor instead.
 func (*BanUserRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{5}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BanUserRequest) GetUserId() string {
@@ -391,6 +653,13 @@ func (x *BanUserRequest) GetUntil() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BanUserRequest) GetPermanent() bool {
+	if x != nil {
+		return x.Permanent
+	}
+	return false
+}
+
 type BanUserResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	User          *AdminUser             `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
@@ -400,7 +669,7 @@ type BanUserResponse struct {
 
 func (x *BanUserResponse) Reset() {
 	*x = BanUserResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[6]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -412,7 +681,7 @@ func (x *BanUserResponse) String() string {
 func (*BanUserResponse) ProtoMessage() {}
 
 func (x *BanUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[6]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -425,7 +694,7 @@ func (x *BanUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BanUserResponse.ProtoReflect.Descriptor instead.
 func (*BanUserResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{6}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BanUserResponse) GetUser() *AdminUser {
@@ -445,7 +714,7 @@ type UnbanUserRequest struct {
 
 func (x *UnbanUserRequest) Reset() {
 	*x = UnbanUserRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[7]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -457,7 +726,7 @@ func (x *UnbanUserRequest) String() string {
 func (*UnbanUserRequest) ProtoMessage() {}
 
 func (x *UnbanUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[7]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -470,7 +739,7 @@ func (x *UnbanUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnbanUserRequest.ProtoReflect.Descriptor instead.
 func (*UnbanUserRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{7}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UnbanUserRequest) GetUserId() string {
@@ -496,7 +765,7 @@ type UnbanUserResponse struct {
 
 func (x *UnbanUserResponse) Reset() {
 	*x = UnbanUserResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[8]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -508,7 +777,7 @@ func (x *UnbanUserResponse) String() string {
 func (*UnbanUserResponse) ProtoMessage() {}
 
 func (x *UnbanUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[8]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -521,7 +790,7 @@ func (x *UnbanUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnbanUserResponse.ProtoReflect.Descriptor instead.
 func (*UnbanUserResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{8}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *UnbanUserResponse) GetUser() *AdminUser {
@@ -541,7 +810,7 @@ type RevokeUserSessionsRequest struct {
 
 func (x *RevokeUserSessionsRequest) Reset() {
 	*x = RevokeUserSessionsRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[9]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -553,7 +822,7 @@ func (x *RevokeUserSessionsRequest) String() string {
 func (*RevokeUserSessionsRequest) ProtoMessage() {}
 
 func (x *RevokeUserSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[9]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -566,7 +835,7 @@ func (x *RevokeUserSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeUserSessionsRequest.ProtoReflect.Descriptor instead.
 func (*RevokeUserSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{9}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RevokeUserSessionsRequest) GetUserId() string {
@@ -592,7 +861,7 @@ type RevokeUserSessionsResponse struct {
 
 func (x *RevokeUserSessionsResponse) Reset() {
 	*x = RevokeUserSessionsResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[10]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +873,7 @@ func (x *RevokeUserSessionsResponse) String() string {
 func (*RevokeUserSessionsResponse) ProtoMessage() {}
 
 func (x *RevokeUserSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[10]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +886,7 @@ func (x *RevokeUserSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeUserSessionsResponse.ProtoReflect.Descriptor instead.
 func (*RevokeUserSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{10}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RevokeUserSessionsResponse) GetRevoked() uint32 {
@@ -638,7 +907,7 @@ type AdjustPointsRequest struct {
 
 func (x *AdjustPointsRequest) Reset() {
 	*x = AdjustPointsRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[11]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -650,7 +919,7 @@ func (x *AdjustPointsRequest) String() string {
 func (*AdjustPointsRequest) ProtoMessage() {}
 
 func (x *AdjustPointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[11]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -663,7 +932,7 @@ func (x *AdjustPointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdjustPointsRequest.ProtoReflect.Descriptor instead.
 func (*AdjustPointsRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{11}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AdjustPointsRequest) GetUserId() string {
@@ -696,7 +965,7 @@ type AdjustPointsResponse struct {
 
 func (x *AdjustPointsResponse) Reset() {
 	*x = AdjustPointsResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[12]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -708,7 +977,7 @@ func (x *AdjustPointsResponse) String() string {
 func (*AdjustPointsResponse) ProtoMessage() {}
 
 func (x *AdjustPointsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[12]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -721,7 +990,7 @@ func (x *AdjustPointsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdjustPointsResponse.ProtoReflect.Descriptor instead.
 func (*AdjustPointsResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{12}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AdjustPointsResponse) GetBalance() int64 {
@@ -742,7 +1011,7 @@ type ResetRatingRequest struct {
 
 func (x *ResetRatingRequest) Reset() {
 	*x = ResetRatingRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[13]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -754,7 +1023,7 @@ func (x *ResetRatingRequest) String() string {
 func (*ResetRatingRequest) ProtoMessage() {}
 
 func (x *ResetRatingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[13]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -767,7 +1036,7 @@ func (x *ResetRatingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetRatingRequest.ProtoReflect.Descriptor instead.
 func (*ResetRatingRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{13}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ResetRatingRequest) GetUserId() string {
@@ -800,7 +1069,7 @@ type ResetRatingResponse struct {
 
 func (x *ResetRatingResponse) Reset() {
 	*x = ResetRatingResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[14]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -812,7 +1081,7 @@ func (x *ResetRatingResponse) String() string {
 func (*ResetRatingResponse) ProtoMessage() {}
 
 func (x *ResetRatingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[14]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -825,7 +1094,7 @@ func (x *ResetRatingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetRatingResponse.ProtoReflect.Descriptor instead.
 func (*ResetRatingResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{14}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ResetRatingResponse) GetUser() *AdminUser {
@@ -838,13 +1107,14 @@ func (x *ResetRatingResponse) GetUser() *AdminUser {
 type VerifyUserEmailRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VerifyUserEmailRequest) Reset() {
 	*x = VerifyUserEmailRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[15]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +1126,7 @@ func (x *VerifyUserEmailRequest) String() string {
 func (*VerifyUserEmailRequest) ProtoMessage() {}
 
 func (x *VerifyUserEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[15]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,12 +1139,19 @@ func (x *VerifyUserEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyUserEmailRequest.ProtoReflect.Descriptor instead.
 func (*VerifyUserEmailRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{15}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *VerifyUserEmailRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *VerifyUserEmailRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
 	}
 	return ""
 }
@@ -888,7 +1165,7 @@ type VerifyUserEmailResponse struct {
 
 func (x *VerifyUserEmailResponse) Reset() {
 	*x = VerifyUserEmailResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[16]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -900,7 +1177,7 @@ func (x *VerifyUserEmailResponse) String() string {
 func (*VerifyUserEmailResponse) ProtoMessage() {}
 
 func (x *VerifyUserEmailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[16]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -913,7 +1190,7 @@ func (x *VerifyUserEmailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyUserEmailResponse.ProtoReflect.Descriptor instead.
 func (*VerifyUserEmailResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{16}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *VerifyUserEmailResponse) GetUser() *AdminUser {
@@ -934,7 +1211,7 @@ type SetUserRoleRequest struct {
 
 func (x *SetUserRoleRequest) Reset() {
 	*x = SetUserRoleRequest{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[17]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -946,7 +1223,7 @@ func (x *SetUserRoleRequest) String() string {
 func (*SetUserRoleRequest) ProtoMessage() {}
 
 func (x *SetUserRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[17]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -959,7 +1236,7 @@ func (x *SetUserRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUserRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetUserRoleRequest) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{17}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetUserRoleRequest) GetUserId() string {
@@ -992,7 +1269,7 @@ type SetUserRoleResponse struct {
 
 func (x *SetUserRoleResponse) Reset() {
 	*x = SetUserRoleResponse{}
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[18]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1004,7 +1281,7 @@ func (x *SetUserRoleResponse) String() string {
 func (*SetUserRoleResponse) ProtoMessage() {}
 
 func (x *SetUserRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_admin_user_proto_msgTypes[18]
+	mi := &file_monarch_v1_admin_user_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1017,7 +1294,7 @@ func (x *SetUserRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetUserRoleResponse.ProtoReflect.Descriptor instead.
 func (*SetUserRoleResponse) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{18}
+	return file_monarch_v1_admin_user_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetUserRoleResponse) GetUser() *AdminUser {
@@ -1032,7 +1309,7 @@ var File_monarch_v1_admin_user_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_user_proto_rawDesc = "" +
 	"\n" +
 	"\x1bmonarch/v1/admin_user.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\xd4\x02\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\x1a\x17monarch/v1/report.proto\x1a\x15monarch/v1/shop.proto\"\xb8\x03\n" +
 	"\tAdminUser\x12+\n" +
 	"\x04user\x18\x01 \x01(\v2\x17.monarch.v1.UserSummaryR\x04user\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
@@ -1043,56 +1320,99 @@ const file_monarch_v1_admin_user_proto_rawDesc = "" +
 	"\n" +
 	"ban_reason\x18\a \x01(\tR\tbanReason\x129\n" +
 	"\n" +
-	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x9c\x01\n" +
+	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x0e\n" +
+	"\x02xp\x18\t \x01(\x03R\x02xp\x12\x14\n" +
+	"\x05level\x18\n" +
+	" \x01(\rR\x05level\x12<\n" +
+	"\flast_seen_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastSeenAt\"\xbc\x02\n" +
+	"\fAdminSession\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
+	"\n" +
+	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12<\n" +
+	"\flast_seen_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastSeenAt\x129\n" +
+	"\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x129\n" +
+	"\n" +
+	"revoked_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12\x0e\n" +
+	"\x02ip\x18\x06 \x01(\tR\x02ip\x12\x1d\n" +
+	"\n" +
+	"user_agent\x18\a \x01(\tR\tuserAgent\"\x84\x03\n" +
+	"\tBanRecord\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x124\n" +
+	"\tbanned_by\x18\x02 \x01(\v2\x17.monarch.v1.UserSummaryR\bbannedBy\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x129\n" +
+	"\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x120\n" +
+	"\x05until\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x1c\n" +
+	"\tpermanent\x18\x06 \x01(\bR\tpermanent\x127\n" +
+	"\tlifted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\bliftedAt\x124\n" +
+	"\tlifted_by\x18\b \x01(\v2\x17.monarch.v1.UserSummaryR\bliftedBy\x12\x1f\n" +
+	"\vlift_reason\x18\t \x01(\tR\n" +
+	"liftReason\"\xaf\x01\n" +
 	"\x10ListUsersRequest\x12+\n" +
-	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12\x14\n" +
-	"\x05query\x18\x02 \x01(\tR\x05query\x12$\n" +
-	"\x04role\x18\x03 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\x12\x1f\n" +
+	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12\x1d\n" +
+	"\x05query\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\x05query\x12.\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x10.monarch.v1.RoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04role\x12\x1f\n" +
 	"\vbanned_only\x18\x04 \x01(\bR\n" +
 	"bannedOnly\"j\n" +
 	"\x11ListUsersResponse\x12+\n" +
 	"\x05users\x18\x01 \x03(\v2\x15.monarch.v1.AdminUserR\x05users\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\")\n" +
-	"\x0eGetUserRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"<\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"3\n" +
+	"\x0eGetUserRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x9c\x02\n" +
 	"\x0fGetUserResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"s\n" +
-	"\x0eBanUserRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\x120\n" +
-	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"<\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\x12@\n" +
+	"\ftransactions\x18\x02 \x03(\v2\x1c.monarch.v1.PointTransactionR\ftransactions\x124\n" +
+	"\bsessions\x18\x03 \x03(\v2\x18.monarch.v1.AdminSessionR\bsessions\x12;\n" +
+	"\x0freports_against\x18\x04 \x03(\v2\x12.monarch.v1.ReportR\x0ereportsAgainst\x12)\n" +
+	"\x04bans\x18\x05 \x03(\v2\x15.monarch.v1.BanRecordR\x04bans\"\xa7\x01\n" +
+	"\x0eBanUserRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12\"\n" +
+	"\x06reason\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\x120\n" +
+	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x1c\n" +
+	"\tpermanent\x18\x04 \x01(\bR\tpermanent\"<\n" +
 	"\x0fBanUserResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"C\n" +
-	"\x10UnbanUserRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\">\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"Y\n" +
+	"\x10UnbanUserRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12\"\n" +
+	"\x06reason\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\">\n" +
 	"\x11UnbanUserResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"L\n" +
-	"\x19RevokeUserSessionsRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"6\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"`\n" +
+	"\x19RevokeUserSessionsRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12 \n" +
+	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06reason\"6\n" +
 	"\x1aRevokeUserSessionsResponse\x12\x18\n" +
-	"\arevoked\x18\x01 \x01(\rR\arevoked\"\\\n" +
-	"\x13AdjustPointsRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
-	"\x05delta\x18\x02 \x01(\x03R\x05delta\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"0\n" +
+	"\arevoked\x18\x01 \x01(\rR\arevoked\"r\n" +
+	"\x13AdjustPointsRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12\x14\n" +
+	"\x05delta\x18\x02 \x01(\x03R\x05delta\x12\"\n" +
+	"\x06reason\x18\x03 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"0\n" +
 	"\x14AdjustPointsResponse\x12\x18\n" +
-	"\abalance\x18\x01 \x01(\x03R\abalance\"}\n" +
-	"\x12ResetRatingRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x126\n" +
-	"\bcategory\x18\x02 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"@\n" +
+	"\abalance\x18\x01 \x01(\x03R\abalance\"\x9f\x01\n" +
+	"\x12ResetRatingRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12B\n" +
+	"\bcategory\x18\x02 \x01(\x0e2\x1a.monarch.v1.RatingCategoryB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\bcategory\x12\"\n" +
+	"\x06reason\x18\x03 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"@\n" +
 	"\x13ResetRatingResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"1\n" +
-	"\x16VerifyUserEmailRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"D\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"]\n" +
+	"\x16VerifyUserEmailRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12 \n" +
+	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xf4\x03R\x06reason\"D\n" +
 	"\x17VerifyUserEmailResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"k\n" +
-	"\x12SetUserRoleRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12$\n" +
-	"\x04role\x18\x02 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"@\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user\"\x8d\x01\n" +
+	"\x12SetUserRoleRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x120\n" +
+	"\x04role\x18\x02 \x01(\x0e2\x10.monarch.v1.RoleB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04role\x12\"\n" +
+	"\x06reason\x18\x03 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xf4\x03R\x06reason\"@\n" +
 	"\x13SetUserRoleResponse\x12)\n" +
 	"\x04user\x18\x01 \x01(\v2\x15.monarch.v1.AdminUserR\x04user2\xe2\x05\n" +
 	"\x10AdminUserService\x12H\n" +
@@ -1118,76 +1438,94 @@ func file_monarch_v1_admin_user_proto_rawDescGZIP() []byte {
 	return file_monarch_v1_admin_user_proto_rawDescData
 }
 
-var file_monarch_v1_admin_user_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_monarch_v1_admin_user_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_monarch_v1_admin_user_proto_goTypes = []any{
 	(*AdminUser)(nil),                  // 0: monarch.v1.AdminUser
-	(*ListUsersRequest)(nil),           // 1: monarch.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),          // 2: monarch.v1.ListUsersResponse
-	(*GetUserRequest)(nil),             // 3: monarch.v1.GetUserRequest
-	(*GetUserResponse)(nil),            // 4: monarch.v1.GetUserResponse
-	(*BanUserRequest)(nil),             // 5: monarch.v1.BanUserRequest
-	(*BanUserResponse)(nil),            // 6: monarch.v1.BanUserResponse
-	(*UnbanUserRequest)(nil),           // 7: monarch.v1.UnbanUserRequest
-	(*UnbanUserResponse)(nil),          // 8: monarch.v1.UnbanUserResponse
-	(*RevokeUserSessionsRequest)(nil),  // 9: monarch.v1.RevokeUserSessionsRequest
-	(*RevokeUserSessionsResponse)(nil), // 10: monarch.v1.RevokeUserSessionsResponse
-	(*AdjustPointsRequest)(nil),        // 11: monarch.v1.AdjustPointsRequest
-	(*AdjustPointsResponse)(nil),       // 12: monarch.v1.AdjustPointsResponse
-	(*ResetRatingRequest)(nil),         // 13: monarch.v1.ResetRatingRequest
-	(*ResetRatingResponse)(nil),        // 14: monarch.v1.ResetRatingResponse
-	(*VerifyUserEmailRequest)(nil),     // 15: monarch.v1.VerifyUserEmailRequest
-	(*VerifyUserEmailResponse)(nil),    // 16: monarch.v1.VerifyUserEmailResponse
-	(*SetUserRoleRequest)(nil),         // 17: monarch.v1.SetUserRoleRequest
-	(*SetUserRoleResponse)(nil),        // 18: monarch.v1.SetUserRoleResponse
-	(*UserSummary)(nil),                // 19: monarch.v1.UserSummary
-	(*Rating)(nil),                     // 20: monarch.v1.Rating
-	(*timestamppb.Timestamp)(nil),      // 21: google.protobuf.Timestamp
-	(*PageRequest)(nil),                // 22: monarch.v1.PageRequest
-	(Role)(0),                          // 23: monarch.v1.Role
-	(*PageInfo)(nil),                   // 24: monarch.v1.PageInfo
-	(RatingCategory)(0),                // 25: monarch.v1.RatingCategory
+	(*AdminSession)(nil),               // 1: monarch.v1.AdminSession
+	(*BanRecord)(nil),                  // 2: monarch.v1.BanRecord
+	(*ListUsersRequest)(nil),           // 3: monarch.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),          // 4: monarch.v1.ListUsersResponse
+	(*GetUserRequest)(nil),             // 5: monarch.v1.GetUserRequest
+	(*GetUserResponse)(nil),            // 6: monarch.v1.GetUserResponse
+	(*BanUserRequest)(nil),             // 7: monarch.v1.BanUserRequest
+	(*BanUserResponse)(nil),            // 8: monarch.v1.BanUserResponse
+	(*UnbanUserRequest)(nil),           // 9: monarch.v1.UnbanUserRequest
+	(*UnbanUserResponse)(nil),          // 10: monarch.v1.UnbanUserResponse
+	(*RevokeUserSessionsRequest)(nil),  // 11: monarch.v1.RevokeUserSessionsRequest
+	(*RevokeUserSessionsResponse)(nil), // 12: monarch.v1.RevokeUserSessionsResponse
+	(*AdjustPointsRequest)(nil),        // 13: monarch.v1.AdjustPointsRequest
+	(*AdjustPointsResponse)(nil),       // 14: monarch.v1.AdjustPointsResponse
+	(*ResetRatingRequest)(nil),         // 15: monarch.v1.ResetRatingRequest
+	(*ResetRatingResponse)(nil),        // 16: monarch.v1.ResetRatingResponse
+	(*VerifyUserEmailRequest)(nil),     // 17: monarch.v1.VerifyUserEmailRequest
+	(*VerifyUserEmailResponse)(nil),    // 18: monarch.v1.VerifyUserEmailResponse
+	(*SetUserRoleRequest)(nil),         // 19: monarch.v1.SetUserRoleRequest
+	(*SetUserRoleResponse)(nil),        // 20: monarch.v1.SetUserRoleResponse
+	(*UserSummary)(nil),                // 21: monarch.v1.UserSummary
+	(*Rating)(nil),                     // 22: monarch.v1.Rating
+	(*timestamppb.Timestamp)(nil),      // 23: google.protobuf.Timestamp
+	(*PageRequest)(nil),                // 24: monarch.v1.PageRequest
+	(Role)(0),                          // 25: monarch.v1.Role
+	(*PageInfo)(nil),                   // 26: monarch.v1.PageInfo
+	(*PointTransaction)(nil),           // 27: monarch.v1.PointTransaction
+	(*Report)(nil),                     // 28: monarch.v1.Report
+	(RatingCategory)(0),                // 29: monarch.v1.RatingCategory
 }
 var file_monarch_v1_admin_user_proto_depIdxs = []int32{
-	19, // 0: monarch.v1.AdminUser.user:type_name -> monarch.v1.UserSummary
-	20, // 1: monarch.v1.AdminUser.ratings:type_name -> monarch.v1.Rating
-	21, // 2: monarch.v1.AdminUser.banned_until:type_name -> google.protobuf.Timestamp
-	21, // 3: monarch.v1.AdminUser.created_at:type_name -> google.protobuf.Timestamp
-	22, // 4: monarch.v1.ListUsersRequest.page:type_name -> monarch.v1.PageRequest
-	23, // 5: monarch.v1.ListUsersRequest.role:type_name -> monarch.v1.Role
-	0,  // 6: monarch.v1.ListUsersResponse.users:type_name -> monarch.v1.AdminUser
-	24, // 7: monarch.v1.ListUsersResponse.page:type_name -> monarch.v1.PageInfo
-	0,  // 8: monarch.v1.GetUserResponse.user:type_name -> monarch.v1.AdminUser
-	21, // 9: monarch.v1.BanUserRequest.until:type_name -> google.protobuf.Timestamp
-	0,  // 10: monarch.v1.BanUserResponse.user:type_name -> monarch.v1.AdminUser
-	0,  // 11: monarch.v1.UnbanUserResponse.user:type_name -> monarch.v1.AdminUser
-	25, // 12: monarch.v1.ResetRatingRequest.category:type_name -> monarch.v1.RatingCategory
-	0,  // 13: monarch.v1.ResetRatingResponse.user:type_name -> monarch.v1.AdminUser
-	0,  // 14: monarch.v1.VerifyUserEmailResponse.user:type_name -> monarch.v1.AdminUser
-	23, // 15: monarch.v1.SetUserRoleRequest.role:type_name -> monarch.v1.Role
-	0,  // 16: monarch.v1.SetUserRoleResponse.user:type_name -> monarch.v1.AdminUser
-	1,  // 17: monarch.v1.AdminUserService.ListUsers:input_type -> monarch.v1.ListUsersRequest
-	3,  // 18: monarch.v1.AdminUserService.GetUser:input_type -> monarch.v1.GetUserRequest
-	5,  // 19: monarch.v1.AdminUserService.BanUser:input_type -> monarch.v1.BanUserRequest
-	7,  // 20: monarch.v1.AdminUserService.UnbanUser:input_type -> monarch.v1.UnbanUserRequest
-	9,  // 21: monarch.v1.AdminUserService.RevokeUserSessions:input_type -> monarch.v1.RevokeUserSessionsRequest
-	11, // 22: monarch.v1.AdminUserService.AdjustPoints:input_type -> monarch.v1.AdjustPointsRequest
-	13, // 23: monarch.v1.AdminUserService.ResetRating:input_type -> monarch.v1.ResetRatingRequest
-	15, // 24: monarch.v1.AdminUserService.VerifyUserEmail:input_type -> monarch.v1.VerifyUserEmailRequest
-	17, // 25: monarch.v1.AdminUserService.SetUserRole:input_type -> monarch.v1.SetUserRoleRequest
-	2,  // 26: monarch.v1.AdminUserService.ListUsers:output_type -> monarch.v1.ListUsersResponse
-	4,  // 27: monarch.v1.AdminUserService.GetUser:output_type -> monarch.v1.GetUserResponse
-	6,  // 28: monarch.v1.AdminUserService.BanUser:output_type -> monarch.v1.BanUserResponse
-	8,  // 29: monarch.v1.AdminUserService.UnbanUser:output_type -> monarch.v1.UnbanUserResponse
-	10, // 30: monarch.v1.AdminUserService.RevokeUserSessions:output_type -> monarch.v1.RevokeUserSessionsResponse
-	12, // 31: monarch.v1.AdminUserService.AdjustPoints:output_type -> monarch.v1.AdjustPointsResponse
-	14, // 32: monarch.v1.AdminUserService.ResetRating:output_type -> monarch.v1.ResetRatingResponse
-	16, // 33: monarch.v1.AdminUserService.VerifyUserEmail:output_type -> monarch.v1.VerifyUserEmailResponse
-	18, // 34: monarch.v1.AdminUserService.SetUserRole:output_type -> monarch.v1.SetUserRoleResponse
-	26, // [26:35] is the sub-list for method output_type
-	17, // [17:26] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	21, // 0: monarch.v1.AdminUser.user:type_name -> monarch.v1.UserSummary
+	22, // 1: monarch.v1.AdminUser.ratings:type_name -> monarch.v1.Rating
+	23, // 2: monarch.v1.AdminUser.banned_until:type_name -> google.protobuf.Timestamp
+	23, // 3: monarch.v1.AdminUser.created_at:type_name -> google.protobuf.Timestamp
+	23, // 4: monarch.v1.AdminUser.last_seen_at:type_name -> google.protobuf.Timestamp
+	23, // 5: monarch.v1.AdminSession.created_at:type_name -> google.protobuf.Timestamp
+	23, // 6: monarch.v1.AdminSession.last_seen_at:type_name -> google.protobuf.Timestamp
+	23, // 7: monarch.v1.AdminSession.expires_at:type_name -> google.protobuf.Timestamp
+	23, // 8: monarch.v1.AdminSession.revoked_at:type_name -> google.protobuf.Timestamp
+	21, // 9: monarch.v1.BanRecord.banned_by:type_name -> monarch.v1.UserSummary
+	23, // 10: monarch.v1.BanRecord.created_at:type_name -> google.protobuf.Timestamp
+	23, // 11: monarch.v1.BanRecord.until:type_name -> google.protobuf.Timestamp
+	23, // 12: monarch.v1.BanRecord.lifted_at:type_name -> google.protobuf.Timestamp
+	21, // 13: monarch.v1.BanRecord.lifted_by:type_name -> monarch.v1.UserSummary
+	24, // 14: monarch.v1.ListUsersRequest.page:type_name -> monarch.v1.PageRequest
+	25, // 15: monarch.v1.ListUsersRequest.role:type_name -> monarch.v1.Role
+	0,  // 16: monarch.v1.ListUsersResponse.users:type_name -> monarch.v1.AdminUser
+	26, // 17: monarch.v1.ListUsersResponse.page:type_name -> monarch.v1.PageInfo
+	0,  // 18: monarch.v1.GetUserResponse.user:type_name -> monarch.v1.AdminUser
+	27, // 19: monarch.v1.GetUserResponse.transactions:type_name -> monarch.v1.PointTransaction
+	1,  // 20: monarch.v1.GetUserResponse.sessions:type_name -> monarch.v1.AdminSession
+	28, // 21: monarch.v1.GetUserResponse.reports_against:type_name -> monarch.v1.Report
+	2,  // 22: monarch.v1.GetUserResponse.bans:type_name -> monarch.v1.BanRecord
+	23, // 23: monarch.v1.BanUserRequest.until:type_name -> google.protobuf.Timestamp
+	0,  // 24: monarch.v1.BanUserResponse.user:type_name -> monarch.v1.AdminUser
+	0,  // 25: monarch.v1.UnbanUserResponse.user:type_name -> monarch.v1.AdminUser
+	29, // 26: monarch.v1.ResetRatingRequest.category:type_name -> monarch.v1.RatingCategory
+	0,  // 27: monarch.v1.ResetRatingResponse.user:type_name -> monarch.v1.AdminUser
+	0,  // 28: monarch.v1.VerifyUserEmailResponse.user:type_name -> monarch.v1.AdminUser
+	25, // 29: monarch.v1.SetUserRoleRequest.role:type_name -> monarch.v1.Role
+	0,  // 30: monarch.v1.SetUserRoleResponse.user:type_name -> monarch.v1.AdminUser
+	3,  // 31: monarch.v1.AdminUserService.ListUsers:input_type -> monarch.v1.ListUsersRequest
+	5,  // 32: monarch.v1.AdminUserService.GetUser:input_type -> monarch.v1.GetUserRequest
+	7,  // 33: monarch.v1.AdminUserService.BanUser:input_type -> monarch.v1.BanUserRequest
+	9,  // 34: monarch.v1.AdminUserService.UnbanUser:input_type -> monarch.v1.UnbanUserRequest
+	11, // 35: monarch.v1.AdminUserService.RevokeUserSessions:input_type -> monarch.v1.RevokeUserSessionsRequest
+	13, // 36: monarch.v1.AdminUserService.AdjustPoints:input_type -> monarch.v1.AdjustPointsRequest
+	15, // 37: monarch.v1.AdminUserService.ResetRating:input_type -> monarch.v1.ResetRatingRequest
+	17, // 38: monarch.v1.AdminUserService.VerifyUserEmail:input_type -> monarch.v1.VerifyUserEmailRequest
+	19, // 39: monarch.v1.AdminUserService.SetUserRole:input_type -> monarch.v1.SetUserRoleRequest
+	4,  // 40: monarch.v1.AdminUserService.ListUsers:output_type -> monarch.v1.ListUsersResponse
+	6,  // 41: monarch.v1.AdminUserService.GetUser:output_type -> monarch.v1.GetUserResponse
+	8,  // 42: monarch.v1.AdminUserService.BanUser:output_type -> monarch.v1.BanUserResponse
+	10, // 43: monarch.v1.AdminUserService.UnbanUser:output_type -> monarch.v1.UnbanUserResponse
+	12, // 44: monarch.v1.AdminUserService.RevokeUserSessions:output_type -> monarch.v1.RevokeUserSessionsResponse
+	14, // 45: monarch.v1.AdminUserService.AdjustPoints:output_type -> monarch.v1.AdjustPointsResponse
+	16, // 46: monarch.v1.AdminUserService.ResetRating:output_type -> monarch.v1.ResetRatingResponse
+	18, // 47: monarch.v1.AdminUserService.VerifyUserEmail:output_type -> monarch.v1.VerifyUserEmailResponse
+	20, // 48: monarch.v1.AdminUserService.SetUserRole:output_type -> monarch.v1.SetUserRoleResponse
+	40, // [40:49] is the sub-list for method output_type
+	31, // [31:40] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_admin_user_proto_init() }
@@ -1196,13 +1534,15 @@ func file_monarch_v1_admin_user_proto_init() {
 		return
 	}
 	file_monarch_v1_common_proto_init()
+	file_monarch_v1_report_proto_init()
+	file_monarch_v1_shop_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_admin_user_proto_rawDesc), len(file_monarch_v1_admin_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

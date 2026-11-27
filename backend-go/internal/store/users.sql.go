@@ -170,7 +170,7 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, ids []pgtype.UUID) ([]User
 }
 
 const markEmailVerified = `-- name: MarkEmailVerified :exec
-UPDATE users SET email_verified_at = $1, updated_at = now() WHERE id = $2
+UPDATE users SET email_verified_at = $1, updated_at = $1 WHERE id = $2
 `
 
 type MarkEmailVerifiedParams struct {
@@ -198,16 +198,17 @@ func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams
 }
 
 const setUserRole = `-- name: SetUserRole :exec
-UPDATE users SET role = $1, updated_at = now() WHERE id = $2
+UPDATE users SET role = $1, updated_at = $2 WHERE id = $3
 `
 
 type SetUserRoleParams struct {
 	Role string
+	Now  pgtype.Timestamptz
 	ID   pgtype.UUID
 }
 
 func (q *Queries) SetUserRole(ctx context.Context, arg SetUserRoleParams) error {
-	_, err := q.db.Exec(ctx, setUserRole, arg.Role, arg.ID)
+	_, err := q.db.Exec(ctx, setUserRole, arg.Role, arg.Now, arg.ID)
 	return err
 }
 
@@ -246,4 +247,15 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.Xp,
 	)
 	return i, err
+}
+
+const userExists = `-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
+`
+
+func (q *Queries) UserExists(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

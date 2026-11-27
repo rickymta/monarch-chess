@@ -157,3 +157,8 @@ LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountLiveGames :one
 SELECT count(*) FROM games WHERE status = 'active' AND source = 'queue';
+
+-- name: AnnulGame :one
+UPDATE games SET result = NULL, termination = 'annulled', version = version + 1, updated_at = @now
+WHERE id = @id
+RETURNING *;

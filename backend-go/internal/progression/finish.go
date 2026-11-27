@@ -50,7 +50,7 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := store.New(tx)
-	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindFinish, Now: ts(now)}); errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.LockProgressionOutbox(ctx, store.LockProgressionOutboxParams{GameID: gameID, Kind: kindFinish, Now: ts(now), MaxAttempts: MaxAttempts}); errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
 		return false, fmt.Errorf("lock outbox: %w", err)
@@ -60,7 +60,8 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 		return false, fmt.Errorf("get game: %w", err)
 	}
 	var sides []*side
-	if g.Status == "finished" && g.WhiteID.Valid && g.BlackID.Valid {
+	// An annulled game never counted: skip it (the annul row then has nothing to reverse).
+	if g.Status == "finished" && g.Termination.String != "annulled" && g.WhiteID.Valid && g.BlackID.Valid {
 		sides, err = w.apply(ctx, q, g, snap, now)
 		if errors.Is(err, errSeasonNotReady) {
 			_ = tx.Rollback(ctx)

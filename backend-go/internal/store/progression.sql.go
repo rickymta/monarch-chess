@@ -27,6 +27,131 @@ func (q *Queries) AddUserXP(ctx context.Context, arg AddUserXPParams) (int64, er
 	return xp, err
 }
 
+const adminCountOutbox = `-- name: AdminCountOutbox :one
+SELECT count(*) FROM progression_outbox
+WHERE $1::text = 'all'
+   OR (processed_at IS NULL AND (
+        ($1::text = 'failed' AND attempts >= $2::int)
+     OR ($1::text = 'pending' AND attempts < $2::int)))
+`
+
+type AdminCountOutboxParams struct {
+	Filter      string
+	MaxAttempts int32
+}
+
+func (q *Queries) AdminCountOutbox(ctx context.Context, arg AdminCountOutboxParams) (int64, error) {
+	row := q.db.QueryRow(ctx, adminCountOutbox, arg.Filter, arg.MaxAttempts)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const adminListOutbox = `-- name: AdminListOutbox :many
+SELECT game_id, kind, created_at, processed_at, attempts, next_attempt_at, last_error FROM progression_outbox
+WHERE $1::text = 'all'
+   OR (processed_at IS NULL AND (
+        ($1::text = 'failed' AND attempts >= $2::int)
+     OR ($1::text = 'pending' AND attempts < $2::int)))
+ORDER BY created_at DESC, game_id, kind
+LIMIT $4 OFFSET $3
+`
+
+type AdminListOutboxParams struct {
+	Filter      string
+	MaxAttempts int32
+	PageOffset  int32
+	PageLimit   int32
+}
+
+// @filter is 'failed', 'pending' or 'all'; failed means given up (attempts >= @max_attempts).
+func (q *Queries) AdminListOutbox(ctx context.Context, arg AdminListOutboxParams) ([]ProgressionOutbox, error) {
+	rows, err := q.db.Query(ctx, adminListOutbox,
+		arg.Filter,
+		arg.MaxAttempts,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProgressionOutbox
+	for rows.Next() {
+		var i ProgressionOutbox
+		if err := rows.Scan(
+			&i.GameID,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.ProcessedAt,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.LastError,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminLockOutboxRow = `-- name: AdminLockOutboxRow :one
+SELECT game_id, kind, created_at, processed_at, attempts, next_attempt_at, last_error FROM progression_outbox
+WHERE game_id = $1 AND kind = $2
+FOR NO KEY UPDATE
+`
+
+type AdminLockOutboxRowParams struct {
+	GameID pgtype.UUID
+	Kind   string
+}
+
+func (q *Queries) AdminLockOutboxRow(ctx context.Context, arg AdminLockOutboxRowParams) (ProgressionOutbox, error) {
+	row := q.db.QueryRow(ctx, adminLockOutboxRow, arg.GameID, arg.Kind)
+	var i ProgressionOutbox
+	err := row.Scan(
+		&i.GameID,
+		&i.Kind,
+		&i.CreatedAt,
+		&i.ProcessedAt,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.LastError,
+	)
+	return i, err
+}
+
+const adminRetryOutbox = `-- name: AdminRetryOutbox :one
+UPDATE progression_outbox SET attempts = 0, next_attempt_at = $1
+WHERE game_id = $2 AND kind = $3 AND processed_at IS NULL
+RETURNING game_id, kind, created_at, processed_at, attempts, next_attempt_at, last_error
+`
+
+type AdminRetryOutboxParams struct {
+	Now    pgtype.Timestamptz
+	GameID pgtype.UUID
+	Kind   string
+}
+
+// Resets the attempt counter but keeps last_error for the operator.
+func (q *Queries) AdminRetryOutbox(ctx context.Context, arg AdminRetryOutboxParams) (ProgressionOutbox, error) {
+	row := q.db.QueryRow(ctx, adminRetryOutbox, arg.Now, arg.GameID, arg.Kind)
+	var i ProgressionOutbox
+	err := row.Scan(
+		&i.GameID,
+		&i.Kind,
+		&i.CreatedAt,
+		&i.ProcessedAt,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.LastError,
+	)
+	return i, err
+}
+
 const annulRankChange = `-- name: AnnulRankChange :exec
 UPDATE rank_changes SET annulled_at = $1 WHERE game_id = $2 AND user_id = $3
 `
@@ -117,7 +242,7 @@ func (q *Queries) DeferProgressionOutbox(ctx context.Context, arg DeferProgressi
 const failProgressionOutbox = `-- name: FailProgressionOutbox :one
 UPDATE progression_outbox
 SET attempts = attempts + 1, last_error = $1, next_attempt_at = $2
-WHERE game_id = $3 AND kind = $4
+WHERE game_id = $3 AND kind = $4 AND processed_at IS NULL
 RETURNING attempts
 `
 
@@ -395,10 +520,15 @@ func (q *Queries) ListAnnulUsers(ctx context.Context, gameID pgtype.UUID) ([]pgt
 
 const listDueProgressionOutbox = `-- name: ListDueProgressionOutbox :many
 SELECT game_id, kind, attempts FROM progression_outbox
-WHERE processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $1
+WHERE processed_at IS NULL AND attempts < $1::int AND next_attempt_at <= $2
 ORDER BY next_attempt_at, game_id, kind
 LIMIT 50
 `
+
+type ListDueProgressionOutboxParams struct {
+	MaxAttempts int32
+	Now         pgtype.Timestamptz
+}
 
 type ListDueProgressionOutboxRow struct {
 	GameID   pgtype.UUID
@@ -406,8 +536,8 @@ type ListDueProgressionOutboxRow struct {
 	Attempts int32
 }
 
-func (q *Queries) ListDueProgressionOutbox(ctx context.Context, now pgtype.Timestamptz) ([]ListDueProgressionOutboxRow, error) {
-	rows, err := q.db.Query(ctx, listDueProgressionOutbox, now)
+func (q *Queries) ListDueProgressionOutbox(ctx context.Context, arg ListDueProgressionOutboxParams) ([]ListDueProgressionOutboxRow, error) {
+	rows, err := q.db.Query(ctx, listDueProgressionOutbox, arg.MaxAttempts, arg.Now)
 	if err != nil {
 		return nil, err
 	}
@@ -577,18 +707,24 @@ func (q *Queries) LockPendingFinishOutbox(ctx context.Context, gameID pgtype.UUI
 
 const lockProgressionOutbox = `-- name: LockProgressionOutbox :one
 SELECT game_id, kind, created_at, processed_at, attempts, next_attempt_at, last_error FROM progression_outbox
-WHERE game_id = $1 AND kind = $2 AND processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $3
+WHERE game_id = $1 AND kind = $2 AND processed_at IS NULL AND attempts < $3::int AND next_attempt_at <= $4
 FOR NO KEY UPDATE SKIP LOCKED
 `
 
 type LockProgressionOutboxParams struct {
-	GameID pgtype.UUID
-	Kind   string
-	Now    pgtype.Timestamptz
+	GameID      pgtype.UUID
+	Kind        string
+	MaxAttempts int32
+	Now         pgtype.Timestamptz
 }
 
 func (q *Queries) LockProgressionOutbox(ctx context.Context, arg LockProgressionOutboxParams) (ProgressionOutbox, error) {
-	row := q.db.QueryRow(ctx, lockProgressionOutbox, arg.GameID, arg.Kind, arg.Now)
+	row := q.db.QueryRow(ctx, lockProgressionOutbox,
+		arg.GameID,
+		arg.Kind,
+		arg.MaxAttempts,
+		arg.Now,
+	)
 	var i ProgressionOutbox
 	err := row.Scan(
 		&i.GameID,

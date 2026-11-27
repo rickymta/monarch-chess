@@ -1,16 +1,18 @@
-import { createMonarchTransport } from "@monarch/api";
 import { TransportProvider } from "@connectrpc/connect-query";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
+import { ToastProvider } from "@/components/toast";
+import { AuthProvider } from "@/lib/auth";
+import type { createAppRouter } from "@/router";
 
-export function App({ router }: { router: AnyRouter }) {
-  const [queryClient] = useState(() => new QueryClient());
-  const [transport] = useState(() => createMonarchTransport());
+export function App({ router }: { router: ReturnType<typeof createAppRouter> }) {
+  const { queryClient, transport } = router.options.context;
   return (
     <TransportProvider transport={transport}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <ToastProvider>
+          <RouterProvider router={router} InnerWrap={AuthProvider} />
+        </ToastProvider>
       </QueryClientProvider>
     </TransportProvider>
   );

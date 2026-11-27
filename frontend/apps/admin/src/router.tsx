@@ -1,21 +1,42 @@
+import type { Transport } from "@connectrpc/connect";
+import { createMonarchTransport } from "@monarch/api";
+import type { ReactNode } from "react";
+import type { QueryClient } from "@tanstack/react-query";
+import { createQueryClient } from "@/lib/query-client";
 import {
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
   Outlet,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { Layout } from "@/components/layout";
+import { RouteError } from "@/components/route-error";
+import { RoleGate } from "@/components/role-gate";
+import { requireAuth } from "@/lib/auth";
+import { Role } from "@/lib/role";
 import { DashboardPage } from "@/pages/dashboard";
+import { GameDetailPage } from "@/pages/games/game-detail";
+import { GamesPage } from "@/pages/games/games-page";
+import { AuditPage } from "@/pages/audit/audit-page";
 import { LoginPage } from "@/pages/login";
-import { PlaceholderPage } from "@/pages/placeholder";
+import { ProgressionPage } from "@/pages/progression/progression-page";
+import { ReportsPage } from "@/pages/reports/reports-page";
+import { SettingsPage } from "@/pages/settings/settings-page";
+import { ShopPage } from "@/pages/shop/shop-page";
+import { UserDetailPage } from "@/pages/users/user-detail";
+import { UsersPage } from "@/pages/users/users-page";
 
-const rootRoute = createRootRoute({ component: Outlet });
+export type RouterContext = { queryClient: QueryClient; transport: Transport };
+
+const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet, errorComponent: RouteError });
 
 const layoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "layout",
+  beforeLoad: ({ context }) => requireAuth(context),
   component: Layout,
+  errorComponent: RouteError,
 });
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -23,28 +44,66 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
-const page = (path: string, title: string) =>
+// Each page is gated again at the route (direct URL) with the same role as its nav entry.
+const page = (path: string, min: Role, element: ReactNode) =>
   createRoute({
     getParentRoute: () => layoutRoute,
     path,
-    component: () => <PlaceholderPage title={title} />,
+    component: () => (
+      <RoleGate min={min}>
+        {element}
+      </RoleGate>
+    ),
   });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
   layoutRoute.addChildren([
-    createRoute({ getParentRoute: () => layoutRoute, path: "/", component: DashboardPage }),
-    page("/users", "Người dùng"),
-    page("/games", "Ván đấu"),
-    page("/reports", "Báo cáo"),
-    page("/shop", "Cửa hàng"),
-    page("/settings", "Cài đặt"),
-    page("/audit", "Audit log"),
+    createRoute({
+      getParentRoute: () => layoutRoute,
+      path: "/",
+      component: () => (
+        <RoleGate min={Role.MODERATOR}>
+          <DashboardPage />
+        </RoleGate>
+      ),
+    }),
+    page("/users", Role.MODERATOR, <UsersPage />),
+    page("/users/$id", Role.MODERATOR, <UserDetailPage />),
+    page("/games", Role.MODERATOR, <GamesPage />),
+    page("/games/$id", Role.MODERATOR, <GameDetailPage />),
+    page("/reports", Role.MODERATOR, <ReportsPage />),
+    page("/shop", Role.ADMIN, <ShopPage />),
+    page("/settings", Role.ADMIN, <SettingsPage />),
+    createRoute({
+      getParentRoute: () => layoutRoute,
+      path: "/audit",
+      validateSearch: (s: Record<string, unknown>): { actor?: string } =>
+        typeof s.actor === "string" && s.actor ? { actor: s.actor } : {},
+      component: () => (
+        <RoleGate min={Role.ADMIN}>
+          <AuditPage />
+        </RoleGate>
+      ),
+    }),
+    page("/progression", Role.ADMIN, <ProgressionPage />),
   ]),
 ]);
 
-export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, basepath: "/admin", history });
+/** The router owns the query client and transport so guards and hooks share one cache. */
+export function createAppRouter(
+  history?: RouterHistory,
+  deps: Partial<RouterContext> = {},
+) {
+  return createRouter({
+    routeTree,
+    basepath: "/admin",
+    history,
+    context: {
+      queryClient: deps.queryClient ?? createQueryClient(),
+      transport: deps.transport ?? createMonarchTransport(),
+    },
+  });
 }
 
 declare module "@tanstack/react-router" {

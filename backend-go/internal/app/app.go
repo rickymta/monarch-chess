@@ -18,6 +18,8 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"monarch/backend/internal/account"
+	"monarch/backend/internal/admin"
+	"monarch/backend/internal/audit"
 	"monarch/backend/internal/auth"
 	"monarch/backend/internal/game"
 	"monarch/backend/internal/leaderboard"
@@ -90,6 +92,8 @@ type App struct {
 	Progression *progression.Worker
 	// Seasons closes expired seasons and grants season rewards.
 	Seasons *progression.RolloverWorker
+	// AdminStats publishes live dashboard numbers to the admin topic (leader-only).
+	AdminStats *admin.StatsWorker
 
 	workers        []Worker
 	disableWorkers bool
@@ -116,7 +120,7 @@ func New(o Options) (*App, error) {
 		Redis:          o.Redis,
 		Tickets:        tickets,
 		Users:          realtime.StoreUsers{Queries: queries, Now: o.Now},
-		Topics:         game.TopicLookup{Queries: queries},
+		Topics:         admin.StaffTopics{Inner: game.TopicLookup{Queries: queries}, Queries: queries},
 		AllowedOrigins: o.PublicOrigins,
 		Log:            o.Log,
 	})
@@ -138,6 +142,7 @@ func New(o Options) (*App, error) {
 		}
 	}
 	interceptors = append(interceptors, auth.NewInterceptor(sessions, auth.PublicProcedures, o.CookieSecure))
+	interceptors = append(interceptors, admin.NewInterceptor(o.TrustedProxies))
 	if o.RateLimit {
 		interceptors = append(interceptors, ratelimit.NewInterceptor(limiter, o.TrustedProxies))
 	}
@@ -159,26 +164,38 @@ func New(o Options) (*App, error) {
 	prog := progression.NewWorker(progDeps, 0)
 	seasons := progression.NewRolloverWorker(progDeps, 0)
 
+	statsDeps := admin.StatsDeps{Queries: queries, Redis: o.Redis, Queue: queue, Now: o.Now, Log: o.Log}
+	adminStats := admin.NewStatsWorker(statsDeps, leader.New(o.Redis, "leader:adminstats", 15*time.Second), 0)
+
+	ctl := system.NewController(settingsStore, bus, o.Now, o.Log)
 	handler := server.NewHandler(server.Deps{
-		Postgres:     server.PingFunc(o.Pool.Ping),
-		Redis:        server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
-		Interceptors: interceptors,
-		Auth:         authSvc,
-		Account:      account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
-		Matchmaking:  matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
-		Report:       report.NewService(report.Deps{Queries: queries, Now: o.Now, Log: o.Log}),
-		Leaderboard:  leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
-		Season:       progression.NewSeasonService(progDeps),
-		System:       system.NewService(settingsStore, o.Log),
-		Game:         gameSvc,
-		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
-		Realtime:     realtime.NewService(tickets),
-		WS:           hub,
-		Origins:      o.PublicOrigins,
+		Postgres:         server.PingFunc(o.Pool.Ping),
+		Redis:            server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
+		Interceptors:     interceptors,
+		Auth:             authSvc,
+		Account:          account.NewService(o.Pool, queries, o.Log).WithClock(o.Now).WithQueue(queue),
+		Matchmaking:      matchmaking.NewService(matchmaking.Deps{Pool: o.Pool, Queries: queries, Queue: queue, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}),
+		Report:           report.NewService(report.Deps{Queries: queries, Now: o.Now, Log: o.Log}),
+		Leaderboard:      leaderboard.NewService(leaderboard.Deps{Queries: queries, Redis: o.Redis, Now: o.Now, Log: o.Log, TTL: o.LeaderboardTTL}),
+		Season:           progression.NewSeasonService(progDeps),
+		System:           system.NewService(settingsStore, o.Log),
+		Game:             gameSvc,
+		Shop:             shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		AdminGame:        game.NewAdminService(gameSvc),
+		AdminCatalog:     shop.NewAdminCatalogService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		AdminReport:      report.NewAdminService(report.AdminDeps{Pool: o.Pool, Queries: queries, Now: o.Now, Log: o.Log}),
+		AdminSettings:    system.NewAdminSettingsService(system.AdminDeps{Pool: o.Pool, Queries: queries, Store: settingsStore, Controller: ctl, Now: o.Now, Log: o.Log}),
+		AdminProgression: progression.NewAdminService(progDeps),
+		AdminStats:       admin.NewStatsService(statsDeps),
+		AdminAudit:       audit.NewService(queries, o.Log),
+		AdminUser:        admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
+		Realtime:         realtime.NewService(tickets),
+		WS:               hub,
+		Origins:          o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: system.NewController(settingsStore, bus, o.Now), Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons,
-		workers: []Worker{sweeper, abandon, matcher, prog, seasons}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: ctl, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons, AdminStats: adminStats,
+		workers: []Worker{sweeper, abandon, matcher, prog, seasons, adminStats}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

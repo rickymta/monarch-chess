@@ -70,6 +70,8 @@ func Defaults() Snapshot {
 		MMInitialRange: 100, MMRangeStep: 50,
 		MMRangeStepEvery: 5 * time.Second, MMAnyAfter: 30 * time.Second, MMRematchCooldown: 120 * time.Second,
 		EloDailyGamesPerOpponent: 3,
+		LevelRewards:             []LevelReward{},
+		SeasonRewards:            map[string]string{},
 	}
 }
 
@@ -97,7 +99,14 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 				*e.Initial > 1<<31 || *e.Increment > 1<<31 {
 				return fmt.Errorf("invalid time control")
 			}
-			out = append(out, TimeControl{uint32(*e.Initial), uint32(*e.Increment)})
+			tc := TimeControl{uint32(*e.Initial), uint32(*e.Increment)}
+			if tc.InitialSeconds == 0 && tc.IncrementSeconds == 0 {
+				return fmt.Errorf("time control 0+0")
+			}
+			if slices.Contains(out, tc) {
+				return fmt.Errorf("duplicate time control %d+%d", tc.InitialSeconds, tc.IncrementSeconds)
+			}
+			out = append(out, tc)
 		}
 		s.TimeControls = out
 		return nil
@@ -159,10 +168,16 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return err
 		}
+		if in == nil {
+			return fmt.Errorf("null value")
+		}
 		out := make([]LevelReward, 0, len(in))
 		for _, e := range in {
 			if e.Level == nil || e.ItemID == nil || *e.Level < 2 || *e.Level > 1<<31 || *e.ItemID == "" {
 				return fmt.Errorf("invalid level reward")
+			}
+			if slices.ContainsFunc(out, func(r LevelReward) bool { return r.Level == int(*e.Level) }) {
+				return fmt.Errorf("duplicate level %d", *e.Level)
 			}
 			out = append(out, LevelReward{Level: int(*e.Level), ItemID: *e.ItemID})
 		}
@@ -224,10 +239,10 @@ func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessa
 	}
 }
 
-// validate parses raw for key into a copy of base and checks that every
-// reward item it references is reward_only. Get and Set share it, so a value
-// accepted by Set is always accepted by Get.
-func validate(base Snapshot, key string, raw json.RawMessage, rewardOnly []string) (Snapshot, error) {
+// Validate parses raw for key into a copy of base and checks that every
+// reward item it references is reward_only. Get, Set and the admin service
+// share it, so a value accepted by Set is always accepted by Get.
+func Validate(base Snapshot, key string, raw json.RawMessage, rewardOnly []string) (Snapshot, error) {
 	parse, ok := keys[key]
 	if !ok {
 		return base, fmt.Errorf("unknown setting %q", key)
@@ -242,6 +257,83 @@ func validate(base Snapshot, key string, raw json.RawMessage, rewardOnly []strin
 		}
 	}
 	return next, nil
+}
+
+// Encode returns every setting key with the JSON value its parser accepts, so
+// Validate(Defaults(), k, Encode(s)[k]) reproduces s for each key.
+func Encode(s Snapshot) map[string]json.RawMessage {
+	type tc struct {
+		Initial   uint32 `json:"initial_seconds"`
+		Increment uint32 `json:"increment_seconds"`
+	}
+	type lr struct {
+		Level  int    `json:"level"`
+		ItemID string `json:"item_id"`
+	}
+	tcs := make([]tc, 0, len(s.TimeControls))
+	for _, c := range s.TimeControls {
+		tcs = append(tcs, tc{c.InitialSeconds, c.IncrementSeconds})
+	}
+	lrs := make([]lr, 0, len(s.LevelRewards))
+	for _, r := range s.LevelRewards {
+		lrs = append(lrs, lr{r.Level, r.ItemID})
+	}
+	season := s.SeasonRewards
+	if season == nil {
+		season = map[string]string{}
+	}
+	secs := func(d time.Duration) int64 { return int64(d / time.Second) }
+	vals := map[string]any{
+		"time_controls":                 tcs,
+		"win_points":                    s.WinPoints,
+		"daily_win_points_cap":          s.DailyWinPointsCap,
+		"disconnect_timeout_seconds":    secs(s.DisconnectTimeout),
+		"first_move_timeout_seconds":    secs(s.FirstMoveTimeout),
+		"room_expiry_minutes":           int64(s.RoomExpiry / time.Minute),
+		"xp_win":                        s.XPWin,
+		"xp_draw":                       s.XPDraw,
+		"xp_loss":                       s.XPLoss,
+		"daily_xp_cap":                  s.DailyXPCap,
+		"rank_win":                      s.RankWin,
+		"rank_draw":                     s.RankDraw,
+		"rank_loss":                     s.RankLoss,
+		"rank_upset_bonus_per_tier":     s.RankUpsetBonusPerTier,
+		"rank_upset_bonus_max":          s.RankUpsetBonusMax,
+		"season_min_games":              s.SeasonMinGames,
+		"rank_min_ply":                  s.RankMinPly,
+		"rank_daily_games_per_opponent": s.RankDailyGamesPerOpponent,
+		"mm_initial_range":              s.MMInitialRange,
+		"mm_range_step":                 s.MMRangeStep,
+		"mm_range_step_seconds":         secs(s.MMRangeStepEvery),
+		"mm_any_after_seconds":          secs(s.MMAnyAfter),
+		"mm_rematch_cooldown_seconds":   secs(s.MMRematchCooldown),
+		"elo_daily_games_per_opponent":  s.EloDailyGamesPerOpponent,
+		"maintenance": struct {
+			Enabled bool   `json:"enabled"`
+			Message string `json:"message"`
+		}{s.Maintenance, s.MaintenanceMessage},
+		"announcement_banner": s.Banner,
+		"level_rewards":       lrs,
+		"season_rewards":      season,
+	}
+	out := make(map[string]json.RawMessage, len(vals))
+	for k, v := range vals {
+		raw, err := json.Marshal(v)
+		if err != nil { // plain data types only; cannot fail
+			panic(fmt.Sprintf("settings: encode %q: %v", k, err))
+		}
+		out[k] = raw
+	}
+	return out
+}
+
+// Effective returns every setting key with its effective JSON value.
+func (s *Store) Effective(ctx context.Context) (map[string]json.RawMessage, error) {
+	snap, err := s.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Encode(snap), nil
 }
 
 // Store reads settings with a short cache.
@@ -280,7 +372,7 @@ func (s *Store) Set(ctx context.Context, key string, value json.RawMessage, by u
 	if err != nil {
 		return fmt.Errorf("list reward items: %w", err)
 	}
-	if _, err := validate(Defaults(), key, value, rewardOnly); err != nil {
+	if _, err := Validate(Defaults(), key, value, rewardOnly); err != nil {
 		return fmt.Errorf("invalid value for %q: %w", key, err)
 	}
 	if err := s.q.UpsertSetting(ctx, store.UpsertSettingParams{
@@ -321,7 +413,7 @@ func (s *Store) Get(ctx context.Context) (Snapshot, error) {
 		if _, ok := keys[r.Key]; !ok {
 			continue
 		}
-		next, err := validate(snap, r.Key, r.Value, rewardOnly)
+		next, err := Validate(snap, r.Key, r.Value, rewardOnly)
 		if err != nil {
 			s.log.Warn("invalid setting, keeping default", "key", r.Key, "err", err)
 			continue

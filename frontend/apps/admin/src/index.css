@@ -15,6 +15,9 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
   * {
     border-color: var(--color-border);
   }

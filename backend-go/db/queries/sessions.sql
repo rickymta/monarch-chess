@@ -24,6 +24,10 @@ UPDATE sessions SET revoked_at = @at
 WHERE user_id = @user_id AND revoked_at IS NULL
   AND id IS DISTINCT FROM sqlc.narg('except_id')::uuid;
 
+-- name: RevokeAllUserSessions :execrows
+UPDATE sessions SET revoked_at = @at
+WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > @now;
+
 -- name: ListActiveSessions :many
 SELECT * FROM sessions
 WHERE user_id = @user_id AND revoked_at IS NULL AND expires_at > @now

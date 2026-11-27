@@ -20,6 +20,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
@@ -541,5 +542,149 @@ func TestSmokeMatchmakingSpectate(t *testing.T) {
 	}
 	if rep.Msg.ReportId == "" {
 		t.Fatal("ReportPlayer returned empty report_id")
+	}
+}
+
+// TestSmokeAdmin exercises the admin console API against a running stack:
+// dashboard + live stats, annulling a game, ban/unban, maintenance and the
+// audit trail. Registers exactly 2 accounts. Skipped without admin flags.
+func TestSmokeAdmin(t *testing.T) {
+	if *adminEmail == "" || *adminPassword == "" {
+		t.Skip("-admin-email/-admin-password not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	hc := &http.Client{Timeout: 15 * time.Second}
+
+	login, err := monarchv1connect.NewAuthServiceClient(hc, *base).
+		Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: *adminEmail, Password: *adminPassword}))
+	if err != nil {
+		t.Fatalf("admin Login: %v", err)
+	}
+	adm := account{email: *adminEmail, session: login.Msg.SessionToken}
+	stats := monarchv1connect.NewAdminStatsServiceClient(hc, *base, bearer(adm.session))
+	adminGame := monarchv1connect.NewAdminGameServiceClient(hc, *base, bearer(adm.session))
+	adminUser := monarchv1connect.NewAdminUserServiceClient(hc, *base, bearer(adm.session))
+	adminSet := monarchv1connect.NewAdminSettingsServiceClient(hc, *base, bearer(adm.session))
+	audit := monarchv1connect.NewAdminAuditServiceClient(hc, *base, bearer(adm.session))
+
+	if _, err := stats.GetDashboard(ctx, connect.NewRequest(&monarchv1.GetDashboardRequest{})); err != nil {
+		t.Fatalf("GetDashboard: %v", err)
+	}
+	evAdm := openEvents(t, ctx, hc, adm)
+	// a stale leader lock (15 s TTL) can delay the first tick after a restart
+	waitEvent(t, evAdm, 20*time.Second, "AdminStats event", func(e *monarchv1.ServerEvent) bool { return e.GetAdminStats() != nil })
+
+	// Two fresh accounts play fool's mate (black wins, 10 points).
+	a := newAccount(t, ctx, hc, "AdA")
+	b := newAccount(t, ctx, hc, "AdB")
+	gameA := monarchv1connect.NewGameServiceClient(hc, *base, bearer(a.session))
+	gameB := monarchv1connect.NewGameServiceClient(hc, *base, bearer(b.session))
+	evB := openEvents(t, ctx, hc, b)
+	created, err := gameA.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl:    &monarchv1.TimeControl{InitialSeconds: 180},
+		Rated:          true,
+		PreferredColor: monarchv1.Color_COLOR_WHITE,
+	}))
+	if err != nil {
+		t.Fatalf("CreateRoom: %v", err)
+	}
+	g := created.Msg.Game
+	if _, err := gameB.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Code})); err != nil {
+		t.Fatalf("JoinRoom: %v", err)
+	}
+	moves := []struct {
+		c   monarchv1connect.GameServiceClient
+		uci string
+	}{{gameA, "f2f3"}, {gameB, "e7e5"}, {gameA, "g2g4"}, {gameB, "d8h4"}}
+	for i, m := range moves {
+		if _, err := m.c.MakeMove(ctx, connect.NewRequest(&monarchv1.MakeMoveRequest{
+			GameId: g.Id, Uci: m.uci, ExpectedPly: uint32(i),
+		})); err != nil {
+			t.Fatalf("MakeMove %s: %v", m.uci, err)
+		}
+	}
+	waitEvent(t, evB, 10*time.Second, "GameEnded for B", func(e *monarchv1.ServerEvent) bool { return e.GetGameEnded() != nil })
+	if p := getMe(t, ctx, hc, b).Points; p != 10 {
+		t.Fatalf("B points before annul = %d, want 10", p)
+	}
+
+	// Annul: winner's points return to the pre-game value (0).
+	if _, err := adminGame.AnnulGame(ctx, connect.NewRequest(&monarchv1.AnnulGameRequest{GameId: g.Id, Reason: "smoke annul"})); err != nil {
+		t.Fatalf("AnnulGame: %v", err)
+	}
+	if p := getMe(t, ctx, hc, b).Points; p != 0 {
+		t.Fatalf("B points after annul = %d, want 0", p)
+	}
+	gr, err := gameA.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: g.Id}))
+	if err != nil {
+		t.Fatalf("GetGame: %v", err)
+	}
+	if got := gr.Msg.Game.Termination; got != monarchv1.Termination_TERMINATION_ANNULLED {
+		t.Fatalf("termination = %v, want ANNULLED", got)
+	}
+
+	// Ban for 1 hour: GetMe is denied; unban restores login.
+	if _, err := adminUser.BanUser(ctx, connect.NewRequest(&monarchv1.BanUserRequest{
+		UserId: a.id, Reason: "smoke ban", Until: timestamppb.New(time.Now().Add(time.Hour)),
+	})); err != nil {
+		t.Fatalf("BanUser: %v", err)
+	}
+	_, err = monarchv1connect.NewAccountServiceClient(hc, *base, bearer(a.session)).
+		GetMe(ctx, connect.NewRequest(&monarchv1.GetMeRequest{}))
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("banned GetMe err = %v, want PermissionDenied", err)
+	}
+	if _, err := adminUser.UnbanUser(ctx, connect.NewRequest(&monarchv1.UnbanUserRequest{UserId: a.id, Reason: "smoke unban"})); err != nil {
+		t.Fatalf("UnbanUser: %v", err)
+	}
+	if _, err := monarchv1connect.NewAuthServiceClient(hc, *base).
+		Login(ctx, connect.NewRequest(&monarchv1.LoginRequest{Email: a.email, Password: "Smoke-Test-Pass-1"})); err != nil {
+		t.Fatalf("Login after unban: %v", err)
+	}
+
+	// Maintenance on, then always off again.
+	t.Cleanup(func() {
+		cctx, ccancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer ccancel()
+		if _, err := adminSet.SetMaintenance(cctx, connect.NewRequest(&monarchv1.SetMaintenanceRequest{Enabled: false, Reason: "smoke cleanup"})); err != nil {
+			t.Errorf("cleanup SetMaintenance(false): %v", err)
+		}
+	})
+	if _, err := adminSet.SetMaintenance(ctx, connect.NewRequest(&monarchv1.SetMaintenanceRequest{
+		Enabled: true, Message: "smoke maintenance", Reason: "smoke",
+	})); err != nil {
+		t.Fatalf("SetMaintenance(true): %v", err)
+	}
+	st, err := monarchv1connect.NewSystemServiceClient(hc, *base).
+		GetSystemStatus(ctx, connect.NewRequest(&monarchv1.GetSystemStatusRequest{}))
+	if err != nil {
+		t.Fatalf("GetSystemStatus: %v", err)
+	}
+	if !st.Msg.Maintenance {
+		t.Fatal("GetSystemStatus maintenance = false, want true")
+	}
+	if _, err := adminSet.SetMaintenance(ctx, connect.NewRequest(&monarchv1.SetMaintenanceRequest{Enabled: false, Reason: "smoke off"})); err != nil {
+		t.Fatalf("SetMaintenance(false): %v", err)
+	}
+
+	// Audit trail.
+	for _, action := range []string{"game.annul", "user.ban", "user.unban", "system.maintenance"} {
+		r, err := audit.ListAuditLog(ctx, connect.NewRequest(&monarchv1.ListAuditLogRequest{
+			Action: action, Page: &monarchv1.PageRequest{Page: 1, PageSize: 20},
+		}))
+		if err != nil {
+			t.Fatalf("ListAuditLog %s: %v", action, err)
+		}
+		found := false
+		for _, e := range r.Msg.Entries {
+			if e.Action == action {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("audit log missing %s", action)
+		}
 	}
 }

@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -25,6 +26,7 @@ type ListReportsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Page          *PageRequest           `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
 	Status        ReportStatus           `protobuf:"varint,2,opt,name=status,proto3,enum=monarch.v1.ReportStatus" json:"status,omitempty"`
+	TargetId      string                 `protobuf:"bytes,3,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -71,6 +73,13 @@ func (x *ListReportsRequest) GetStatus() ReportStatus {
 		return x.Status
 	}
 	return ReportStatus_REPORT_STATUS_UNSPECIFIED
+}
+
+func (x *ListReportsRequest) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
 }
 
 type ListReportsResponse struct {
@@ -322,21 +331,22 @@ var File_monarch_v1_admin_report_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_report_proto_rawDesc = "" +
 	"\n" +
 	"\x1dmonarch/v1/admin_report.proto\x12\n" +
-	"monarch.v1\x1a\x17monarch/v1/common.proto\x1a\x17monarch/v1/report.proto\"s\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\x1a\x17monarch/v1/report.proto\"\xa7\x01\n" +
 	"\x12ListReportsRequest\x12+\n" +
-	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x120\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x18.monarch.v1.ReportStatusR\x06status\"m\n" +
+	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12:\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x18.monarch.v1.ReportStatusB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06status\x12(\n" +
+	"\ttarget_id\x18\x03 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetId\"m\n" +
 	"\x13ListReportsResponse\x12,\n" +
 	"\areports\x18\x01 \x03(\v2\x12.monarch.v1.ReportR\areports\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"G\n" +
-	"\x14ResolveReportRequest\x12\x1b\n" +
-	"\treport_id\x18\x01 \x01(\tR\breportId\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\"C\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"[\n" +
+	"\x14ResolveReportRequest\x12%\n" +
+	"\treport_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\breportId\x12\x1c\n" +
+	"\x04note\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x04note\"C\n" +
 	"\x15ResolveReportResponse\x12*\n" +
-	"\x06report\x18\x01 \x01(\v2\x12.monarch.v1.ReportR\x06report\"G\n" +
-	"\x14DismissReportRequest\x12\x1b\n" +
-	"\treport_id\x18\x01 \x01(\tR\breportId\x12\x12\n" +
-	"\x04note\x18\x02 \x01(\tR\x04note\"C\n" +
+	"\x06report\x18\x01 \x01(\v2\x12.monarch.v1.ReportR\x06report\"[\n" +
+	"\x14DismissReportRequest\x12%\n" +
+	"\treport_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\breportId\x12\x1c\n" +
+	"\x04note\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x04note\"C\n" +
 	"\x15DismissReportResponse\x12*\n" +
 	"\x06report\x18\x01 \x01(\v2\x12.monarch.v1.ReportR\x06report2\x90\x02\n" +
 	"\x12AdminReportService\x12N\n" +
