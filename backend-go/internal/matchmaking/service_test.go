@@ -258,11 +258,35 @@ func TestJoinQueueWaitsForUserLock(t *testing.T) {
 	}
 }
 
-func TestDeletedUserCannotJoinQueue(t *testing.T) {
+// The account is soft-deleted after the request was authenticated, while it
+// waits for the user row lock: JoinQueue must notice under the lock.
+func TestDeletedWhileWaitingCannotJoinQueue(t *testing.T) {
 	api, _ := start(t)
+	ctx := context.Background()
 	p := api.NewPlayer(t, "ghostq", testenv.Verified())
-	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, p.ID); err != nil {
+	tx, err := api.Env.Pool.Begin(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, join(p, 180, 0, true), connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- join(p, 180, 0, true) }()
+	select {
+	case err := <-errCh:
+		t.Fatalf("JoinQueue did not wait for the user lock: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := tx.Exec(ctx, "UPDATE users SET deleted_at = now() WHERE id = $1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, <-errCh, connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	if _, _, ok, _ := api.App.Queue.Get(ctx, p.ID); ok {
+		t.Fatal("deleted user was queued")
+	}
 }
