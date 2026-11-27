@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   AmbientLight,
+  BoxGeometry,
   BufferAttribute,
   Box3,
   CanvasTexture,
@@ -416,6 +417,33 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
   const band = new Mesh(bandGeo, bandMat);
   band.position.set(0, (BAND_TOP + WALL_H) / 2, zBack - 0.3);
   group.add(band);
+  // The same band over the side walls, and a ceiling, so no dark void shows above the room.
+  const sideBandGeo = new PlaneGeometry(zFront - zBack + 0.6, BAND_TOP - WALL_H);
+  metricUv(sideBandGeo, zFront - zBack + 0.6, BAND_TOP - WALL_H, 3);
+  ownedGeos.push(sideBandGeo);
+  for (const s of [-1, 1]) {
+    const side = new Mesh(sideBandGeo, bandMat);
+    side.position.set(s * (halfWidth + 0.02), (BAND_TOP + WALL_H) / 2, (zBack + zFront) / 2 - 0.3);
+    side.rotation.y = -s * (Math.PI / 2);
+    group.add(side);
+  }
+  const ceilGeo = new PlaneGeometry(halfWidth * 2 + 8, zFront - zBack + 8);
+  metricUv(ceilGeo, halfWidth * 2 + 8, zFront - zBack + 8, 3);
+  ownedGeos.push(ceilGeo);
+  const ceiling = new Mesh(ceilGeo, assets.material("M_Wood"));
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set(0, BAND_TOP, (zBack + zFront) / 2);
+  group.add(ceiling);
+  // Gilded cornice along the top of the band.
+  const corniceGeo = new BoxGeometry(halfWidth * 2, 0.35, 0.35);
+  corniceGeo.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array(corniceGeo.attributes.position!.count * 3).fill(1), 3),
+  );
+  ownedGeos.push(corniceGeo);
+  const cornice = new Mesh(corniceGeo, assets.material("M_Gold"));
+  cornice.position.set(0, BAND_TOP - 0.3, zBack - 0.1);
+  group.add(cornice);
 
   // Floor.
   const plan = floorPlan(zone.prop);

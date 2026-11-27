@@ -96,7 +96,9 @@ const ENV_INTENSITY = 0.7;
 const dark = (hex: number, k: number) => new Color(hex).multiplyScalar(k);
 
 function boardTexture(zone: LobbyZone): CanvasTexture {
-  const w = 1024;
+  // 2048 px: crisp on a DPR 3 phone (about 12 MB with mipmaps).
+  const w = 2048;
+  const k = w / 1024;
   const h = Math.round((w * BOARD.h) / BOARD.w);
   const c = document.createElement("canvas");
   c.width = w;
@@ -111,14 +113,14 @@ function boardTexture(zone: LobbyZone): CanvasTexture {
     g.fillRect(0, 0, w, h);
     g.strokeStyle = hex;
     g.globalAlpha = 0.35;
-    g.lineWidth = 1;
-    for (let x = 0; x <= w; x += 64) {
+    g.lineWidth = k;
+    for (let x = 0; x <= w; x += 64 * k) {
       g.beginPath();
       g.moveTo(x, 0);
       g.lineTo(x, h);
       g.stroke();
     }
-    for (let y = 0; y <= h; y += 64) {
+    for (let y = 0; y <= h; y += 64 * k) {
       g.beginPath();
       g.moveTo(0, y);
       g.lineTo(w, y);
@@ -126,19 +128,20 @@ function boardTexture(zone: LobbyZone): CanvasTexture {
     }
     g.globalAlpha = 1;
     g.fillStyle = hex;
-    g.fillRect(0, 0, w, 14);
-    g.fillRect(0, h - 14, w, 14);
+    g.fillRect(0, 0, w, 14 * k);
+    g.fillRect(0, h - 14 * k, w, 14 * k);
     g.fillStyle = "#f4efe3";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = "700 96px sans-serif";
-    g.fillText(zone.title, w / 2, h * 0.4, w - 80);
+    g.font = `700 ${96 * k}px sans-serif`;
+    g.fillText(zone.title, w / 2, h * 0.4, w - 80 * k);
     g.fillStyle = "#e0b44c";
-    g.font = "500 46px sans-serif";
-    g.fillText(zone.board?.headline ?? zone.summary, w / 2, h * 0.64, w - 80);
+    g.font = `500 ${46 * k}px sans-serif`;
+    g.fillText(zone.board?.headline ?? zone.summary, w / 2, h * 0.64, w - 80 * k);
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 

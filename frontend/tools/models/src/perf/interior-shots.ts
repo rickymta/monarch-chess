@@ -32,9 +32,19 @@ try {
       await page.emulate({ width: w, height: h, dpr, mobile });
       await page.send("Network.enable");
       await page.send("Network.setCacheDisabled", { cacheDisabled: true });
+      // Count GL draw calls (all passes) per frame.
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `window.__draws=0;for(const C of [WebGL2RenderingContext,WebGLRenderingContext])for(const n of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]){const o=C.prototype[n];C.prototype[n]=function(...a){window.__draws++;return o.apply(this,a)}}window.__frames=0;const r=requestAnimationFrame;(function t(){window.__frames++;r(t)})();`,
+      });
       await page.goto(`${base}/?khu=${zone}`);
       await page.waitFor(`document.querySelector('canvas[role="application"]')`, 60000);
       await sleep(12000); // load, fade, greeting
+      const f0 = await page.evaluate<number>("window.__frames");
+      await page.evaluate("window.__draws=0");
+      await sleep(1000);
+      const f1 = await page.evaluate<number>("window.__frames");
+      const draws = await page.evaluate<number>("window.__draws");
+      console.log(zone, name, "draw calls/frame", Math.round(draws / Math.max(1, f1 - f0)));
       await page.screenshot(`${prefix}-${zone}-${name}.png`);
       console.log("wrote", `${prefix}-${zone}-${name}.png`);
       await page.close();
