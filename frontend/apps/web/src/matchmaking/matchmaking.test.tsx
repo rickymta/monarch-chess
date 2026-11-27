@@ -6,6 +6,7 @@ import {
   GameSchema,
   GameService,
   GameStartedSchema,
+  HelloSchema,
   GetSystemStatusResponseSchema,
   MatchFoundSchema,
   MatchmakingService,
@@ -53,7 +54,11 @@ type Opts = {
 
 function setup(opts: Opts = {}) {
   let serverQueued = opts.queueJoinedAgoMs !== undefined;
-  const joinQueue = vi.fn(() => ({}));
+  let serverActive = opts.active ?? "";
+  const joinQueue = vi.fn(() => {
+    serverQueued = true;
+    return {};
+  });
   const leaveQueue = vi.fn(() => ({}));
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, {
@@ -61,7 +66,7 @@ function setup(opts: Opts = {}) {
         me: create(MeSchema, {
           user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
           emailVerified: opts.verified ?? true,
-          activeGameId: opts.active ?? "",
+          activeGameId: serverActive,
           queue: !serverQueued
             ? undefined
             : create(QueueStateSchema, {
@@ -85,8 +90,9 @@ function setup(opts: Opts = {}) {
     joinQueue,
     leaveQueue,
     // The server drops the queue entry when a match is made.
-    matchMade: () => {
+    matchMade: (activeGameId = "") => {
       serverQueued = false;
+      serverActive = activeGameId;
     },
   };
 }
@@ -196,4 +202,48 @@ it("rated toggle locked when email unverified", async () => {
   });
   expect(sw).toBeDisabled();
   expect(sw).toHaveAttribute("aria-checked", "false");
+});
+
+const hello = (connectionId: string) => ({
+  topic: "user:u1",
+  payload: { case: "hello" as const, value: create(HelloSchema, { connectionId }) },
+});
+
+async function reconnect(ws: FakeWebSocket) {
+  act(() => ws.onclose?.());
+  await act(() => vi.advanceTimersByTimeAsync(1100));
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+  FakeWebSocket.instances[1]!.emit(hello("c2"));
+}
+
+it("reconnect rereads the queue and drops a queue the server ended", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { matchMade } = setup({ queueJoinedAgoMs: 1000 });
+    const ws = await socket();
+    ws.emit(hello("c1"));
+    await screen.findByRole("button", { name: "Huỷ tìm trận" });
+    matchMade();
+    await reconnect(ws);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Huỷ tìm trận" })).not.toBeInTheDocument(),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reconnect enters a game matched while the socket was down", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { matchMade, router } = setup({ queueJoinedAgoMs: 1000 });
+    const ws = await socket();
+    ws.emit(hello("c1"));
+    await screen.findByRole("button", { name: "Huỷ tìm trận" });
+    matchMade("g2");
+    await reconnect(ws);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/van/g2"));
+  } finally {
+    vi.useRealTimers();
+  }
 });

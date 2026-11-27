@@ -1,12 +1,14 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { useTransport } from "@connectrpc/connect-query";
 import { type GetMeResponse } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useToast } from "@/components/toast";
+import { useMe } from "@/lib/auth";
 import { queryKeys } from "@/lib/query-keys";
 import { serverNow } from "@/realtime/clock-offset";
-import { useServerEvent } from "@/realtime/realtime-provider";
+import { useConnectionId, useServerEvent } from "@/realtime/realtime-provider";
 import { useMaintenance } from "@/system/system-status";
 import { setMeQueue, setPoolSize } from "./use-queue";
 
@@ -18,6 +20,45 @@ export function MatchWatcher() {
   const toast = useToast();
   const maintenance = useMaintenance();
   const handled = useRef(new Set<string>());
+  const { me } = useMe();
+  const userId = me?.user?.id;
+  const connectionId = useConnectionId();
+  const enterGame = (gameId: string) => {
+    // Every tab waiting in the queue gets the event; each enters the game once.
+    if (handled.current.has(gameId)) return;
+    handled.current.add(gameId);
+    toast.show("Đã tìm được đối thủ!", "success");
+    void navigate({ to: "/van/$id", params: { id: gameId } });
+  };
+
+  // Pool size is per user; do not carry it across sign-out or user switch.
+  useEffect(() => setPoolSize(undefined), [userId]);
+
+  // Events sent while the socket was down are lost: read the queue state again on reconnect.
+  const lastConnection = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!connectionId) return;
+    if (lastConnection.current && lastConnection.current !== connectionId) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
+    }
+    lastConnection.current = connectionId;
+  }, [connectionId, queryClient, transport]);
+
+  // A refetched Me that shows a new active game while we were queued means a match was made
+  // during a gap in the socket.
+  const seen = useRef<{ queued: boolean; active: string } | undefined>(undefined);
+  useEffect(() => {
+    if (!me) return;
+    const now = { queued: me.queue !== undefined, active: me.activeGameId };
+    const prev = seen.current;
+    seen.current = now;
+    if (prev?.queued && now.active && now.active !== prev.active) {
+      setPoolSize(undefined);
+      enterGame(now.active);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
+
   useServerEvent((ev) => {
     const p = ev.payload;
     const cachedQueue = () =>
@@ -26,11 +67,7 @@ export function MatchWatcher() {
       setPoolSize(undefined);
       setMeQueue(queryClient, transport, undefined);
       void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
-      // Every tab waiting in the queue gets the event; each enters the game once.
-      if (handled.current.has(gameId)) return;
-      handled.current.add(gameId);
-      toast.show("Đã tìm được đối thủ!", "success");
-      void navigate({ to: "/van/$id", params: { id: gameId } });
+      enterGame(gameId);
     };
     switch (p.case) {
       case "queueStatus": {
@@ -38,10 +75,22 @@ export function MatchWatcher() {
         if (s.inQueue) {
           if (!s.timeControl) return;
           setPoolSize(s.playersInPool);
+          const cached = cachedQueue();
+          let joinedAtMs = serverNow() - s.waitedSeconds * 1000;
+          // waitedSeconds is truncated; keep the known join time so the clock never steps back.
+          if (
+            cached?.joinedAt &&
+            cached.rated === s.rated &&
+            cached.timeControl?.initialSeconds === s.timeControl.initialSeconds &&
+            cached.timeControl.incrementSeconds === s.timeControl.incrementSeconds &&
+            Math.abs(timestampMs(cached.joinedAt) - joinedAtMs) < 1500
+          ) {
+            joinedAtMs = timestampMs(cached.joinedAt);
+          }
           setMeQueue(queryClient, transport, {
             timeControl: s.timeControl,
             rated: s.rated,
-            joinedAtMs: serverNow() - s.waitedSeconds * 1000,
+            joinedAtMs,
           });
         } else {
           const wasQueued = cachedQueue() !== undefined;

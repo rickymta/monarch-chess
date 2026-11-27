@@ -103,6 +103,8 @@ export function useQueue() {
       return;
     }
     setMeQueue(queryClient, transport, { timeControl, rated, joinedAtMs: serverNow() });
+    // A QueueStatus{false} may have landed before this response; the refetch settles the truth.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.me(transport) });
   };
   const leave = async () => {
     try {

@@ -204,10 +204,10 @@ export function LobbyPage() {
           Đang bảo trì, tạm thời chưa thể bắt đầu ván mới.
         </p>
       ) : null}
+      <MatchmakingCard />
       <div className="grid gap-4 md:grid-cols-2">
         <CreateRoomCard />
         <JoinCard />
-        <MatchmakingCard />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {["Xem ván live", "Bảng xếp hạng"].map((t) => (
