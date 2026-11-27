@@ -17,6 +17,8 @@ type Props = {
   extra?: ReactNode;
   /** Extra reason to keep confirm disabled (e.g. an invalid amount in `extra`). */
   confirmDisabled?: boolean;
+  /** Styles the confirm button as destructive (irreversible-looking actions). */
+  destructive?: boolean;
   /** Field label; defaults to "Lý do". */
   label?: string;
   /** Max characters of the field; defaults to MAX_REASON. */
@@ -36,6 +38,7 @@ export function ReasonDialog({
   requireReason,
   extra,
   confirmDisabled,
+  destructive,
   label = "Lý do",
   maxLength = MAX_REASON,
   onClose,
@@ -95,7 +98,11 @@ export function ReasonDialog({
         <Button variant="ghost" onClick={close} disabled={pending}>
           Huỷ
         </Button>
-        <Button onClick={() => void submit()} disabled={invalid || pending || confirmDisabled}>
+        <Button
+          variant={destructive ? "destructive" : undefined}
+          onClick={() => void submit()}
+          disabled={invalid || pending || confirmDisabled}
+        >
           {confirmLabel}
         </Button>
       </div>

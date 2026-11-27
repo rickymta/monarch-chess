@@ -224,6 +224,7 @@ export function UserActions({ user }: { user: AdminUser }) {
         title={`Xoá tài khoản ${name}`}
         description="Tài khoản bị ẩn khỏi người chơi (bảng xếp hạng, hồ sơ công khai, tên trong ván hiện là “Tài khoản đã xoá”), mọi phiên bị đăng xuất và không đăng nhập hay đăng ký lại bằng email này được. Có thể khôi phục sau."
         confirmLabel="Xoá tài khoản"
+        destructive
         requireReason
         onClose={close}
         onConfirm={done("Đã xoá tài khoản", (reason) => remove.mutateAsync({ userId, reason }))}

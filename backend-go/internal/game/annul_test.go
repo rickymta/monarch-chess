@@ -454,10 +454,10 @@ func TestDeletedPlayerNameMasked(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := res.Msg.Game
-	if g.White.DisplayName != account.DeletedName || g.White.Id != w.ID.String() {
+	if g.White.DisplayName != account.DeletedName || g.White.Id != w.ID.String() || !g.White.Deleted || g.White.Role != monarchv1.Role_ROLE_PLAYER {
 		t.Fatalf("white = %v", g.White)
 	}
-	if g.Black.DisplayName == account.DeletedName {
+	if g.Black.DisplayName == account.DeletedName || g.Black.Deleted {
 		t.Fatal("live player must keep their name")
 	}
 }

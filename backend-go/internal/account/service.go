@@ -34,6 +34,8 @@ func Summary(u store.User) *monarchv1.UserSummary {
 	if u.DeletedAt.Valid {
 		s.DisplayName = DeletedName
 		s.Avatar = Avatars[0]
+		s.Role = monarchv1.Role_ROLE_PLAYER // do not reveal that it was staff
+		s.Deleted = true
 	}
 	return s
 }

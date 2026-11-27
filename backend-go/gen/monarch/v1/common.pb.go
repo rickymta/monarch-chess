@@ -647,11 +647,14 @@ func (x *PageInfo) GetTotal() uint32 {
 }
 
 type UserSummary struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Avatar        string                 `protobuf:"bytes,3,opt,name=avatar,proto3" json:"avatar,omitempty"`
-	Role          Role                   `protobuf:"varint,4,opt,name=role,proto3,enum=monarch.v1.Role" json:"role,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DisplayName string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Avatar      string                 `protobuf:"bytes,3,opt,name=avatar,proto3" json:"avatar,omitempty"`
+	Role        Role                   `protobuf:"varint,4,opt,name=role,proto3,enum=monarch.v1.Role" json:"role,omitempty"`
+	// True for a soft-deleted account: display_name is a placeholder and the
+	// account has no public profile.
+	Deleted       bool `protobuf:"varint,5,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -712,6 +715,13 @@ func (x *UserSummary) GetRole() Role {
 		return x.Role
 	}
 	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *UserSummary) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
 }
 
 type Loadout struct {
@@ -1558,12 +1568,13 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\bPageInfo\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\rR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\x12\x14\n" +
-	"\x05total\x18\x03 \x01(\rR\x05total\"~\n" +
+	"\x05total\x18\x03 \x01(\rR\x05total\"\x98\x01\n" +
 	"\vUserSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x16\n" +
 	"\x06avatar\x18\x03 \x01(\tR\x06avatar\x12$\n" +
-	"\x04role\x18\x04 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\"t\n" +
+	"\x04role\x18\x04 \x01(\x0e2\x10.monarch.v1.RoleR\x04role\x12\x18\n" +
+	"\adeleted\x18\x05 \x01(\bR\adeleted\"t\n" +
 	"\aLoadout\x12$\n" +
 	"\tpieces_3d\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces3d\x12$\n" +
 	"\tpieces_2d\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces2d\x12\x1d\n" +

@@ -11,7 +11,7 @@ import { formatClock } from "./clock";
 function useRating(user: UserSummary | undefined, category: RatingCategory): number | undefined {
   const { me } = useMe();
   const isMe = !!user && user.id === me?.user?.id;
-  const wanted = !!user && !isMe && category !== RatingCategory.UNSPECIFIED;
+  const wanted = !!user && !user.deleted && !isMe && category !== RatingCategory.UNSPECIFIED;
   const profile = useQuery(
     AccountService.method.getPublicProfile,
     { userId: user?.id ?? "" },
@@ -76,7 +76,7 @@ export function PlayerBar({
           ) : null}
         </div>
       </div>
-      {reportGameId && user ? (
+      {reportGameId && user && !user.deleted ? (
         <>
           <ReportButton onClick={() => setReporting(true)} />
           <ReportDialog

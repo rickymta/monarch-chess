@@ -319,6 +319,7 @@ it("soft-deletes an account with the typed reason", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Xoá tài khoản" }));
   const confirm = screen.getAllByRole("button", { name: "Xoá tài khoản" }).at(-1)!;
   expect(confirm).toBeDisabled(); // a reason is required
+  expect(confirm).toHaveClass("bg-destructive");
   fireEvent.change(screen.getByLabelText(/Lý do/), {
     target: { value: "Yêu cầu của chủ tài khoản" },
   });
