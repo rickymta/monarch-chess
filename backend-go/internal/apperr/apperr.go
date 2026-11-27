@@ -29,6 +29,8 @@ const (
 	MsgCannotReportSelf = "Bạn không thể báo cáo chính mình."
 	MsgNotInGame        = "Người này không chơi trong ván đó."
 	MsgAlreadyReported  = "Bạn đã báo cáo người này, quản trị viên đang xem xét."
+	MsgReportNotFound   = "Không tìm thấy báo cáo."
+	MsgReportHandled    = "Báo cáo này đã được xử lý."
 
 	MsgItemNotFound    = "Không tìm thấy vật phẩm."
 	MsgItemOwned       = "Bạn đã sở hữu vật phẩm này."

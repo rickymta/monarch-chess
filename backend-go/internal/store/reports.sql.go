@@ -11,6 +11,120 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adminCountReports = `-- name: AdminCountReports :one
+SELECT count(*) FROM reports
+WHERE ($1::text IS NULL OR status = $1::text)
+  AND ($2::uuid IS NULL OR target_id = $2::uuid)
+`
+
+type AdminCountReportsParams struct {
+	Status   pgtype.Text
+	TargetID pgtype.UUID
+}
+
+func (q *Queries) AdminCountReports(ctx context.Context, arg AdminCountReportsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, adminCountReports, arg.Status, arg.TargetID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const adminHandleReport = `-- name: AdminHandleReport :one
+UPDATE reports
+SET status = $1, handled_at = $2, handled_by = $3, note = $4
+WHERE id = $5 AND status = 'open'
+RETURNING id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note
+`
+
+type AdminHandleReportParams struct {
+	Status    string
+	HandledAt pgtype.Timestamptz
+	HandledBy pgtype.UUID
+	Note      string
+	ID        pgtype.UUID
+}
+
+// Only an open report can be handled, so concurrent moderators cannot both win.
+func (q *Queries) AdminHandleReport(ctx context.Context, arg AdminHandleReportParams) (Report, error) {
+	row := q.db.QueryRow(ctx, adminHandleReport,
+		arg.Status,
+		arg.HandledAt,
+		arg.HandledBy,
+		arg.Note,
+		arg.ID,
+	)
+	var i Report
+	err := row.Scan(
+		&i.ID,
+		&i.ReporterID,
+		&i.TargetID,
+		&i.GameID,
+		&i.Reason,
+		&i.Details,
+		&i.Status,
+		&i.CreatedAt,
+		&i.HandledAt,
+		&i.HandledBy,
+		&i.Note,
+	)
+	return i, err
+}
+
+const adminListReports = `-- name: AdminListReports :many
+SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note FROM reports
+WHERE ($1::text IS NULL OR status = $1::text)
+  AND ($2::uuid IS NULL OR target_id = $2::uuid)
+ORDER BY (CASE WHEN $3::boolean THEN created_at END) ASC NULLS LAST, created_at DESC, id DESC
+LIMIT $5 OFFSET $4
+`
+
+type AdminListReportsParams struct {
+	Status      pgtype.Text
+	TargetID    pgtype.UUID
+	OldestFirst bool
+	PageOffset  int32
+	PageLimit   int32
+}
+
+// The open queue is worked oldest first; every other view is newest first.
+func (q *Queries) AdminListReports(ctx context.Context, arg AdminListReportsParams) ([]Report, error) {
+	rows, err := q.db.Query(ctx, adminListReports,
+		arg.Status,
+		arg.TargetID,
+		arg.OldestFirst,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Report
+	for rows.Next() {
+		var i Report
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReporterID,
+			&i.TargetID,
+			&i.GameID,
+			&i.Reason,
+			&i.Details,
+			&i.Status,
+			&i.CreatedAt,
+			&i.HandledAt,
+			&i.HandledBy,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createReport = `-- name: CreateReport :one
 INSERT INTO reports (id, reporter_id, target_id, game_id, reason, details, status, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, 'open', $7)
@@ -42,4 +156,27 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const getReportByID = `-- name: GetReportByID :one
+SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note FROM reports WHERE id = $1
+`
+
+func (q *Queries) GetReportByID(ctx context.Context, id pgtype.UUID) (Report, error) {
+	row := q.db.QueryRow(ctx, getReportByID, id)
+	var i Report
+	err := row.Scan(
+		&i.ID,
+		&i.ReporterID,
+		&i.TargetID,
+		&i.GameID,
+		&i.Reason,
+		&i.Details,
+		&i.Status,
+		&i.CreatedAt,
+		&i.HandledAt,
+		&i.HandledBy,
+		&i.Note,
+	)
+	return i, err
 }

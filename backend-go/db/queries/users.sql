@@ -28,3 +28,6 @@ SELECT count(*) FROM users WHERE role = 'admin';
 
 -- name: ListUsersByIDs :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
+
+-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = @id);
