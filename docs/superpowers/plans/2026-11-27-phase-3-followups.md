@@ -61,3 +61,14 @@ Nguồn: các lượt review từng task của giai đoạn 3 (ghép trận, b�
 - **Test bộ chứa và nhiễu:** Task 7 ghi chú import `queue.go` chưa gom nhóm; Task 5 ghi chú import của `settings_test`.
 - **Test bảng xếp hạng:** `TestLeaderboardCache` chờ 300 ms đồng hồ thật (có thể flaky); fixture dùng `now()` của SQL, trái ràng buộc đồng hồ tiêm vào.
 - **Smoke test:** `sleep 500 ms` sau `WatchGame` có nguy cơ flaky (lệnh áp bất đồng bộ), nên thay bằng probe-publish rồi poll. `make smoke` giờ đăng ký 5 tài khoản (đúng ngưỡng `register:ip` 5 lần/giờ), nên chạy lại trong cùng một giờ phải xoá khoá `rl:*` trong Redis dev; bảng xếp hạng ở smoke chỉ kiểm không lỗi vì tài khoản mới chưa đủ 10 ván.
+
+## Từ lượt kiểm lại đợt sửa cuối giai đoạn 3
+- **Xem ván đúng lúc ván kết thúc:** `WatchGame` kiểm `status = active` rồi mới gửi `watch_conn`. Nếu ván kết thúc giữa hai bước, `unwatch_topic` có thể đến hub trước `watch_conn`, và ván đã xong giữ một suất xem cho đến khi `UnwatchGame` hoặc kết nối lại. Cửa sổ chỉ vài mili giây.
+- **Bộ đếm offline của hàng đợi:** khi `List`, `OnlineMany` hoặc `cooldowns` lỗi, tick bỏ qua pool đó và bộ đếm 10 giây của những người trong pool bị đếm lại từ đầu. Hệ quả chỉ là loại người muộn hơn, không ghép sai.
+- **Test còn thiếu:**
+  - `TestUnwatchTopicKeepsPlayerTopic` chưa gọi `UnwatchTopic`, nên nhánh giữ topic của người đang chơi (`hub.go`) chưa có test;
+  - chưa có test nào hỏng nếu bỏ lời gọi `UnwatchTopic` trong `announceEnd` (cần test giải phóng suất xem qua một ván kết thúc thật);
+  - `TestOfflineDropCountsFromDisconnect` chờ `ReceiveMessage(context.Background())` không có hạn, nên nếu hỏng sẽ treo đến timeout của `go test`;
+  - `TestHelloGuestFlag` có biến `g` thừa;
+  - `Controller.announce` khi `store.Get` lỗi sau lúc đã ghi chưa có test (cần store giả).
+- **Kế hoạch giai đoạn 3** vẫn ghi luật cũ "offline đã chờ ≥ 10 giây"; luật đúng là mất kết nối liên tục 10 giây (xem nhật ký phán quyết trong ghi chú bàn giao).
