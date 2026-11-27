@@ -266,3 +266,85 @@
     animation: none;
   }
 }
+
+/* Podium name plates and NPC greeting bubble: positioned each frame through `transform`. */
+.lobby-hall__plate,
+.lobby-hall__bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.lobby-hall__plate {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 60%, white 20%);
+  border-radius: 0.6rem;
+  background: rgb(10 18 19 / 0.78);
+  color: var(--color-foreground);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lobby-hall__plate strong {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.lobby-hall__plate-rank {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.lobby-hall__plate-score {
+  color: var(--color-muted-foreground);
+  font-size: 0.7rem;
+}
+
+.lobby-hall__plate:hover,
+.lobby-hall__plate:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent);
+}
+
+.lobby-hall__bubble {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  max-width: min(220px, 60vw);
+  padding: 0.4rem 0.65rem;
+  margin-top: -0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.7rem;
+  background: rgb(246 241 230 / 0.96);
+  color: #1b1a1f;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.45);
+}
+
+.lobby-hall__bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.4rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: inherit;
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.lobby-hall__bubble strong {
+  font-family: var(--font-heading);
+  font-size: 0.75rem;
+}

@@ -216,7 +216,7 @@ func (q *Queries) AdminListUserSessions(ctx context.Context, userID pgtype.UUID)
 }
 
 const adminListUsers = `-- name: AdminListUsers :many
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at FROM users
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance FROM users
 WHERE ($1::uuid IS NULL OR id = $1::uuid)
   AND ($2::text IS NULL
        OR email ILIKE $2::text
@@ -276,6 +276,7 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 			&i.CurrentGameID,
 			&i.Xp,
 			&i.DeletedAt,
+			&i.AvatarAppearance,
 		); err != nil {
 			return nil, err
 		}

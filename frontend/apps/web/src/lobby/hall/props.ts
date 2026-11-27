@@ -25,6 +25,32 @@ import type { Obstacle } from "./controls";
 /** Height of a zone pad's top surface; props stand on it. */
 export const PAD_HEIGHT = 0.1;
 
+/** Turn of a pad's local frame: its "back" (local −z) faces the nearer end wall. */
+export function padYaw(zone: LobbyZone): number {
+  // Props stand on the back half, so they never sit between the hall centre and the pad centre.
+  return zone.center[1] > 0 ? Math.PI : 0;
+}
+
+/** Maps a point in a pad's local frame (as `Kit` places props) to world x, z. */
+export function padToWorld(zone: LobbyZone, lx: number, lz: number): { x: number; z: number } {
+  const yaw = padYaw(zone);
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  return { x: zone.center[0] + lx * cos + lz * sin, z: zone.center[1] - lx * sin + lz * cos };
+}
+
+/**
+ * Podium steps in the pad's local frame, shared by the prop and the figures standing on it.
+ * Rank 2 at local −x is the viewer's left when looking at the podium from the hall.
+ */
+export const PODIUM_Z = -2.3;
+export const PODIUM_STEPS = [
+  { rank: 1, x: 0, h: 1.1 },
+  { rank: 2, x: -1.4, h: 0.75 },
+  { rank: 3, x: 1.4, h: 0.5 },
+] as const;
+const PODIUM_COLORS: Record<number, number> = { 1: 0xe0b44c, 2: 0xb9bec6, 3: 0xb87a4b };
+
 export interface Prop {
   group: Group;
   /** World-space circles the player cannot walk into. */
@@ -39,12 +65,10 @@ class Kit {
   private geos: BufferGeometry[] = [];
   private mats = new Map<string, Material>();
   private texs: Texture[] = [];
-  /** Turn of the pad's local frame: its "back" (local −z) faces the nearer end wall. */
   private readonly yaw: number;
   constructor(private zone: LobbyZone) {
     this.group.position.set(zone.center[0], PAD_HEIGHT, zone.center[1]);
-    // Props stand on the back half, so they never sit between the hall centre and the pad centre.
-    this.yaw = zone.center[1] > 0 ? Math.PI : 0;
+    this.yaw = padYaw(zone);
     this.group.rotation.y = this.yaw;
   }
 
@@ -139,13 +163,7 @@ class Kit {
 
   /** Registers a blocking circle in local pad coordinates. */
   block(x: number, z: number, r: number) {
-    const cos = Math.cos(this.yaw);
-    const sin = Math.sin(this.yaw);
-    this.obstacles.push({
-      x: this.zone.center[0] + x * cos + z * sin,
-      z: this.zone.center[1] - x * sin + z * cos,
-      r,
-    });
+    this.obstacles.push({ ...padToWorld(this.zone, x, z), r });
   }
 
   dispose() {
@@ -208,14 +226,10 @@ function portals(k: Kit) {
 }
 
 function podium(k: Kit) {
-  const steps: { x: number; h: number; color: number }[] = [
-    { x: 0, h: 1.1, color: GOLD },
-    { x: -1.4, h: 0.75, color: 0xb9bec6 },
-    { x: 1.4, h: 0.5, color: 0xb87a4b },
-  ];
-  for (const s of steps) {
-    k.box(1.25, s.h, 1.25, k.std(s.color, { metal: 0.45, rough: 0.4 }), s.x, 0, -2.3);
-    k.block(s.x, -2.3, 0.8);
+  for (const s of PODIUM_STEPS) {
+    const color = PODIUM_COLORS[s.rank] ?? GOLD;
+    k.box(1.25, s.h, 1.25, k.std(color, { metal: 0.45, rough: 0.4 }), s.x, 0, PODIUM_Z);
+    k.block(s.x, PODIUM_Z, 0.8);
   }
   // Tall board behind: dark panel with a few glowing rows.
   const post = k.std(DARK);

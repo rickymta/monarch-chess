@@ -29,7 +29,7 @@ const SWATCHES: { key: ColorKey; label: string; options: readonly string[] }[] =
 /** Edits the lobby character. Every change is saved at once. */
 export function WardrobePanel() {
   const { me } = useMe();
-  const [look, setLook] = useAvatarLook(me?.user?.id ?? "");
+  const [look, setLook, sync] = useAvatarLook(me?.user?.id ?? "");
   const [saved, setSaved] = useState<{ n: number; text: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -102,7 +102,13 @@ export function WardrobePanel() {
         </div>
       ))}
       <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
-        {saved ? <span key={saved.n}>{saved.text}</span> : ""}
+        {sync.isError ? (
+          "Chưa lưu được lên máy chủ"
+        ) : saved ? (
+          <span key={saved.n}>{saved.text}</span>
+        ) : (
+          ""
+        )}
       </p>
     </Card>
   );

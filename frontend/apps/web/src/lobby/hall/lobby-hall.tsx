@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { hasWebGL } from "@/board/use-board-mode";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
@@ -5,7 +6,9 @@ import { useMe } from "@/lib/auth";
 import { useAvatarLook } from "../avatar";
 import { ZONE_PANELS } from "../zone-panels";
 import { LOBBY_ZONES, type ZoneId } from "../zones";
+import { HallExtras, type HallExtrasHandle } from "./hall-extras";
 import "./hall.css";
+import { usePodiumFigures } from "./podium-data";
 import { mountHall, type HallHandle } from "./world";
 
 const ZONE_IDS = LOBBY_ZONES.map((z) => z.id);
@@ -29,10 +32,13 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
   const handleRef = useRef<HallHandle | undefined>(undefined);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const nameRef = useRef<HTMLDivElement>(null);
+  const extrasRef = useRef<HallExtrasHandle>(null);
+  const navigate = useNavigate();
+  const figures = usePodiumFigures();
 
   // Latest values for the one-time mount below.
-  const latest = useRef({ look, playerName, onFail, manifest: manifest.data, me });
-  latest.current = { look, playerName, onFail, manifest: manifest.data, me };
+  const latest = useRef({ look, playerName, onFail, manifest: manifest.data, me, navigate });
+  latest.current = { look, playerName, onFail, manifest: manifest.data, me, navigate };
 
   const [ready, setReady] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -70,7 +76,9 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
         setActiveId(id);
         setDismissed(false);
       },
-      onOverlay: ({ zones, player }) => {
+      onPodiumPick: (id) => void latest.current.navigate({ to: "/nguoi-choi/$id", params: { id } }),
+      onOverlay: ({ zones, player, podium, npcs }) => {
+        extrasRef.current?.onFrame({ podium, npcs });
         for (const id of ZONE_IDS) {
           const el = labelRefs.current[id];
           if (!el) continue;
@@ -123,6 +131,9 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
   useEffect(() => {
     handleRef.current?.setLook(look);
   }, [look, ready]);
+  useEffect(() => {
+    handleRef.current?.setPodium(figures);
+  }, [figures, ready]);
 
   const zone = LOBBY_ZONES.find((z) => z.id === activeId);
   const Panel = zone ? ZONE_PANELS[zone.id as ZoneId] : undefined;
@@ -227,6 +238,7 @@ export default function LobbyHall({ onFail }: { onFail(): void }) {
         <div ref={nameRef} className="lobby-hall__name" style={{ visibility: "hidden" }}>
           {playerName}
         </div>
+        <HallExtras ref={extrasRef} figures={figures} activeId={activeId} />
       </div>
 
       <div className="lobby-hall__hud">

@@ -1,8 +1,19 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { create } from "@bufbuild/protobuf";
+import { useMutation, useTransport } from "@connectrpc/connect-query";
+import {
+  AccountService,
+  AvatarAppearanceSchema,
+  GetMeResponseSchema,
+  type AvatarAppearance,
+} from "@monarch/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useMe } from "@/lib/auth";
+import { queryKeys } from "@/lib/query-keys";
 
 /**
  * The player's lobby character: body model, outfit and colours. Saved per user in localStorage
- * (client only for now). The 3D hall builds the character procedurally from this; the wardrobe
+ * and mirrored to the server (`useAvatarLook`). The 3D hall builds the character procedurally from this; the wardrobe
  * panel edits it. Kept free of three.js.
  */
 
@@ -152,8 +163,72 @@ export function resetLookCache(): void {
   cache.clear();
 }
 
-/** The signed-in player's look and a setter that saves it. `userId` "" means signed out. */
-export function useAvatarLook(userId: string): [AvatarLook, (look: AvatarLook) => void] {
+export function hasStoredLook(userId: string): boolean {
+  try {
+    return window.localStorage.getItem(KEY_PREFIX + userId) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Server message -> look. Unset means the player never chose one. */
+export function lookFromProto(a: AvatarAppearance | undefined): AvatarLook | undefined {
+  if (!a) return undefined;
+  return parseLook({
+    body: a.body,
+    outfit: a.outfit,
+    colors: { top: a.topColor, bottom: a.bottomColor, hair: a.hairColor, skin: a.skinColor },
+  });
+}
+
+export function lookToProto(look: AvatarLook): AvatarAppearance {
+  return create(AvatarAppearanceSchema, {
+    body: look.body,
+    outfit: look.outfit,
+    topColor: look.colors.top,
+    bottomColor: look.colors.bottom,
+    hairColor: look.colors.hair,
+    skinColor: look.colors.skin,
+  });
+}
+
+export function sameLook(a: AvatarLook, b: AvatarLook): boolean {
+  return (
+    a.body === b.body &&
+    a.outfit === b.outfit &&
+    a.colors.top === b.colors.top &&
+    a.colors.bottom === b.colors.bottom &&
+    a.colors.hair === b.colors.hair &&
+    a.colors.skin === b.colors.skin
+  );
+}
+
+// Writes in flight per user, and users whose old local look was already pushed this page load.
+const pending = new Map<string, number>();
+const migrated = new Set<string>();
+
+/** Test helper: forget pending writes and migrations. */
+export function resetLookSync(): void {
+  pending.clear();
+  migrated.clear();
+}
+
+const pendingOf = (userId: string) => pending.get(userId) ?? 0;
+const bump = (userId: string, by: number) =>
+  pending.set(userId, Math.max(0, pendingOf(userId) + by));
+
+export interface LookSync {
+  /** The last save to the server failed (the local look is kept). */
+  isError: boolean;
+  isSaving: boolean;
+}
+
+/**
+ * The signed-in player's look and a setter that saves it, locally at once and to the server.
+ * The local cache drives the UI; the server value is copied into it when no write is pending.
+ * `userId` "" means signed out.
+ */
+export function useAvatarLook(userId: string): [AvatarLook, (look: AvatarLook) => void, LookSync] {
   const look = useSyncExternalStore(
     (l) => {
       listeners.add(l);
@@ -161,11 +236,61 @@ export function useAvatarLook(userId: string): [AvatarLook, (look: AvatarLook) =
     },
     () => (userId ? loadLook(userId) : DEFAULT_LOOK),
   );
+  const { me } = useMe();
+  const queryClient = useQueryClient();
+  const transport = useTransport();
+  const save = useMutation(AccountService.method.setAppearance, {
+    // An in-flight `me` refetch must not land after the response and undo the save.
+    onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.me(transport) }),
+  });
+  const { mutate } = save;
+  const push = useCallback(
+    (uid: string, value: AvatarLook) => {
+      bump(uid, 1);
+      mutate(
+        { appearance: lookToProto(value) },
+        {
+          onSuccess: (res) => {
+            bump(uid, -1);
+            if (pendingOf(uid) === 0 && res.me) {
+              queryClient.setQueryData(
+                queryKeys.me(transport),
+                create(GetMeResponseSchema, { me: res.me }),
+              );
+            }
+          },
+          onError: () => bump(uid, -1),
+        },
+      );
+    },
+    [mutate, queryClient, transport],
+  );
+
+  const meId = me?.user?.id;
+  const serverLook = me?.appearance;
+  useEffect(() => {
+    if (!userId || meId !== userId) return;
+    const fromServer = lookFromProto(serverLook);
+    if (fromServer) {
+      if (pendingOf(userId) === 0 && !sameLook(fromServer, loadLook(userId))) {
+        saveLook(userId, fromServer);
+      }
+      return;
+    }
+    // Nothing on the server yet: push an older, locally stored look once.
+    if (pendingOf(userId) === 0 && !migrated.has(userId) && hasStoredLook(userId)) {
+      migrated.add(userId);
+      push(userId, loadLook(userId));
+    }
+  }, [userId, meId, serverLook, push]);
+
   const set = useCallback(
     (next: AvatarLook) => {
-      if (userId) saveLook(userId, next);
+      if (!userId) return;
+      saveLook(userId, next);
+      push(userId, parseLook(next));
     },
-    [userId],
+    [userId, push],
   );
-  return [look, set];
+  return [look, set, { isError: save.isError, isSaving: save.isPending }];
 }

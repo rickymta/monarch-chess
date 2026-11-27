@@ -11,6 +11,7 @@ option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
 service AccountService {
   rpc GetMe(GetMeRequest) returns (GetMeResponse);
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
+  rpc SetAppearance(SetAppearanceRequest) returns (SetAppearanceResponse);
   rpc SetLoadout(SetLoadoutRequest) returns (SetLoadoutResponse);
   rpc GetPublicProfile(GetPublicProfileRequest) returns (GetPublicProfileResponse);
 }
@@ -29,6 +30,8 @@ message Me {
   string season_id = 11;
   // queue is empty when the caller is not in a matchmaking queue.
   QueueState queue = 12;
+  // appearance is unset when the player never chose one.
+  AvatarAppearance appearance = 13;
 }
 
 message GetMeRequest {}
@@ -43,6 +46,14 @@ message UpdateProfileRequest {
 }
 
 message UpdateProfileResponse {
+  Me me = 1;
+}
+
+message SetAppearanceRequest {
+  AvatarAppearance appearance = 1 [(buf.validate.field).required = true];
+}
+
+message SetAppearanceResponse {
   Me me = 1;
 }
 
@@ -61,6 +72,8 @@ message PublicProfile {
   google.protobuf.Timestamp created_at = 4;
   Progress progress = 5;
   repeated SeasonRank season_ranks = 6;
+  // appearance is unset when the player never chose one.
+  AvatarAppearance appearance = 7;
 }
 
 message GetPublicProfileRequest {

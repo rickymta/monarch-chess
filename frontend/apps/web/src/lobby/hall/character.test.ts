@@ -79,4 +79,64 @@ describe("createCharacter", () => {
     c.dispose();
     expect(freed).toBe(geos.size + mats.size);
   });
+
+  it("merges parts into few meshes", () => {
+    // Before merging: default male 19 meshes, royal female 32 (shadow included).
+    const plain = createCharacter(DEFAULT_LOOK);
+    expect(meshes(plain.root).length).toBeLessThanOrEqual(15);
+    plain.dispose();
+    const royal = createCharacter({ ...DEFAULT_LOOK, body: "nu", outfit: "hoang-gia" });
+    expect(meshes(royal.root).length).toBeLessThanOrEqual(22);
+    royal.dispose();
+  });
+
+  describe("pose", () => {
+    const settle = (
+      c: ReturnType<typeof createCharacter>,
+      pose?: Parameters<typeof c.update>[2],
+    ) => {
+      for (let i = 0; i < 10; i++) c.update(0.016, 0, pose);
+    };
+
+    it("turns the head", () => {
+      const c = createCharacter(DEFAULT_LOOK);
+      settle(c, { headYaw: 0.7 });
+      expect(c.parts()?.head.rotation.y).toBeCloseTo(0.7);
+      settle(c);
+      expect(c.parts()?.head.rotation.y).toBe(0);
+      c.dispose();
+    });
+
+    it("waving lifts the right arm only", () => {
+      const c = createCharacter(DEFAULT_LOOK);
+      settle(c, { wave: 1 });
+      const p = c.parts();
+      expect(p?.armR.rotation.z).toBeLessThan(-1.8);
+      expect(Math.abs(p?.armL.rotation.z ?? 9)).toBeLessThan(0.2);
+      c.dispose();
+    });
+
+    it("cheering lifts both arms", () => {
+      const c = createCharacter(DEFAULT_LOOK);
+      settle(c, { cheer: 1 });
+      const p = c.parts();
+      expect(p?.armR.rotation.z).toBeLessThan(-2.4);
+      expect(p?.armL.rotation.z).toBeGreaterThan(2.4);
+      c.dispose();
+    });
+
+    it("behaves as before without a pose", () => {
+      const a = createCharacter(DEFAULT_LOOK);
+      const b = createCharacter(DEFAULT_LOOK);
+      for (let i = 0; i < 20; i++) {
+        a.update(0.016, 2);
+        b.update(0.016, 2, {});
+      }
+      expect(a.parts()?.armR.rotation.z).toBeCloseTo(b.parts()?.armR.rotation.z ?? NaN);
+      expect(a.parts()?.armR.rotation.x).toBeCloseTo(b.parts()?.armR.rotation.x ?? NaN);
+      expect(a.parts()?.head.rotation.y).toBe(0);
+      a.dispose();
+      b.dispose();
+    });
+  });
 });

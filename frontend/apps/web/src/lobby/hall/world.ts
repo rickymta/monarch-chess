@@ -38,6 +38,7 @@ import type { PieceCode } from "@/catalog/types";
 import { buildTemplates, loadModel, type PieceResources } from "@/board/three/pieces";
 import type { AvatarLook } from "../avatar";
 import { HALL, zoneAt, type LobbyZone } from "../zones";
+import { createActors } from "./actors";
 import { createCharacter } from "./character";
 import {
   clampToHall,
@@ -54,6 +55,7 @@ import {
   type Obstacle,
   type PointerSample,
 } from "./controls";
+import type { PodiumFigure } from "./podium";
 import { buildProp, PAD_HEIGHT } from "./props";
 
 export interface HallOptions {
@@ -64,11 +66,19 @@ export interface HallOptions {
   statue?: { url: string; nodes: Record<PieceCode, string> };
   quality: "low" | "high";
   onZoneChange(id: string | null): void;
-  /** Each drawn frame: CSS-pixel positions (relative to host) of zone labels and the player's name tag; null when off-screen or behind the camera. */
+  /**
+   * Each drawn frame: CSS-pixel positions (relative to host) of zone labels, the player's name
+   * tag, the podium figures' heads (indexed like the figures given to `setPodium`) and each
+   * NPC's head (by zone id); null when off-screen or behind the camera.
+   */
   onOverlay(frame: {
     zones: Record<string, { x: number; y: number } | null>;
     player: { x: number; y: number } | null;
+    podium: ({ x: number; y: number } | null)[];
+    npcs: Record<string, { x: number; y: number } | null>;
   }): void;
+  /** A podium figure was tapped. */
+  onPodiumPick?(userId: string): void;
   /** The GPU dropped the WebGL context (the hall stops drawing). */
   onContextLost?(): void;
 }
@@ -81,6 +91,8 @@ export interface HallHandle {
    * (mobile sheet). The view slides so the player stays centred in the uncovered part.
    */
   setInset(right: number, bottom: number): void;
+  /** Sets who stands on the leaderboard podium (no-op if the hall has no podium zone). */
+  setPodium(figures: readonly PodiumFigure[]): void;
   focus(): void;
   dispose(): void;
 }
@@ -349,6 +361,11 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     props.push(prop);
   }
 
+  // ---- Zone NPCs and podium figures -----------------------------------------------------------
+  const actors = createActors(opts.zones, opts.quality);
+  scene.add(actors.root);
+  obstacles.push(...actors.obstacles);
+
   // ---- Centre statue ------------------------------------------------------------------------
   const plinthMat = mat(
     new MeshStandardMaterial({ color: 0x2c3a3b, roughness: 0.5, metalness: 0.2 }),
@@ -538,8 +555,30 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
+    const figure = actors.figureId(actors.pickFigure(raycaster));
+    if (figure) {
+      opts.onPodiumPick?.(figure);
+      return;
+    }
     if (raycaster.ray.intersectPlane(floorPlane, hit)) setTarget(hit.x, hit.z);
   };
+  let hoverAt = 0;
+  let hovering = false;
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType === "touch" || e.buttons !== 0) return;
+    const t = performance.now();
+    if (t - hoverAt < 80) return;
+    hoverAt = t;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const over = actors.pickFigure(raycaster) >= 0;
+    if (over !== hovering) {
+      hovering = over;
+      canvas.style.cursor = over ? "pointer" : "";
+    }
+  };
+  canvas.addEventListener("pointermove", onPointerMove);
   canvas.addEventListener("pointerdown", onPointerDown);
   canvas.addEventListener("pointerup", onPointerUp);
   canvas.addEventListener("pointercancel", () => (down = null));
@@ -667,6 +706,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     if (id !== zoneId) {
       zoneId = id;
       opts.onZoneChange(id);
+      if (id) actors.enterZone(id);
       // Walking in by click: swing the camera round to face the zone's props. Never while the
       // keys steer, since they move relative to the camera.
       const zone = id && target ? opts.zones.find((z) => z.id === id) : undefined;
@@ -733,6 +773,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
 
     character.faceToward(facing, acc);
     character.update(acc, speedNow);
+    actors.update(acc, pos, zoneId);
     acc = 0;
     lastDraw = now;
     needsDraw = false;
@@ -745,7 +786,13 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
 
     const zonesOut: Record<string, { x: number; y: number } | null> = {};
     for (const z of opts.zones) zonesOut[z.id] = project(z.center[0], LABEL_Y, z.center[1]);
-    opts.onOverlay({ zones: zonesOut, player: project(pos.x, HEAD_Y, pos.z) });
+    const people = actors.overlay((p) => project(p.x, p.y, p.z));
+    opts.onOverlay({
+      zones: zonesOut,
+      player: project(pos.x, HEAD_Y, pos.z),
+      podium: people.podium,
+      npcs: people.npcs,
+    });
     kick();
   }
   resize();
@@ -776,6 +823,12 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       needsDraw = true;
       kick();
     },
+    setPodium(figures) {
+      if (disposed) return;
+      actors.setFigures(figures);
+      needsDraw = true;
+      kick();
+    },
     focus() {
       canvas.focus({ preventScroll: true });
     },
@@ -789,11 +842,13 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       document.removeEventListener("visibilitychange", onVisibility);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       ro?.disconnect();
       io?.disconnect();
       controls.dispose();
       character.dispose();
+      actors.dispose();
       props.forEach((p) => p.dispose());
       if (statueResources) {
         statueResources.materials.forEach((m) => m.dispose());
