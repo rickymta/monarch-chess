@@ -223,6 +223,10 @@ func (s *Service) Login(ctx context.Context, req *connect.Request[monarchv1.Logi
 	if err != nil {
 		return nil, apperr.FromDB(err)
 	}
+	if user.DeletedAt.Valid {
+		DummyCheck(req.Msg.Password) // a soft-deleted account looks unknown
+		return nil, bad()
+	}
 	if !user.PasswordHash.Valid {
 		DummyCheck(req.Msg.Password) // e.g. Google-only account
 		return nil, bad()
@@ -339,6 +343,9 @@ func (s *Service) RequestPasswordReset(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, apperr.FromDB(err)
 	}
+	if user.DeletedAt.Valid {
+		return res, nil // same answer as an unknown email
+	}
 	var raw string
 	err = s.withTx(ctx, func(q *store.Queries) (err error) {
 		raw, err = s.issueToken(ctx, q, user.ID.Bytes, purposeReset, resetTTL)
@@ -368,6 +375,11 @@ func (s *Service) ResetPassword(ctx context.Context, req *connect.Request[monarc
 		})
 		if err != nil {
 			return err
+		}
+		if u, err := q.GetUserByID(ctx, uid); err != nil {
+			return err
+		} else if u.DeletedAt.Valid {
+			return pgx.ErrNoRows // a deleted account cannot be reset
 		}
 		resetUser = uid
 		if err := q.SetUserPassword(ctx, store.SetUserPasswordParams{

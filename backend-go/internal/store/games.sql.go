@@ -888,7 +888,7 @@ func (q *Queries) LockGameByID(ctx context.Context, id pgtype.UUID) (Game, error
 }
 
 const lockUserRow = `-- name: LockUserRow :one
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp FROM users WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at FROM users WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) LockUserRow(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -912,6 +912,7 @@ func (q *Queries) LockUserRow(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.UpdatedAt,
 		&i.CurrentGameID,
 		&i.Xp,
+		&i.DeletedAt,
 	)
 	return i, err
 }

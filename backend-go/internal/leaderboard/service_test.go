@@ -231,3 +231,17 @@ func TestActiveSeasonCached(t *testing.T) {
 		t.Fatalf("after TTL season = %q, want 2090-02", r.SeasonId)
 	}
 }
+
+func TestLeaderboardHidesDeletedUsers(t *testing.T) {
+	a := start(t)
+	day := 24 * time.Hour
+	addRating(t, a, addUser(t, a, "alive"), 1500, 12, t0.Add(-day))
+	gone := addUser(t, a, "gone")
+	addRating(t, a, gone, 1700, 20, t0.Add(-day))
+	exec(t, a, `UPDATE users SET deleted_at = $2 WHERE id = $1`, gone, t0)
+
+	res := get(t, a.Guest().Leaderboard, blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_ELO))
+	if got, want := names(res), []string{"alive"}; !eq(got, want) {
+		t.Fatalf("elo entries = %v, want %v", got, want)
+	}
+}

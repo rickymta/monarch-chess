@@ -60,6 +60,12 @@ const (
 	// AdminUserServiceSetUserRoleProcedure is the fully-qualified name of the AdminUserService's
 	// SetUserRole RPC.
 	AdminUserServiceSetUserRoleProcedure = "/monarch.v1.AdminUserService/SetUserRole"
+	// AdminUserServiceDeleteUserProcedure is the fully-qualified name of the AdminUserService's
+	// DeleteUser RPC.
+	AdminUserServiceDeleteUserProcedure = "/monarch.v1.AdminUserService/DeleteUser"
+	// AdminUserServiceRestoreUserProcedure is the fully-qualified name of the AdminUserService's
+	// RestoreUser RPC.
+	AdminUserServiceRestoreUserProcedure = "/monarch.v1.AdminUserService/RestoreUser"
 )
 
 // AdminUserServiceClient is a client for the monarch.v1.AdminUserService service.
@@ -73,6 +79,9 @@ type AdminUserServiceClient interface {
 	ResetRating(context.Context, *connect.Request[v1.ResetRatingRequest]) (*connect.Response[v1.ResetRatingResponse], error)
 	VerifyUserEmail(context.Context, *connect.Request[v1.VerifyUserEmailRequest]) (*connect.Response[v1.VerifyUserEmailResponse], error)
 	SetUserRole(context.Context, *connect.Request[v1.SetUserRoleRequest]) (*connect.Response[v1.SetUserRoleResponse], error)
+	// Soft delete: hides the account from the public side and ends its sessions.
+	DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error)
+	RestoreUser(context.Context, *connect.Request[v1.RestoreUserRequest]) (*connect.Response[v1.RestoreUserResponse], error)
 }
 
 // NewAdminUserServiceClient constructs a client for the monarch.v1.AdminUserService service. By
@@ -140,6 +149,18 @@ func NewAdminUserServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(adminUserServiceMethods.ByName("SetUserRole")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteUser: connect.NewClient[v1.DeleteUserRequest, v1.DeleteUserResponse](
+			httpClient,
+			baseURL+AdminUserServiceDeleteUserProcedure,
+			connect.WithSchema(adminUserServiceMethods.ByName("DeleteUser")),
+			connect.WithClientOptions(opts...),
+		),
+		restoreUser: connect.NewClient[v1.RestoreUserRequest, v1.RestoreUserResponse](
+			httpClient,
+			baseURL+AdminUserServiceRestoreUserProcedure,
+			connect.WithSchema(adminUserServiceMethods.ByName("RestoreUser")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -154,6 +175,8 @@ type adminUserServiceClient struct {
 	resetRating        *connect.Client[v1.ResetRatingRequest, v1.ResetRatingResponse]
 	verifyUserEmail    *connect.Client[v1.VerifyUserEmailRequest, v1.VerifyUserEmailResponse]
 	setUserRole        *connect.Client[v1.SetUserRoleRequest, v1.SetUserRoleResponse]
+	deleteUser         *connect.Client[v1.DeleteUserRequest, v1.DeleteUserResponse]
+	restoreUser        *connect.Client[v1.RestoreUserRequest, v1.RestoreUserResponse]
 }
 
 // ListUsers calls monarch.v1.AdminUserService.ListUsers.
@@ -201,6 +224,16 @@ func (c *adminUserServiceClient) SetUserRole(ctx context.Context, req *connect.R
 	return c.setUserRole.CallUnary(ctx, req)
 }
 
+// DeleteUser calls monarch.v1.AdminUserService.DeleteUser.
+func (c *adminUserServiceClient) DeleteUser(ctx context.Context, req *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error) {
+	return c.deleteUser.CallUnary(ctx, req)
+}
+
+// RestoreUser calls monarch.v1.AdminUserService.RestoreUser.
+func (c *adminUserServiceClient) RestoreUser(ctx context.Context, req *connect.Request[v1.RestoreUserRequest]) (*connect.Response[v1.RestoreUserResponse], error) {
+	return c.restoreUser.CallUnary(ctx, req)
+}
+
 // AdminUserServiceHandler is an implementation of the monarch.v1.AdminUserService service.
 type AdminUserServiceHandler interface {
 	ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error)
@@ -212,6 +245,9 @@ type AdminUserServiceHandler interface {
 	ResetRating(context.Context, *connect.Request[v1.ResetRatingRequest]) (*connect.Response[v1.ResetRatingResponse], error)
 	VerifyUserEmail(context.Context, *connect.Request[v1.VerifyUserEmailRequest]) (*connect.Response[v1.VerifyUserEmailResponse], error)
 	SetUserRole(context.Context, *connect.Request[v1.SetUserRoleRequest]) (*connect.Response[v1.SetUserRoleResponse], error)
+	// Soft delete: hides the account from the public side and ends its sessions.
+	DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error)
+	RestoreUser(context.Context, *connect.Request[v1.RestoreUserRequest]) (*connect.Response[v1.RestoreUserResponse], error)
 }
 
 // NewAdminUserServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -275,6 +311,18 @@ func NewAdminUserServiceHandler(svc AdminUserServiceHandler, opts ...connect.Han
 		connect.WithSchema(adminUserServiceMethods.ByName("SetUserRole")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminUserServiceDeleteUserHandler := connect.NewUnaryHandler(
+		AdminUserServiceDeleteUserProcedure,
+		svc.DeleteUser,
+		connect.WithSchema(adminUserServiceMethods.ByName("DeleteUser")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminUserServiceRestoreUserHandler := connect.NewUnaryHandler(
+		AdminUserServiceRestoreUserProcedure,
+		svc.RestoreUser,
+		connect.WithSchema(adminUserServiceMethods.ByName("RestoreUser")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/monarch.v1.AdminUserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminUserServiceListUsersProcedure:
@@ -295,6 +343,10 @@ func NewAdminUserServiceHandler(svc AdminUserServiceHandler, opts ...connect.Han
 			adminUserServiceVerifyUserEmailHandler.ServeHTTP(w, r)
 		case AdminUserServiceSetUserRoleProcedure:
 			adminUserServiceSetUserRoleHandler.ServeHTTP(w, r)
+		case AdminUserServiceDeleteUserProcedure:
+			adminUserServiceDeleteUserHandler.ServeHTTP(w, r)
+		case AdminUserServiceRestoreUserProcedure:
+			adminUserServiceRestoreUserHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -338,4 +390,12 @@ func (UnimplementedAdminUserServiceHandler) VerifyUserEmail(context.Context, *co
 
 func (UnimplementedAdminUserServiceHandler) SetUserRole(context.Context, *connect.Request[v1.SetUserRoleRequest]) (*connect.Response[v1.SetUserRoleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AdminUserService.SetUserRole is not implemented"))
+}
+
+func (UnimplementedAdminUserServiceHandler) DeleteUser(context.Context, *connect.Request[v1.DeleteUserRequest]) (*connect.Response[v1.DeleteUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AdminUserService.DeleteUser is not implemented"))
+}
+
+func (UnimplementedAdminUserServiceHandler) RestoreUser(context.Context, *connect.Request[v1.RestoreUserRequest]) (*connect.Response[v1.RestoreUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monarch.v1.AdminUserService.RestoreUser is not implemented"))
 }

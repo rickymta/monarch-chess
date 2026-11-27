@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/account"
 	"monarch/backend/internal/apperr"
 	pts "monarch/backend/internal/points"
 	"monarch/backend/internal/testenv"
@@ -418,5 +419,26 @@ func TestAnnulBeforeLateFinishRow(t *testing.T) {
 				t.Fatalf("phantom ProgressionUpdated: %v", e)
 			}
 		}
+	}
+}
+
+// A soft-deleted player shows up as "Tài khoản đã xoá" in their old games.
+func TestDeletedPlayerNameMasked(t *testing.T) {
+	api, _ := start(t)
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	foolsMate(t, w, b, id)
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, w.ID); err != nil {
+		t.Fatal(err)
+	}
+	res, err := b.Game.GetGame(context.Background(), connect.NewRequest(&monarchv1.GetGameRequest{GameId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := res.Msg.Game
+	if g.White.DisplayName != account.DeletedName || g.White.Id != w.ID.String() {
+		t.Fatalf("white = %v", g.White)
+	}
+	if g.Black.DisplayName == account.DeletedName {
+		t.Fatal("live player must keep their name")
 	}
 }

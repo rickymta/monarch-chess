@@ -533,3 +533,109 @@ func (s *UserService) SetUserRole(ctx context.Context, req *connect.Request[mona
 	}
 	return connect.NewResponse(&monarchv1.SetUserRoleResponse{User: out}), nil
 }
+
+type deletedState struct {
+	DeletedAt *string `json:"deleted_at"`
+}
+
+func deletedStateOf(u store.User) deletedState {
+	if !u.DeletedAt.Valid {
+		return deletedState{}
+	}
+	v := u.DeletedAt.Time.UTC().Format(time.RFC3339)
+	return deletedState{DeletedAt: &v}
+}
+
+// DeleteUser soft-deletes an account: it is hidden from the public side,
+// cannot sign in, loses every session and socket and leaves the matchmaking
+// queue. Same hierarchy as banning: not yourself, only a strictly lower role.
+func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monarchv1.DeleteUserRequest]) (*connect.Response[monarchv1.DeleteUserResponse], error) {
+	p, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	now := s.d.Now()
+	var (
+		out    *monarchv1.AdminUser
+		target uuid.UUID
+	)
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		u, err := s.lockTarget(ctx, q, m.UserId)
+		if err != nil {
+			return err
+		}
+		if err := canActOn(p, u); err != nil {
+			return err
+		}
+		if u.DeletedAt.Valid {
+			return apperr.New(connect.CodeFailedPrecondition, apperr.MsgAlreadyDeleted)
+		}
+		target = u.ID.Bytes
+		if err := q.SoftDeleteUser(ctx, store.SoftDeleteUserParams{ID: u.ID, Now: tsPG(now)}); err != nil {
+			return err
+		}
+		if _, err := q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now), Now: tsPG(now)}); err != nil {
+			return err
+		}
+		after := deletedStateOf(store.User{DeletedAt: tsPG(now)})
+		if err := audit.Record(ctx, q, now, audit.Entry{
+			Action: audit.ActionUserDelete, TargetType: audit.TargetUser, TargetID: m.UserId,
+			Before: deletedStateOf(u), After: after, Reason: m.Reason,
+		}); err != nil {
+			return err
+		}
+		out, err = s.view(ctx, q, u.ID, now)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.disconnect(ctx, target)
+	if s.d.Queue != nil {
+		s.afterCommit(ctx, "leave queue", func(c context.Context) error {
+			_, err := s.d.Queue.Leave(c, target)
+			return err
+		})
+	}
+	return connect.NewResponse(&monarchv1.DeleteUserResponse{User: out}), nil
+}
+
+// RestoreUser undoes a soft delete. Sessions ended by the delete stay ended:
+// the user signs in again.
+func (s *UserService) RestoreUser(ctx context.Context, req *connect.Request[monarchv1.RestoreUserRequest]) (*connect.Response[monarchv1.RestoreUserResponse], error) {
+	p, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	now := s.d.Now()
+	var out *monarchv1.AdminUser
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		u, err := s.lockTarget(ctx, q, m.UserId)
+		if err != nil {
+			return err
+		}
+		if err := canActOn(p, u); err != nil {
+			return err
+		}
+		if !u.DeletedAt.Valid {
+			return apperr.New(connect.CodeFailedPrecondition, apperr.MsgNotDeleted)
+		}
+		if err := q.RestoreDeletedUser(ctx, store.RestoreDeletedUserParams{ID: u.ID, Now: tsPG(now)}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, q, now, audit.Entry{
+			Action: audit.ActionUserRestore, TargetType: audit.TargetUser, TargetID: m.UserId,
+			Before: deletedStateOf(u), After: deletedState{}, Reason: m.Reason,
+		}); err != nil {
+			return err
+		}
+		out, err = s.view(ctx, q, u.ID, now)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&monarchv1.RestoreUserResponse{User: out}), nil
+}

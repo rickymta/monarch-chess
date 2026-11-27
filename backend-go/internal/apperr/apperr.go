@@ -71,6 +71,8 @@ const (
 	MsgStatsRange      = "Khoảng thời gian không hợp lệ (tối đa 366 ngày)."
 	MsgBalanceNegative = "Số dư không đủ để trừ."
 	MsgLastAdmin       = "Không thể hạ vai trò của admin cuối cùng."
+	MsgAlreadyDeleted  = "Tài khoản này đã bị xoá."
+	MsgNotDeleted      = "Tài khoản này chưa bị xoá."
 
 	// MsgSettingInvalidFmt rejects a settings update; the argument is the key.
 	MsgSettingInvalidFmt = "Cài đặt %q không hợp lệ."

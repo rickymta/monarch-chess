@@ -20,6 +20,9 @@ service AdminUserService {
   rpc ResetRating(ResetRatingRequest) returns (ResetRatingResponse);
   rpc VerifyUserEmail(VerifyUserEmailRequest) returns (VerifyUserEmailResponse);
   rpc SetUserRole(SetUserRoleRequest) returns (SetUserRoleResponse);
+  // Soft delete: hides the account from the public side and ends its sessions.
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+  rpc RestoreUser(RestoreUserRequest) returns (RestoreUserResponse);
 }
 
 message AdminUser {
@@ -34,6 +37,8 @@ message AdminUser {
   int64 xp = 9;
   uint32 level = 10;
   google.protobuf.Timestamp last_seen_at = 11;
+  // Set while the account is soft-deleted.
+  google.protobuf.Timestamp deleted_at = 12;
 }
 
 message AdminSession {
@@ -64,6 +69,8 @@ message ListUsersRequest {
   string query = 2 [(buf.validate.field).string.max_len = 64];
   Role role = 3 [(buf.validate.field).enum.defined_only = true];
   bool banned_only = 4;
+  // Only soft-deleted accounts. Deleted accounts are listed either way.
+  bool deleted_only = 5;
 }
 
 message ListUsersResponse {
@@ -173,5 +180,29 @@ message SetUserRoleRequest {
 }
 
 message SetUserRoleResponse {
+  AdminUser user = 1;
+}
+
+message DeleteUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message DeleteUserResponse {
+  AdminUser user = 1;
+}
+
+message RestoreUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message RestoreUserResponse {
   AdminUser user = 1;
 }

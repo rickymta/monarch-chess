@@ -32,6 +32,8 @@ var Procedures = map[string]principal.Role{
 	monarchv1connect.AdminUserServiceResetRatingProcedure:        principal.RoleAdmin,
 	monarchv1connect.AdminUserServiceVerifyUserEmailProcedure:    principal.RoleAdmin,
 	monarchv1connect.AdminUserServiceSetUserRoleProcedure:        principal.RoleAdmin,
+	monarchv1connect.AdminUserServiceDeleteUserProcedure:         principal.RoleAdmin,
+	monarchv1connect.AdminUserServiceRestoreUserProcedure:        principal.RoleAdmin,
 
 	monarchv1connect.AdminGameServiceListGamesProcedure: principal.RoleModerator,
 	monarchv1connect.AdminGameServiceGetGameProcedure:   principal.RoleModerator,
