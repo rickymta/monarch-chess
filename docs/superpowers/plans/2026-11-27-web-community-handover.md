@@ -1,54 +1,157 @@
 # Bàn giao: nối app người chơi vào API giai đoạn 3 (web-community)
 
-> Cập nhật 2026-11-27: **dừng giữa chừng** theo yêu cầu chủ dự án (chuyển sang máy khác). Đã xong 5/11 task, Task 6 đang dở. Chưa push, chưa merge.
+> Cập nhật 2026-11-27 (phiên thứ hai): **đã xong cả 11 task**. Mỗi task qua review của Opus, cả nhánh qua một lượt review cuối, và đã chơi thử trên stack Docker riêng. Chưa push, chưa merge (phiên gốc sẽ merge vào `develop`).
 
 ## Vị trí
-- Worktree `.claude/worktrees/web-community-b4597c`, branch `feature/quandh/web_community`, tách từ `develop` @ `8e5a8eb`.
-- Kế hoạch (chủ dự án đã duyệt, theo mặc định): [`2026-11-27-web-community.md`](2026-11-27-web-community.md). Mục "Trả lời của chủ dự án" ở cuối kế hoạch ghi các câu trả lời (điều hướng, quyền báo cáo, thẻ xếp hạng ở sảnh).
-- Cách làm: `superpowers:subagent-driven-development`. Sonnet viết code từng task, Opus review từng task (spec + chất lượng), vòng sửa resume đúng implementer, sau đó Opus re-review phạm vi hẹp. Cuối cùng là một lượt Opus review cả nhánh.
-- Không push `openai`; push `origin` và merge `develop` phải hỏi chủ dự án. Không sửa `frontend/apps/admin/**` (phiên phase4-admin đang làm).
+- Worktree `.claude/worktrees/web-community-b4597c`, branch `feature/quandh/web_community`, tách từ `develop` @ `8e5a8eb`. HEAD: xem `git log -1` (commit tài liệu này nằm trên `da35f13`).
+- Kế hoạch (chủ dự án đã duyệt, theo mặc định): [`2026-11-27-web-community.md`](2026-11-27-web-community.md). Mục "Trả lời của chủ dự án" ở cuối kế hoạch ghi các câu trả lời về điều hướng, quyền báo cáo và thẻ xếp hạng ở sảnh.
+- Cách làm: subagent-driven development, Sonnet viết code từng task, Opus review từng task (spec rồi chất lượng), vòng sửa giao lại đúng implementer, sau đó Opus re-review phạm vi hẹp. Phiên thứ hai không có skill `superpowers:subagent-driven-development` trên máy nên chạy tay đúng quy trình đó từ ledger trong `.superpowers/sdd/2026-11-27-web-community/` (thư mục bị git-ignore; ledger chép ở phụ lục).
+- Không push `openai`; push `origin` và merge `develop` phải hỏi chủ dự án. Không sửa `frontend/apps/admin/**`.
 
-## Task đã xong (đều qua review)
+## Các task
 | Task | Nội dung | Commit | Review |
 |---|---|---|---|
-| 1 | Backend `Game.outcome` (Elo, điểm, XP, rank đã lưu), đọc từ các bảng sẵn có, không migration. File mới `internal/game/results.go`, `db/queries/game_results.sql` | `79dbbc0` | sạch ngay lượt đầu |
-| 2 | Backend `GetPublicProfile` điền `ratings` (mặc định 1200) và `games_played` (ván đã kết thúc) | `bf82ecd` | sạch ngay lượt đầu |
-| 3 | Web: socket khách theo nhu cầu (`useGuestRealtime`), `useConnectionId`, `useServerEvent`; `Hello.guest` khi đang đăng nhập ⇒ mất phiên. Vòng đời socket tách sang `src/realtime/socket.ts` | `7b54b31`, `a334625` | 1 vòng sửa (tách file + test vòng đời) |
-| 4 | Web: banner và bảo trì (`src/system/*`), khoá Tạo phòng/Vào phòng khi bảo trì, menu avatar đóng bằng Escape/bấm ngoài | `e4a5b66`, `e7ac887` | 1 vòng sửa (xem phán quyết Task 4) |
-| 5 | Web: ghép trận (`src/matchmaking/*`): thẻ ở sảnh (đầu trang, full width), chỉ báo ở thanh trên, tự chuyển vào ván; `src/game/preset-grid.tsx` dùng chung | `eef5ac0`, `351a97a` | 1 vòng sửa (đọc lại hàng đợi khi kết nối lại) |
-
-Test sau Task 5: Go `./internal/game/ ./internal/progression/ ./internal/account/` qua; web 211 test qua, typecheck và lint sạch (theo báo cáo implementer).
-
-## Task đang dở: Task 6 (bảng xếp hạng)
-- Commit WIP `455c31d`: có `frontend/apps/web/src/components/ui/tabs.tsx` (81 dòng), `tabs.test.tsx`, `pages/leaderboard.test.tsx` (đang ở bước RED). **Test bảng xếp hạng đang hỏng** cho tới khi làm xong task.
-- Chưa có: `pages/leaderboard.tsx`, `components/leaderboard-preview.tsx`; route `/bang-xep-hang` (dưới `layoutRoute`, không guard) và chuyển `/nguoi-choi/$id` ra khỏi `authedRoute` trong `router.tsx`; điều hướng (desktop: Sảnh, Xếp hạng, Cửa hàng, Bộ sưu tập, Lịch sử; thanh dưới điện thoại: Sảnh, Xếp hạng, Cửa hàng, Lịch sử, "Bộ sưu tập" vào menu avatar); cửa hàng dùng `Tabs`; thay ô "Bảng xếp hạng" ở sảnh bằng `LeaderboardPreview`; hồ sơ công khai chạy được khi là khách.
-- Implementer bị dừng giữa chừng: cần kiểm `tabs.tsx` và hai file test có khớp brief (Task 6 trong kế hoạch) trước khi viết tiếp, rồi qua review như các task khác.
-
-## Còn lại
-Task 6 (dở), 7 (chế độ khán giả trên `/van/$id`), 8 (trang `/xem` + thẻ ván live ở sảnh, xoá hẳn "Sắp có"), 9 (báo cáo người chơi + bẫy focus cho Dialog), 10 (màn kết quả/lịch sử/hồ sơ đọc `outcome`), 11 (chốt: `make test`, `pnpm -r typecheck`, `pnpm lint`, build web, chơi thử trên stack Docker riêng `-p monarch-wc` với port khác, cập nhật handover web + spec). Sau đó review cả nhánh bằng Opus, xử lý các minor đang park, báo HEAD. Không tự merge.
+| 1 | Backend `Game.outcome` (Elo, điểm, XP, rank đã lưu), đọc từ các bảng sẵn có, không migration | `79dbbc0` | sạch ngay lượt đầu |
+| 2 | Backend `GetPublicProfile` điền `ratings` (mặc định 1200) và `games_played` | `bf82ecd` | sạch ngay lượt đầu |
+| 3 | Socket khách theo nhu cầu, `useConnectionId`, `useServerEvent`; `Hello.guest` khi đang đăng nhập ⇒ mất phiên; tách `src/realtime/socket.ts` | `7b54b31`, `a334625` | 1 vòng sửa |
+| 4 | Banner và bảo trì (`src/system/*`), khoá Tạo phòng/Vào phòng khi bảo trì, menu avatar đóng bằng Escape/bấm ngoài | `e4a5b66`, `e7ac887` | 1 vòng sửa |
+| 5 | Ghép trận (`src/matchmaking/*`), chỉ báo ở thanh trên, tự chuyển vào ván | `eef5ac0`, `351a97a` | 1 vòng sửa |
+| 6 | Bảng xếp hạng `/bang-xep-hang` (Elo / rank mùa × Bullet/Blitz/Rapid, URL giữ trạng thái), `Tabs` dùng chung, cửa hàng dùng `Tabs`, `LeaderboardPreview` ở sảnh, `/nguoi-choi/$id` công khai, điều hướng mới | `455c31d`, `112b9fc` | sạch ngay lượt đầu |
+| 7 | Chế độ khán giả trên `/van/$id` (cả khách): `useWatchGame`, `SpectatorPanel`, "Không tìm thấy ván" | `b643a9a`, `6cc9afa`, `2a6eb45` | 2 vòng sửa |
+| 8 | Trang `/xem` + `LivePreview` ở sảnh, xoá hẳn "Sắp có", link khách ở trang đăng nhập; kẹp `trang` của bảng xếp hạng, test thứ tự điều hướng | `8c5dc38` | sạch ngay lượt đầu |
+| 9 | Báo cáo người chơi (`src/report/*`) từ hồ sơ công khai và thanh đối thủ; `Dialog` bẫy focus | `e33b242`, `57d6095`, `6f01cc6` | 1 vòng sửa + chỉnh test |
+| 10 | Màn kết quả, lịch sử, khán giả, hồ sơ đọc `Game.outcome` (`resultFigures`) | `59423c4` | sạch ngay lượt đầu |
+| Review cả nhánh | 3 việc FIX-NOW: trang `/xem` kẹt ở trang rỗng khi danh sách co lại; `seen` của MatchWatcher theo user; invalidate GetMe sau khi xoá hàng đợi | `da35f13` | re-review hẹp |
+| 11 | Kiểm thử, chơi thử, tài liệu | commit tài liệu này | — |
 
 ## Phán quyết đã ghi
-- **Task 3:** bỏ qua bước RED chỉ là lỗi quy trình, không làm lại được; các implementer sau được nhắc chạy RED thật. Việc tách `socket.ts` phải kèm test vòng đời (nhu cầu về 0 khi provider còn mount, StrictMode chỉ một socket, khách → đăng nhập).
-- **Task 4 (lỗi trong kế hoạch):** backend còn phát `Announcement` chỉ có message trên topic `system` (`progression/rollover.go:225`, "Mùa X đã bắt đầu."). Vì vậy: `Announcement` có `maintenance=true` hoặc `banner` khác rỗng mới coi là snapshot của Controller (`cancelQueries` rồi `setQueryData`); loại còn lại không ghi vào cache mà invalidate `GetSystemStatus` ngay và thêm một lần sau 6 giây (cache settings phía server trễ tối đa 5 giây khi đổi bằng CLI), và hiện toast nếu message khác thông điệp bảo trì khi đang không bảo trì. Thêm `refetchInterval: 30_000` để khách không bị cũ quá 30 giây. Dải bảo trì tách câu có dấu chấm.
-- **Task 5:** khi socket kết nối lại (connection id mới sau một id trước đó) thì invalidate `GetMe`; nếu GetMe chuyển từ đang chờ sang có `activeGameId` mới thì vào ván. Gộp các minor: invalidate GetMe sau khi `JoinQueue` thành công; giữ `joinedAt` cũ khi lệch < 1500 ms để đồng hồ chờ không lùi; reset số người trong hàng khi đổi user; thẻ ghép trận full width.
+- **Task 3:** bỏ qua bước RED chỉ là lỗi quy trình. Việc tách `socket.ts` phải kèm test vòng đời.
+- **Task 4 (lỗi trong kế hoạch):** backend còn phát `Announcement` chỉ có message trên topic `system` (`progression/rollover.go:225`). Chỉ `Announcement` có `maintenance=true` hoặc `banner` khác rỗng mới là snapshot của Controller; loại còn lại invalidate `GetSystemStatus` ngay và sau 6 giây, kèm toast nếu là thông điệp khác. `refetchInterval: 30_000`.
+- **Task 5:** socket kết nối lại thì invalidate `GetMe`; giữ `joinedAt` cũ khi lệch < 1500 ms.
+- **Task 6:** dồn hai minor (kẹp `trang`, test thứ tự điều hướng) sang Task 8 vì Task 8 sửa điều hướng.
+- **Task 7:**
+  - watch/unwatch đi qua một chuỗi promise theo (ván, kết nối), trạng thái trong `WeakMap` theo transport, unwatch hoãn để StrictMode không bỏ đăng ký người xem đã đăng nhập;
+  - trang ván chờ GetMe xong mới hiện UI người chơi;
+  - `useMe` dùng `retryOnMount: false`: một GetMe lỗi không còn bị gọi lại liên tục mỗi khi có observer mới mount (trước đó đo được 411 lần trong 600 ms). Login/đăng ký/xác minh dùng `invalidateQueries()`, đăng xuất dùng `resetQueries`, `requireAuth`/`useRefetchMe` dùng `fetchQuery`, nên vẫn làm mới đúng.
+- **Task 9:**
+  - `Dialog` giữ ngăn xếp hộp thoại đang mở, chỉ hộp trên cùng xử lý Tab/Escape/focus;
+  - có chốt `focusin` cho nhóm radio;
+  - `data-autofocus` dùng cho hộp xác nhận đầu hàng, để focus vào "Tiếp tục chơi" thay vì nút không hoàn tác được;
+  - hồ sơ công khai dùng `isGuest`;
+  - controller tự chỉnh 2 test (phạm vi thanh đối thủ; nút mở bị gỡ khi hộp đang mở) và fallback focus.
 
-## Finding đang park (để lượt review cả nhánh phân loại)
-- **T1:** thiếu test ván hòa và ván bị annul; comment proto nên nói rank bằng 0 khi ván không đổi rank mùa; `results_test.go:132` dùng `proto.Equal`; vòng lặp thừa `results.go:44-47`.
-- **T2:** chưa test ván giao hữu được đếm và ván huỷ không được đếm trong `games_played`; slice `want` lặp; chưa assert hồ sơ người thua.
-- **T3:** chưa test fallback `onAuthLost` mặc định với `Hello.guest`; cleanup `update()` ghi owner cũ; JSDoc `onEvent` trong `socket.ts` tự mâu thuẫn.
-- **T4:** banner A → "" → A vẫn bị ẩn; chưa test việc ẩn banner còn giữ sau khi remount; các test khác thiếu stub `SystemService` mặc định; menu avatar nên dùng `pointerdown` và trả focus khi Escape; điều kiện toast nên là `cached?.maintenance === false`; xoá timer 6 giây khi có snapshot mới.
-- **T5:** `seen` trong `match-watcher.tsx` không reset khi đổi user (user sau có ván dở sẽ bị toast "Đã tìm được đối thủ!" và chuyển trang — nên sửa); nên `cancelQueries(me)` ở nhánh xoá hàng đợi; luật "đang chờ → có ván mới" cũng toast với ván không phải ghép trận; toast bảo trì đọc giá trị lúc render; lỗi rời hàng từ chỉ báo bị nuốt, `pending` không dùng chung; `label()` sai với thể thức không tròn phút; còn thiếu vài test (khoá nút khi có ván dở/bảo trì, lỗi `JoinQueue`, toast tìm được trận).
+## Đã kiểm tra
+- `make gen` không làm đổi file nào.
+- `make test`, `pnpm -r typecheck`, `pnpm lint`, `pnpm --filter @monarch/web build` đều qua (chi tiết ở mục "Kết quả lệnh cuối").
+- **Chơi thử trên stack riêng** `docker compose -p monarch-wc -f deploy/compose.dev.yaml -f <override>`:
+  - Override đổi port: Postgres 15432, Redis 16379, Mailpit 11025/18025, API 18080/19090 (dùng `ports: !override`).
+  - `PUBLIC_ORIGINS` gồm `localhost`, `127.0.0.1` và `[::1]` ở cổng 15173. Web chạy bằng vite trên host: `VITE_API_PROXY=http://localhost:18080 vite --port 15173`.
+  - Hai phiên cookie là `localhost` và `127.0.0.1`; khách là `[::1]`.
+  - Tài khoản test tạo bằng `Register`, sau đó đặt `email_verified_at` trực tiếp trong DB của stack riêng.
+  - Không đụng `monarch-dev`.
+  - Kết quả: tất cả đều qua.
+    - Khách:
+      - `/xem` hiện cả danh sách lẫn trạng thái rỗng;
+      - `/bang-xep-hang` hiện trạng thái rỗng;
+      - trang đăng nhập có link cho khách.
+    - Ghép trận 3+0 và 5+0:
+      - một người đã sang cửa hàng thì chỉ báo "Đang tìm trận" vẫn hiện;
+      - cả hai được đưa vào cùng một ván;
+      - nút Báo cáo chỉ có trên thanh đối thủ.
+    - Khách xem ván:
+      - thấy "Đang xem trực tiếp" và nước đi tới ngay;
+      - tải lại vẫn xem tiếp;
+      - hết ván thấy "Đen thắng · chiếu hết" và Elo ±20 hai bên.
+    - Số liệu sau khi tải lại trang ván:
+      - người thắng thấy Elo +20, Điểm +10, XP +30, Hạng mùa +20 (Tốt);
+      - người thua thấy Elo −20, XP +10.
+    - Lịch sử, bảng xếp hạng, hồ sơ:
+      - lịch sử hiện +20;
+      - bảng xếp hạng mùa có cả hai người;
+      - hồ sơ công khai hiện Elo theo thể thức và "Số ván: 1".
+    - Báo cáo:
+      - từ hồ sơ và từ trang ván, bộ đếm "24/1000";
+      - gửi xong có toast thành công.
+    - Bảo trì và banner:
+      - bật bảo trì khi đang chờ thì hàng đợi bị huỷ, dải bảo trì có thông điệp, các nút bị khoá; trễ khoảng 5–10 giây do cache cài đặt phía server;
+      - tắt thì dải mất;
+      - banner hiện.
+    - Khách mở `/van/<id không có>` thấy "Không tìm thấy ván này…" và link `/xem`.
+  - Bẫy gặp khi chơi thử:
+    - ván bị huỷ nếu không ai đi nước đầu trong 30 giây (luật server);
+    - cùng một cặp vừa gặp nhau thì bị chặn ghép lại một lúc (khoá `mm:pair:<a>:<b>` trong Redis, tính năng backend), muốn ghép ngay thì xoá khoá đó;
+    - công cụ trình duyệt chỉ click được ở tab đang hiện.
 
-## Bước tiếp theo cho phiên mới
-1. Đọc kế hoạch, file này và `global-constraints` (mục Global Constraints + "Trả lời của chủ dự án" trong kế hoạch).
-2. Chạy lại `superpowers:subagent-driven-development`, tạo ledger mới trong `.superpowers/sdd/` (thư mục này bị git-ignore, ledger cũ chép ở dưới), bắt đầu từ Task 6 với BASE `455c31d`.
-3. Chơi thử cần stack riêng; stack `monarch-dev` của chủ dự án không được `make dev`/`make dev-down`. API cần `PUBLIC_ORIGINS` chứa origin của web khi chạy ở cổng khác.
-4. Ghi chú phối hợp với phase4-admin: web-community thêm `Game.outcome = 21` và `message GameOutcome` trong `common.proto`, không có migration.
+## Ghi chú khi merge vào `develop` (b7d7860)
+`git merge-tree --write-tree HEAD develop` báo 3 file xung đột. Phần còn lại tự merge được, kể cả `board-view.tsx`. develop không đổi gì trong `backend-go`/`proto`.
+1. `frontend/apps/web/src/components/layout.tsx`:
+   - Giữ `className="app-shell …"` của develop, và giữ `<SystemEvents />`, `<MatchWatcher />` của nhánh này ngay sau nó.
+   - Ở dải banner, dùng `<div ref={bannersRef} className="app-banners">` với `<SystemBanner />`.
+   - Bỏ khối `{announcement && …}` của develop vì `useAnnouncement` đã bị xoá ở Task 4.
+2. `frontend/apps/web/src/game/game-page.tsx`:
+   - Hunk 1: giữ cả `useRoomFullscreen()` lẫn `useMe()` (có `isLoading`, `isGuest`), `useWatchGame`, `isNotFound`. Mọi hook phải đứng trước các lệnh return sớm.
+   - Hunk 2: dùng `</aside>` của develop và **giữ điều kiện `myColor !== Color.UNSPECIFIED`** cho `ResultDialog`. Bỏ điều kiện này thì khách và khán giả thấy hộp kết quả của người chơi, và test Task 7 hỏng.
+3. `frontend/apps/web/src/game/game-page.test.tsx`: giữ cả hai khối test, khối khán giả của nhánh này trước, test toàn màn hình của develop sau.
+- `BoardView` của develop gọi `useMe()` và `useRoomDisplay("")` cho khách. Khi đó `listCatalog` bị tắt và picker không hiện, nên khách vẫn xem được. Với `retryOnMount: false`, observer `useMe` thêm vào không gây vòng lặp.
+- Sau khi gỡ xung đột: `pnpm --filter @monarch/web test && pnpm --filter @monarch/web typecheck && pnpm lint`.
+- Phối hợp với phase4-admin: nhánh này thêm `Game.outcome = 21` và `message GameOutcome` trong `common.proto`, không có migration. Nếu file sinh ra xung đột thì chạy lại `make gen`.
+
+## Còn tồn đọng (review cả nhánh xếp loại "để sau")
+- **Backend (T1, T2):**
+  - thiếu test cho ván hòa và ván bị annul trong `loadOutcomes`;
+  - comment proto nên ghi rõ các trường rank bằng 0 khi rank mùa không đổi;
+  - `results_test.go:132` nên dùng `proto.Equal`;
+  - vòng lặp `byID` thừa ở `results.go:44-47`;
+  - `games_played` chưa có test cho ván giao hữu được đếm và ván huỷ không được đếm;
+  - chưa assert hồ sơ người thua.
+- **Realtime (T3):**
+  - test connection-id nên dùng fake timers;
+  - fallback `onAuthLost` mặc định với `Hello.guest` chưa có test;
+  - JSDoc `onEvent` trong `socket.ts` tự mâu thuẫn.
+- **Hệ thống (T4):**
+  - banner A → "" → A vẫn bị ẩn trong phiên tab;
+  - chưa test việc ẩn banner còn giữ sau khi remount;
+  - các test khác thiếu stub `SystemService` mặc định;
+  - menu avatar nên dùng `pointerdown` và trả focus khi Escape.
+- **Ghép trận (T5):**
+  - toast bảo trì đọc giá trị lúc render;
+  - lỗi rời hàng từ chỉ báo bị nuốt, `pending` không dùng chung;
+  - kiểu `QueueInfo` khai báo hai lần;
+  - luật "đang chờ → có ván mới" cũng toast với ván không phải ghép trận;
+  - còn thiếu vài test (khoá nút, lỗi `JoinQueue`, toast tìm được trận);
+  - nhánh `QueueStatus{in_queue:false}` trong `match-watcher.tsx` đã invalidate GetMe nhưng chưa có test riêng.
+- **Bảng xếp hạng (T6):**
+  - chưa test `LeaderboardPreview`, trạng thái lỗi và bấm pager;
+  - `trang=2` khi có ít hơn 51 người xếp hạng vẫn hiện trang rỗng (do URL, hiếm gặp).
+- **Khán giả (T7):**
+  - `useWatchGame` giả định mỗi (ván, kết nối) chỉ có một hook;
+  - GetMe đầu tiên lỗi không phải 401 trên trang công khai thì người chơi thấy bàn đứng yên, không có socket, cho tới khi focus lại hoặc kết nối lại;
+  - khán giả đã đăng nhập vẫn có nút "Về sảnh".
+- **Ván live (T8):**
+  - `live-preview` import từ `pages/live`, nên tách sang `components/live-games.tsx`;
+  - transport của `lobby.test` thiếu `listLiveGames`;
+  - phân trang chưa dùng `keepPreviousData`.
+- **Báo cáo và Dialog (T9):**
+  - chiều Tab mà chốt `focusin` nhớ có thể đã cũ;
+  - chưa test báo cáo sau khi ván đã kết thúc;
+  - bẫy focus bỏ qua `tabindex` dương và `display:none`.
+- **Kết quả (T10):**
+  - `resultFigures` coi UNSPECIFIED là đen (hiện không ai gọi như vậy);
+  - nên tách `resultFigures`/`signed` sang `game/result-figures.ts`;
+  - test lịch sử thiếu ca thua và màu;
+  - chưa test khi outcome và kho sự kiện lệch nhau;
+  - test hồ sơ công khai bị trùng.
+- **Ngoài phạm vi:** `levelUp` và đồ thưởng sau ván vẫn mất khi tải lại, vì backend chưa lưu.
+
+## Kết quả lệnh cuối
+Trên `da35f13` (2026-11-27):
+- `make gen`: không đổi file nào.
+- `make test`: exit 0. Đối chiếu 98 mục catalog; Go 27 package `ok`; web 38 file / 257 test; admin 1; api 3.
+- `cd frontend && pnpm -r typecheck`: exit 0. `pnpm lint`: exit 0, Prettier sạch. `pnpm --filter @monarch/web build`: exit 0.
 
 ---
 
-## Phụ lục: ledger `progress.md` (nguyên văn)
-
+## Phụ lục: ledger `progress.md`
 # SDD ledger — plan: docs/superpowers/plans/2026-11-27-web-community.md
 
 Spec: docs/superpowers/specs/2026-11-27-web-player-app-design.md (+ phase-3 plan/followups). Owner approved plan with defaults 2026-11-27.
@@ -102,3 +205,57 @@ Task 5: complete (commits e7ac887..351a97a, review clean)
 Task 5: minor (deferred): match-watcher `seen` not reset on user change (spurious toast for next user with active game); cancelQueries(me) in queue-clearing branch; queued→activeGame rule toasts for non-matchmaking games.
 Task 6: dispatched (base 351a97a, implementer a0e3f7dd8f8eabeef, sonnet)
 Task 6: STOPPED by owner request mid-implementation; WIP commit 455c31d (tabs.tsx + tabs.test.tsx + leaderboard.test.tsx RED). Handover: docs/superpowers/plans/2026-11-27-web-community-handover.md
+
+## Resumed 2026-11-27 (new session, controller Opus 5.5; skill not installed on this machine — same SDD process run manually from this ledger)
+Task 6: resumed (base 455c31d)
+Task 6: dispatched resume (base 455c31d, implementer a283de1fa29f09634, sonnet)
+Task 6: implementer DONE_WITH_CONCERNS (commits 455c31d..112b9fc); review dispatched
+Task 6: complete (commits 351a97a..112b9fc, review clean — Approved)
+  Ruling: fold minors 1 (trang past end shows wrong empty msg → clamp trang to ceil(100/50) in validateSearch, name LEADERBOARD_MAX) and 3-nav (layout test asserting desktop + phone-bar order) into Task 8, which edits layout nav anyway.
+Task 6: minor (deferred): no LeaderboardPreview test; leaderboard error state + pager click untested.
+Task 7: dispatched (base 112b9fc, implementer a6bcd341c5c370161, sonnet)
+Task 7: implementer DONE w/ deviations (commits 112b9fc..b643a9a); review dispatched
+Task 7: review — Needs fixes. Important: (1) watch/unwatch not serialized across effect runs → logged-in spectator unwatched under StrictMode; (2) player-only UI (GameActions/ResultDialog) flashes for guests while GetMe loads; (3) player test doesn't assert no WatchGame.
+  Ruling: fold minors M1 (NaN → same format as 0), M2 (failed GetMe must not turn a seated player into spectator; use isGuest), M3, M4 — same files. Review saved: task-7-review-1.md
+Task 7: minor (deferred): logged-in spectators keep "Về sảnh" button (declared, fine).
+Task 7: fix round 1/5 (7 addressed per implementer — commits b643a9a..6cc9afa; sawGuest latch flagged); scoped re-review dispatched
+Task 7: re-review — findings remain open: new Important N1 (GetMe refetch loop on non-401 failure). Ruling: retryOnMount:false in useMe, drop sawGuest latch, bounded-count test; fold F1 per-key ordering, F2 WeakMap by transport, F3 dead alert assert. Saved task-7-review-2.md
+Task 7: fix round 2/5 (N1+F1-F3 per implementer — commits 6cc9afa..2a6eb45); scoped re-review dispatched
+Task 7: complete (commits 112b9fc..2a6eb45, re-review clean after 2 fix rounds)
+Task 7: minor (deferred): useWatchGame assumes one hook instance per (game, connection); non-401 first GetMe failure on unguarded page recovers only on focus/reconnect/invalidate (retryOnMount:false trade-off); logged-in spectators keep "Về sảnh".
+  Merge note: develop's BoardView calls useMe() — with retryOnMount:false that's fine for guests.
+Task 8: dispatched (base 2a6eb45, implementer a05851ee7f0ec3700, sonnet)
+Task 8: implementer DONE (commits 2a6eb45..8c5dc38); review dispatched
+Task 8: complete (commits 2a6eb45..8c5dc38, review clean — Approved)
+Task 8: minor (deferred → final wave): live page not clamped when total shrinks (false empty msg + "Trang 3/2"); live-preview imports from pages/live + duplicated list block → components/live-games.tsx; lobby.test transport lacks listLiveGames; keepPreviousData on paging.
+Task 9: dispatched (base 8c5dc38, implementer a37469cc0ae0131d8, sonnet)
+Task 9: implementer DONE (commits 8c5dc38..e33b242); review dispatched
+Task 9: review — Needs fixes. Important: (1) stacked dialogs fight over Tab/Escape (report dialog + ResultDialog when game ends mid-report); (2) Shift+Tab leaks out via radio group; (3) resign confirm now autofocuses the irreversible button.
+  Ruling: fold minors M1 (opener.isConnected), M2 (isGuest on profile), M3 (scope seated test), M4 (profile submit test). Saved task-9-review-1.md
+Task 9: minor (deferred): finished-game report path untested; positive tabindex / display:none ignored by trap.
+Task 9: fix round 1/5 (7 addressed per implementer — commits e33b242..57d6095); scoped re-review dispatched
+Task 9: re-review — I1-I3, M1, M2, M4 ADDRESSED; M3 NOT ADDRESSED (seated test scoped to shared parent). New minors: M1 test didn't exercise isConnected (opener was body); focusin no-control fallback; nesting assumption undocumented.
+  Controller fixed directly (test-only + 2-line dialog change; verified M1 test RED with old code, GREEN now; web 249 tests, typecheck, lint pass): commit below.
+Task 9: complete (commits 8c5dc38..6f01cc6, review clean after fix round + controller touch-up)
+Task 9: minor (deferred): stale Tab direction in focusin guard; finished-game report path untested; positive tabindex/display:none ignored.
+Task 10: dispatched (base 6f01cc6, implementer a4ba6d40311b470da, sonnet)
+Task 10: implementer DONE (commits 6f01cc6..59423c4); review dispatched
+Task 10: complete (commits 6f01cc6..59423c4, review clean — Approved)
+Task 10: minor (deferred → final wave): resultFigures falls through to black for UNSPECIFIED; fallback rank points 0 = unknown; move resultFigures/signed to game/result-figures.ts; history test lacks loss case + colour class; no outcome-vs-store conflict test; duplicate profile tests.
+Task 11: started (controller): Go tests pass; private stack monarch-wc up (api 18080, pg 15432, redis 16379, mailpit 18025), web vite on host :15173; browser smoke in progress.
+Task 11 smoke (private stack monarch-wc; web vite on host :15173 with origins localhost / 127.0.0.1 / [::1]) — all PASS:
+  - guest /xem empty state + list; guest /bang-xep-hang (empty states); login page guest links
+  - matchmaking: Chi queued then went to /cua-hang (top-bar indicator "Đang tìm trận"), Bình queued → both landed in the same game; report button only on opponent bar
+  - first-move timeout aborts (server rule); rematch cooldown blocks same pair (backend feature mm:pair key) — cleared in test redis to continue
+  - guest spectator on [::1]: "Đang xem trực tiếp", moves arrive live, reload keeps watching, end shows "Đen thắng · chiếu hết" + both Elo deltas
+  - result dialog after reload: Elo +20, Điểm +10, XP +30, Hạng mùa +20 (Tốt); loser: Elo -20, XP +10; history shows +20; season leaderboard lists both; guest public profile shows Elo per category + "Số ván: 1" + Báo cáo
+  - report from profile (Bình→Chi) and from game page (Chi→Bình, details counter 24/1000) → success toast
+  - maintenance on while queued → queue cleared, alert with message, lobby buttons locked (≈5–10 s lag from server settings cache); off → strip gone; banner shown
+  - guest /van/<missing id> → not-found message + "Xem các ván đang diễn ra"
+Final whole-branch review: dispatched (opus)
+Final whole-branch review: Ready to merge after FIX-NOW (3 items, saved final-fixnow.md). No Critical/Important code defects. Merge-with-develop: 3 conflicted files (layout.tsx, game-page.tsx, game-page.test.tsx) — resolution notes recorded in handover doc. Keep `myColor !== Color.UNSPECIFIED` on ResultDialog when resolving.
+Final FIX-NOW: dispatched (sonnet)
+Final FIX-NOW: implementer DONE (commit da35f13); scoped re-review dispatched
+Final FIX-NOW: re-review — all 3 ADDRESSED, no new Critical/Important (minor: 50 ms settle can mask a regression under load; QueueStatus{false} invalidate untested).
+Task 11: final checks on da35f13 — make gen no diff; make test exit 0 (catalog 98, Go 27 pkgs ok, web 38 files / 257 tests, admin 1, api 3); pnpm -r typecheck, pnpm lint, web build all exit 0. Private stack torn down (down -v). Docs: web-community handover rewritten, web-player-app handover + spec updated.
+Task 11: complete (docs commit)
