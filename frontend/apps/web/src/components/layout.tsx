@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation } from "@connectrpc/connect-query";
 import { AuthService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -5,6 +6,7 @@ import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { BookOpen, Crown, History, Home, Store, User } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
+import { VerifyBanner } from "@/components/verify-banner";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
@@ -22,12 +24,17 @@ function AvatarMenu({ name }: { name: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const leave = async () => {
+    queryClient.clear();
+    await navigate({ to: "/dang-nhap", search: {} });
+  };
   const logout = useMutation(AuthService.method.logout, {
-    onSuccess: async () => {
-      queryClient.clear();
-      await navigate({ to: "/dang-nhap", search: {} });
+    onSuccess: leave,
+    // An already-expired session is as good as logged out.
+    onError: async (e) => {
+      if (e instanceof ConnectError && e.code === Code.Unauthenticated) await leave();
+      else toast.show(errorMessage(e), "error");
     },
-    onError: (e) => toast.show(errorMessage(e), "error"),
   });
   return (
     <div className="relative">
@@ -98,6 +105,7 @@ export function Layout() {
           ) : null}
         </div>
       </header>
+      {me && !me.emailVerified && <VerifyBanner />}
       <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 md:pb-4">
         <Outlet />
       </main>

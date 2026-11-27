@@ -1,5 +1,6 @@
 import { createMonarchTransport } from "@monarch/api";
 import type { Transport } from "@connectrpc/connect";
+import type { ReactNode } from "react";
 import { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -11,6 +12,11 @@ import {
 import { Layout } from "@/components/layout";
 import { RouteError } from "@/components/route-error";
 import { requireAuth } from "@/lib/auth";
+import { ForgotPasswordPage } from "@/pages/auth/forgot-password";
+import { LoginPage } from "@/pages/auth/login";
+import { RegisterPage } from "@/pages/auth/register";
+import { ResetPasswordPage } from "@/pages/auth/reset-password";
+import { VerifyEmailPage } from "@/pages/auth/verify-email";
 import { PlaceholderPage } from "@/pages/placeholder";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
@@ -33,17 +39,17 @@ const nextSearch = (s: Record<string, unknown>): { next?: string } =>
 const tokenSearch = (s: Record<string, unknown>): { token?: string } =>
   typeof s.token === "string" ? { token: s.token } : {};
 
-// Auth pages: no layout, no login required. Task 2 replaces the placeholders.
+// Auth pages: no layout, no login required.
 const authPage = <P extends string>(
   path: P,
-  title: string,
+  component: () => ReactNode,
   validateSearch: (s: Record<string, unknown>) => Record<string, string | undefined> = nextSearch,
 ) =>
   createRoute({
     getParentRoute: () => rootRoute,
     path,
     validateSearch,
-    component: () => <PlaceholderPage title={title} />,
+    component,
   });
 
 const page = <P extends string>(
@@ -58,11 +64,11 @@ const page = <P extends string>(
   });
 
 const routeTree = rootRoute.addChildren([
-  authPage("/dang-nhap", "Đăng nhập"),
-  authPage("/dang-ky", "Đăng ký"),
-  authPage("/quen-mat-khau", "Quên mật khẩu"),
-  authPage("/dat-lai-mat-khau", "Đặt lại mật khẩu", tokenSearch),
-  authPage("/xac-minh-email", "Xác minh email", tokenSearch),
+  authPage("/dang-nhap", LoginPage),
+  authPage("/dang-ky", RegisterPage),
+  authPage("/quen-mat-khau", ForgotPasswordPage),
+  authPage("/dat-lai-mat-khau", ResetPasswordPage, tokenSearch),
+  authPage("/xac-minh-email", VerifyEmailPage, tokenSearch),
   layoutRoute.addChildren([
     page(layoutRoute, "/cua-hang", "Cửa hàng"),
     authedRoute.addChildren([
