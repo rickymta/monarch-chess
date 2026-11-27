@@ -79,10 +79,14 @@ var keys = map[string]func(s *Snapshot, raw json.RawMessage) error{
 // intKey builds a parser for an integer setting with a lower bound.
 func intKey(set func(*Snapshot, int64), min int64) func(*Snapshot, json.RawMessage) error {
 	return func(s *Snapshot, raw json.RawMessage) error {
-		var n int64
-		if err := json.Unmarshal(raw, &n); err != nil {
+		var p *int64
+		if err := json.Unmarshal(raw, &p); err != nil {
 			return err
 		}
+		if p == nil {
+			return fmt.Errorf("null value")
+		}
+		n := *p
 		if n < min || n > 1<<31 {
 			return fmt.Errorf("out of range: %d", n)
 		}
