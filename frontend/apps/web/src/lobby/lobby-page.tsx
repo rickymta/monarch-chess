@@ -106,7 +106,7 @@ export function LobbyPage() {
   }, [fallback, khu]);
 
   return (
-    <div className="space-y-4">
+    <div className={fallback ? "space-y-4 pb-80" : "space-y-4"}>
       {me?.activeGameId ? (
         <Card className="flex items-center justify-between gap-3 border-primary">
           <span className="font-semibold">Bạn đang có ván dở</span>

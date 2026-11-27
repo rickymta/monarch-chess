@@ -17,6 +17,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
+import { isUuid } from "@/lib/uuid";
 import { canActOn } from "@/lib/role";
 import { useClampPage } from "@/lib/use-clamp-page";
 
@@ -55,7 +56,9 @@ type Action =
 const senderName = (u?: UserSummary) => u?.displayName || u?.id || "—";
 
 export function ChatPage() {
-  const { user: userParam = "" } = useSearch({ strict: false }) as { user?: string };
+  const rawUser = (useSearch({ strict: false }) as { user?: string }).user;
+  // Defence in depth: the route validates too, but never send a malformed id to the API.
+  const userParam = isUuid(rawUser) ? rawUser : "";
   const [tab, setTab] = useState<string>("all");
   const [includeDeleted, setIncludeDeleted] = useState(false);
   const [page, setPage] = useState(1);
@@ -219,6 +222,14 @@ export function ChatPage() {
   return (
     <div>
       <PageHeader title="Kiểm duyệt chat" />
+      {userParam ? (
+        <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <span>Đang lọc theo người gửi</span>
+          <Link to="/chat" search={{}} className="text-primary underline">
+            Bỏ lọc
+          </Link>
+        </p>
+      ) : null}
       <Tabs
         tabs={TABS}
         value={tab}

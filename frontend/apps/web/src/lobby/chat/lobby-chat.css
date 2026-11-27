@@ -11,8 +11,11 @@
 .lobby-chat:has(.chat-panel__toggle[aria-expanded="false"]) {
   width: auto;
 }
-@media (max-width: 40rem) {
+/* Below 768px the layout shows a fixed tab bar (~3.75rem) at the bottom: sit above it. */
+@media (max-width: 767px) {
   .lobby-chat {
+    --zone-tabs-height: 4rem;
+    bottom: calc(var(--zone-tabs-height) + 0.75rem + env(safe-area-inset-bottom, 0px));
     --chat-list-height: 9rem;
   }
 }

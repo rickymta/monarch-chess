@@ -152,3 +152,19 @@
   font-size: 0.7rem;
   text-align: right;
 }
+
+.chat-panel__toggle {
+  align-items: center;
+  gap: 0.3rem;
+}
+.chat-panel__badge {
+  min-width: 1.1rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--mk-gold);
+  color: var(--mk-bg);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+  text-align: center;
+}

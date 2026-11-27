@@ -15,7 +15,7 @@ function initialCollapsed(): boolean {
   } catch {
     // Storage may be blocked: fall back to the screen size.
   }
-  return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 40rem)").matches;
+  return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches;
 }
 
 /**

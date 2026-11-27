@@ -2,6 +2,7 @@ import type { ChatMessage } from "@monarch/api";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, MessageCircle } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { ReportDialog } from "@/report/report-dialog";
@@ -69,10 +70,22 @@ export function ChatPanel({
 
   // New messages: follow them when the reader is at the bottom, otherwise count them.
   const ids = chat.messages.map((m) => m.id);
+  const wasCollapsed = useRef(collapsed);
   useLayoutEffect(() => {
     const added = newAfter(ids, lastId.current);
     lastId.current = ids.at(-1);
-    if (collapsed) return;
+    if (collapsed) {
+      wasCollapsed.current = true;
+      // Count what arrives while collapsed, for the badge on the header.
+      if (added > 0) setUnseen((n) => n + added);
+      return;
+    }
+    if (wasCollapsed.current) {
+      // Just expanded: show the newest messages, whatever the old scroll position was.
+      wasCollapsed.current = false;
+      atBottom.current = true;
+      setUnseen(0);
+    }
     if (atBottom.current) {
       const el = listRef.current;
       if (el) el.scrollTop = el.scrollHeight;
@@ -90,14 +103,16 @@ export function ChatPanel({
   };
 
   const send = async (body: string) => {
-    atBottom.current = true;
     await chat.send(body);
+    atBottom.current = true; // only once it went through
   };
 
   const body = collapsed ? null : (
     <>
       <div className="chat-panel__body">
-        {chat.messages.length === 0 && !chat.isLoading ? (
+        {chat.error && chat.messages.length === 0 ? (
+          <p className="chat-panel__empty">Không tải được tin nhắn. Hãy thử lại sau.</p>
+        ) : chat.messages.length === 0 && !chat.isLoading ? (
           <p className="chat-panel__empty">{emptyText}</p>
         ) : (
           <ul ref={listRef} className="chat-panel__list" onScroll={onScroll} aria-label={title}>
@@ -140,9 +155,16 @@ export function ChatPanel({
           className="chat-panel__toggle"
           aria-expanded={!collapsed}
           data-escape-passthrough=""
-          aria-label={collapsed ? `Mở ${title}` : `Thu gọn ${title}`}
+          aria-label={
+            collapsed ? `Mở ${title}${unseen > 0 ? `, ${unseen} tin mới` : ""}` : `Thu gọn ${title}`
+          }
           onClick={toggle}
         >
+          {collapsed && unseen > 0 ? (
+            <span className="chat-panel__badge" aria-hidden="true">
+              {unseen > 99 ? "99+" : unseen}
+            </span>
+          ) : null}
           {collapsed ? (
             <ChevronUp size={16} aria-hidden="true" />
           ) : (
@@ -151,16 +173,20 @@ export function ChatPanel({
         </button>
       </div>
       {body}
-      {report?.sender ? (
-        <ReportDialog
-          open
-          onClose={() => setReport(undefined)}
-          target={report.sender}
-          gameId={gameId}
-          chatMessageId={report.id}
-          quote={report.body}
-        />
-      ) : null}
+      {report?.sender
+        ? // Out of the (possibly fixed, stacked) panel, so nothing can cover it.
+          createPortal(
+            <ReportDialog
+              open
+              onClose={() => setReport(undefined)}
+              target={report.sender}
+              gameId={gameId}
+              chatMessageId={report.id}
+              quote={report.body}
+            />,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

@@ -17,6 +17,7 @@ export function ChatComposer({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const busy = useRef(false);
+  const length = Array.from(text).length;
   const body = text.trim();
 
   const submit = async () => {
@@ -25,7 +26,8 @@ export function ChatComposer({
     setSending(true);
     try {
       await onSend(body);
-      setText("");
+      // Keep anything typed while the message was in flight.
+      setText((cur) => (cur.trim() === body ? "" : cur));
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -39,7 +41,14 @@ export function ChatComposer({
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Enter that confirms an IME composition (Telex/VNI) must not send.
-    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    // (Safari reports the confirming Enter with keyCode 229 after composition has ended.)
+    if (
+      e.key !== "Enter" ||
+      e.shiftKey ||
+      e.nativeEvent.isComposing ||
+      e.nativeEvent.keyCode === 229
+    )
+      return;
     e.preventDefault();
     void submit();
   };
@@ -51,10 +60,11 @@ export function ChatComposer({
           aria-label="Tin nhắn"
           placeholder="Nhập tin nhắn…"
           value={text}
-          maxLength={MAX_BODY}
-          disabled={sending || disabled}
+          aria-busy={sending}
+          disabled={disabled}
           autoComplete="off"
-          onChange={(e) => setText(e.target.value)}
+          // Counted in code points (an emoji is one), like the server.
+          onChange={(e) => setText(Array.from(e.target.value).slice(0, MAX_BODY).join(""))}
           onKeyDown={onKeyDown}
           className="chat-composer__input"
         />
@@ -68,7 +78,7 @@ export function ChatComposer({
         </button>
       </div>
       <span className="chat-composer__count" aria-live="off">
-        {text.length}/{MAX_BODY}
+        {length}/{MAX_BODY}
       </span>
     </form>
   );

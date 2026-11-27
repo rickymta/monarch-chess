@@ -132,13 +132,93 @@ it("blocks whitespace-only text", async () => {
   expect(t.sendMessage).not.toHaveBeenCalled();
 });
 
-it("limits to 200 characters with a counter", async () => {
+it("limits to 200 code points (an emoji counts once) with a counter", async () => {
   const t = makeTransport();
   renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
   const input = await screen.findByLabelText("Tin nhắn");
-  expect(input).toHaveAttribute("maxlength", "200");
   fireEvent.change(input, { target: { value: "abc" } });
   expect(screen.getByText("3/200")).toBeInTheDocument();
+  fireEvent.change(input, { target: { value: "😀".repeat(250) } });
+  expect(Array.from((input as HTMLInputElement).value)).toHaveLength(200);
+  expect(screen.getByText("200/200")).toBeInTheDocument();
+});
+
+it("ignores Enter that confirms an IME composition (Safari keyCode 229)", async () => {
+  const t = makeTransport();
+  renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
+  const input = await screen.findByLabelText("Tin nhắn");
+  fireEvent.change(input, { target: { value: "xin" } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+  expect(t.sendMessage).not.toHaveBeenCalled();
+});
+
+it("keeps the input enabled (and focused) while a message is being sent", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  const t = makeTransport({
+    send: (req) => gate.then(() => ({ message: msg("s1", req.body, { sender: "u1" }) })) as never,
+  });
+  renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
+  const input = await screen.findByLabelText("Tin nhắn");
+  input.focus();
+  fireEvent.change(input, { target: { value: "một" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(t.sendMessage).toHaveBeenCalled());
+  expect(input).not.toBeDisabled();
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: "hai" } }); // typed while in flight
+  release();
+  await screen.findByText("một");
+  expect(input).toHaveValue("hai");
+});
+
+it("shows an error state when the history cannot be loaded", async () => {
+  const { ConnectError, Code } = await import("@connectrpc/connect");
+  const t = makeTransport();
+  t.listMessages.mockImplementation(() => {
+    throw new ConnectError("boom", Code.Internal);
+  });
+  renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
+  expect(await screen.findByText(/Không tải được tin nhắn/)).toBeInTheDocument();
+  expect(screen.queryByText("Chưa có tin nhắn nào.")).not.toBeInTheDocument();
+});
+
+it("keeps older live messages in order after the history is refetched", async () => {
+  const t = makeTransport({ history: [msg("1", "một", { at: new Date(2026, 10, 27, 9, 0) })] });
+  renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
+  await screen.findByText("một");
+  // The next history response (after the subscribe) has a message that sits between them.
+  t.listMessages.mockImplementation(() => ({
+    messages: [
+      msg("1", "một", { at: new Date(2026, 10, 27, 9, 0) }),
+      msg("1b", "một rưỡi", { at: new Date(2026, 10, 27, 9, 0, 30) }),
+    ],
+  }));
+  const ws = await openSocket();
+  ws.emit(posted(msg("2", "hai", { at: new Date(2026, 10, 27, 9, 1) })));
+  await screen.findByText("hai");
+  await waitFor(() => expect(t.subscribeChannel).toHaveBeenCalled());
+  await screen.findByText("một rưỡi");
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole("listitem").map((li) => li.textContent?.match(/một rưỡi|hai|một$/)?.[0]),
+    ).toEqual(["một", "một rưỡi", "hai"]),
+  );
+});
+
+it("lands at the bottom when a collapsed panel is expanded, and badges unseen messages", async () => {
+  const t = makeTransport({ history: [msg("1", "một")] });
+  renderWithApp(<ChatPanel channel="global" title="Chat sảnh" />, t.transport);
+  await screen.findByText("một");
+  fireEvent.click(screen.getByRole("button", { name: "Thu gọn Chat sảnh" }));
+  const ws = await openSocket();
+  ws.emit(posted(msg("2", "hai")));
+  const open = await screen.findByRole("button", { name: "Mở Chat sảnh, 1 tin mới" });
+  fireEvent.click(open);
+  const list = screen.getByRole("list", { name: "Chat sảnh" });
+  expect(await screen.findByText("hai")).toBeInTheDocument();
+  expect(list.scrollTop).toBe(list.scrollHeight);
+  expect(screen.queryByRole("button", { name: /tin mới/ })).not.toBeInTheDocument();
 });
 
 it("keeps the text when sending fails", async () => {

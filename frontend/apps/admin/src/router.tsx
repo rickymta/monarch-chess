@@ -25,6 +25,7 @@ import { ProgressionPage } from "@/pages/progression/progression-page";
 import { ReportsPage } from "@/pages/reports/reports-page";
 import { SettingsPage } from "@/pages/settings/settings-page";
 import { ShopPage } from "@/pages/shop/shop-page";
+import { isUuid } from "@/lib/uuid";
 import { UserDetailPage } from "@/pages/users/user-detail";
 import { UsersPage } from "@/pages/users/users-page";
 
@@ -77,7 +78,7 @@ const routeTree = rootRoute.addChildren([
       getParentRoute: () => layoutRoute,
       path: "/chat",
       validateSearch: (s: Record<string, unknown>): { user?: string } =>
-        typeof s.user === "string" && s.user ? { user: s.user } : {},
+        isUuid(s.user) ? { user: s.user } : {},
       component: () => (
         <RoleGate min={Role.MODERATOR}>
           <ChatPage />

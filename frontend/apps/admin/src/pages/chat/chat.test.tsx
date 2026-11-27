@@ -131,9 +131,21 @@ describe("chat moderation page", () => {
 
   it("passes the ?user filter", async () => {
     const lists: ListChatMessagesRequest[] = [];
+    const id = "77777777-7777-4777-8777-777777777777";
+    renderAdmin(`/admin/chat?user=${id}`, setup({ onList: (r) => lists.push(r) }));
+    await screen.findByText("xin chào");
+    expect(lists[0]).toMatchObject({ userId: id });
+    fireEvent.click(screen.getByRole("link", { name: "Bỏ lọc" }));
+    await waitFor(() => expect(lists.at(-1)).toMatchObject({ userId: "" }));
+    expect(screen.queryByText("Đang lọc theo người gửi")).toBeNull();
+  });
+
+  it("drops an invalid ?user filter", async () => {
+    const lists: ListChatMessagesRequest[] = [];
     renderAdmin("/admin/chat?user=abc", setup({ onList: (r) => lists.push(r) }));
     await screen.findByText("xin chào");
-    expect(lists[0]).toMatchObject({ userId: "abc" });
+    expect(lists[0]).toMatchObject({ userId: "" });
+    expect(screen.queryByText("Đang lọc theo người gửi")).toBeNull();
   });
 
   it("shows deleted status and hides the delete button for deleted rows", async () => {
