@@ -1,7 +1,7 @@
 import type { Transport } from "@connectrpc/connect";
 import { createQueryOptions, useMutation, useQuery } from "@connectrpc/connect-query";
 import { AccountService, AuthService, type Me } from "@monarch/api";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { isCancelledError, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { redirect, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, useEffect, useContext, useMemo, type ReactNode } from "react";
 import { useToast } from "@/components/toast";
@@ -106,11 +106,20 @@ export async function requireAuth(ctx: { queryClient: QueryClient; transport: Tr
   const cached = ctx.queryClient.getQueryState(options.queryKey);
   if (cached?.status === "error" && isUnauthenticated(cached.error)) throw toLogin();
   try {
-    // A cached success is trusted (login/logout reset it); anything else is fetched.
-    await ctx.queryClient.fetchQuery({
-      ...options,
-      staleTime: cached?.status === "success" ? Infinity : 0,
-    });
+    // The AuthProvider observer shares this query; when it unsubscribes (remount on first
+    // render) react-query cancels the in-flight fetch, so a cancellation means "try again".
+    for (let attempt = 0; ; attempt++) {
+      try {
+        // A cached success is trusted (login/logout reset it); anything else is fetched.
+        await ctx.queryClient.fetchQuery({
+          ...options,
+          staleTime: cached?.status === "success" ? Infinity : 0,
+        });
+        return;
+      } catch (err) {
+        if (!isCancelledError(err) || attempt >= 3) throw err;
+      }
+    }
   } catch (err) {
     if (isUnauthenticated(err)) throw toLogin();
     throw err;

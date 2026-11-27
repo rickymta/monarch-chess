@@ -91,7 +91,7 @@ function ItemRow({ item }: { item: CatalogItem }) {
         <input
           type="checkbox"
           aria-label="Bật bán"
-          disabled={item.isDefault}
+          disabled={item.isDefault && item.enabled}
           title={item.isDefault ? "Vật phẩm mặc định luôn được bật" : undefined}
           checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
       </TableCell>

@@ -1,4 +1,4 @@
-import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { AdminSettingsService, SystemService, type GetSystemStatusResponse } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,18 +13,23 @@ import { errorMessage } from "@/lib/errors";
 
 const MAX_TEXT = 500;
 
-/** Writes the status the server returned straight into the cache, then refetches. */
+/**
+ * Writes the status the server returned into the page's query (the key includes the
+ * transport); without one, refetches. The response is authoritative, so no invalidate over it.
+ */
 function useRefreshStatus() {
   const queryClient = useQueryClient();
+  const transport = useTransport();
   return async (status?: GetSystemStatusResponse) => {
     if (status) {
       queryClient.setQueryData(
-        createConnectQueryKey({ schema: SystemService.method.getSystemStatus, input: {}, cardinality: "finite" }),
+        createConnectQueryKey({ schema: SystemService.method.getSystemStatus, input: {}, cardinality: "finite", transport }),
         status,
       );
+      return;
     }
     await queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({ schema: SystemService.method.getSystemStatus, cardinality: undefined }),
+      queryKey: createConnectQueryKey({ schema: SystemService.method.getSystemStatus, cardinality: undefined, transport }),
     });
   };
 }

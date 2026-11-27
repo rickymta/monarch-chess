@@ -57,11 +57,11 @@ function setup(
         },
         setMaintenance: (req) => {
           opts.onMaintenance?.(req);
-          return { status: { maintenance: req.enabled, maintenanceMessage: req.message } };
+          return { status: { maintenance: req.enabled, maintenanceMessage: req.message || "Đang nâng cấp", banner: "Chào mùa mới" } };
         },
         setBanner: (req) => {
           opts.onBanner?.(req);
-          return { status: { banner: req.banner } };
+          return { status: { maintenance: opts.maintenance ?? false, maintenanceMessage: "Đang nâng cấp", banner: req.banner } };
         },
       });
       service(AdminCatalogService, { listItems: () => ({ items }) });
