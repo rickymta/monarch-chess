@@ -71,3 +71,13 @@ it("stands each NPC inside the pad, off the pad centre and clear of the props", 
     prop.dispose();
   }
 });
+
+it("gives every interior zone an NPC with quick questions and a board headline", () => {
+  for (const z of ALL) {
+    if (z.scene !== "interior") continue;
+    expect(z.npc, z.id).toBeDefined();
+    expect(z.npc?.lines?.length ?? 0, z.id).toBeGreaterThanOrEqual(2);
+    expect(z.board?.headline, z.id).toBeTruthy();
+  }
+  expect(ALL.find((z) => z.id === "bang-xep-hang")?.scene).toBe("open");
+});
