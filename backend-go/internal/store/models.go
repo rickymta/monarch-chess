@@ -211,6 +211,7 @@ type Session struct {
 	LastSeenAt pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+	Scope      string
 }
 
 type Setting struct {
@@ -221,24 +222,25 @@ type Setting struct {
 }
 
 type User struct {
-	ID              pgtype.UUID
-	Email           string
-	PasswordHash    pgtype.Text
-	DisplayName     string
-	Role            string
-	Avatar          string
-	Points          int64
-	LoadoutPieces3d pgtype.Text
-	LoadoutPieces2d pgtype.Text
-	LoadoutBoard    pgtype.Text
-	EmailVerifiedAt pgtype.Timestamptz
-	BannedUntil     pgtype.Timestamptz
-	BanReason       pgtype.Text
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	CurrentGameID   pgtype.UUID
-	Xp              int64
-	DeletedAt       pgtype.Timestamptz
+	ID               pgtype.UUID
+	Email            string
+	PasswordHash     pgtype.Text
+	DisplayName      string
+	Role             string
+	Avatar           string
+	Points           int64
+	LoadoutPieces3d  pgtype.Text
+	LoadoutPieces2d  pgtype.Text
+	LoadoutBoard     pgtype.Text
+	EmailVerifiedAt  pgtype.Timestamptz
+	BannedUntil      pgtype.Timestamptz
+	BanReason        pgtype.Text
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	CurrentGameID    pgtype.UUID
+	Xp               int64
+	DeletedAt        pgtype.Timestamptz
+	AvatarAppearance []byte
 }
 
 type XpAward struct {

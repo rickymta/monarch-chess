@@ -7,7 +7,7 @@ import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Loadout, Progress, QueueState, Rating, SeasonRank, UserSummary } from "./common_pb.js";
+import type { AvatarAppearance, Loadout, Progress, QueueState, Rating, SeasonRank, UserSummary } from "./common_pb.js";
 import { file_monarch_v1_common } from "./common_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file monarch/v1/account.proto.
  */
 export const file_monarch_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("Chhtb25hcmNoL3YxL2FjY291bnQucHJvdG8SCm1vbmFyY2gudjEihQMKAk1lEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5Eg0KBWVtYWlsGAIgASgJEhYKDmVtYWlsX3ZlcmlmaWVkGAMgASgIEg4KBnBvaW50cxgEIAEoAxIkCgdsb2Fkb3V0GAUgASgLMhMubW9uYXJjaC52MS5Mb2Fkb3V0EiMKB3JhdGluZ3MYBiADKAsyEi5tb25hcmNoLnYxLlJhdGluZxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5hY3RpdmVfZ2FtZV9pZBgIIAEoCRImCghwcm9ncmVzcxgJIAEoCzIULm1vbmFyY2gudjEuUHJvZ3Jlc3MSLAoMc2Vhc29uX3JhbmtzGAogAygLMhYubW9uYXJjaC52MS5TZWFzb25SYW5rEhEKCXNlYXNvbl9pZBgLIAEoCRIlCgVxdWV1ZRgMIAEoCzIWLm1vbmFyY2gudjEuUXVldWVTdGF0ZSIOCgxHZXRNZVJlcXVlc3QiKwoNR2V0TWVSZXNwb25zZRIaCgJtZRgBIAEoCzIOLm1vbmFyY2gudjEuTWUiTgoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSHQoMZGlzcGxheV9uYW1lGAEgASgJQge6SARyAhhAEhcKBmF2YXRhchgCIAEoCUIHukgEcgIYICIzChVVcGRhdGVQcm9maWxlUmVzcG9uc2USGgoCbWUYASABKAsyDi5tb25hcmNoLnYxLk1lIjkKEVNldExvYWRvdXRSZXF1ZXN0EiQKB2xvYWRvdXQYASABKAsyEy5tb25hcmNoLnYxLkxvYWRvdXQiMAoSU2V0TG9hZG91dFJlc3BvbnNlEhoKAm1lGAEgASgLMg4ubW9uYXJjaC52MS5NZSL3AQoNUHVibGljUHJvZmlsZRIlCgR1c2VyGAEgASgLMhcubW9uYXJjaC52MS5Vc2VyU3VtbWFyeRIjCgdyYXRpbmdzGAIgAygLMhIubW9uYXJjaC52MS5SYXRpbmcSFAoMZ2FtZXNfcGxheWVkGAMgASgNEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKCHByb2dyZXNzGAUgASgLMhQubW9uYXJjaC52MS5Qcm9ncmVzcxIsCgxzZWFzb25fcmFua3MYBiADKAsyFi5tb25hcmNoLnYxLlNlYXNvblJhbmsiKgoXR2V0UHVibGljUHJvZmlsZVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSJGChhHZXRQdWJsaWNQcm9maWxlUmVzcG9uc2USKgoHcHJvZmlsZRgBIAEoCzIZLm1vbmFyY2gudjEuUHVibGljUHJvZmlsZTLQAgoOQWNjb3VudFNlcnZpY2USPAoFR2V0TWUSGC5tb25hcmNoLnYxLkdldE1lUmVxdWVzdBoZLm1vbmFyY2gudjEuR2V0TWVSZXNwb25zZRJUCg1VcGRhdGVQcm9maWxlEiAubW9uYXJjaC52MS5VcGRhdGVQcm9maWxlUmVxdWVzdBohLm1vbmFyY2gudjEuVXBkYXRlUHJvZmlsZVJlc3BvbnNlEksKClNldExvYWRvdXQSHS5tb25hcmNoLnYxLlNldExvYWRvdXRSZXF1ZXN0Gh4ubW9uYXJjaC52MS5TZXRMb2Fkb3V0UmVzcG9uc2USXQoQR2V0UHVibGljUHJvZmlsZRIjLm1vbmFyY2gudjEuR2V0UHVibGljUHJvZmlsZVJlcXVlc3QaJC5tb25hcmNoLnYxLkdldFB1YmxpY1Byb2ZpbGVSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
+  fileDesc("Chhtb25hcmNoL3YxL2FjY291bnQucHJvdG8SCm1vbmFyY2gudjEitwMKAk1lEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5Eg0KBWVtYWlsGAIgASgJEhYKDmVtYWlsX3ZlcmlmaWVkGAMgASgIEg4KBnBvaW50cxgEIAEoAxIkCgdsb2Fkb3V0GAUgASgLMhMubW9uYXJjaC52MS5Mb2Fkb3V0EiMKB3JhdGluZ3MYBiADKAsyEi5tb25hcmNoLnYxLlJhdGluZxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5hY3RpdmVfZ2FtZV9pZBgIIAEoCRImCghwcm9ncmVzcxgJIAEoCzIULm1vbmFyY2gudjEuUHJvZ3Jlc3MSLAoMc2Vhc29uX3JhbmtzGAogAygLMhYubW9uYXJjaC52MS5TZWFzb25SYW5rEhEKCXNlYXNvbl9pZBgLIAEoCRIlCgVxdWV1ZRgMIAEoCzIWLm1vbmFyY2gudjEuUXVldWVTdGF0ZRIwCgphcHBlYXJhbmNlGA0gASgLMhwubW9uYXJjaC52MS5BdmF0YXJBcHBlYXJhbmNlIg4KDEdldE1lUmVxdWVzdCIrCg1HZXRNZVJlc3BvbnNlEhoKAm1lGAEgASgLMg4ubW9uYXJjaC52MS5NZSJOChRVcGRhdGVQcm9maWxlUmVxdWVzdBIdCgxkaXNwbGF5X25hbWUYASABKAlCB7pIBHICGEASFwoGYXZhdGFyGAIgASgJQge6SARyAhggIjMKFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIaCgJtZRgBIAEoCzIOLm1vbmFyY2gudjEuTWUiUAoUU2V0QXBwZWFyYW5jZVJlcXVlc3QSOAoKYXBwZWFyYW5jZRgBIAEoCzIcLm1vbmFyY2gudjEuQXZhdGFyQXBwZWFyYW5jZUIGukgDyAEBIjMKFVNldEFwcGVhcmFuY2VSZXNwb25zZRIaCgJtZRgBIAEoCzIOLm1vbmFyY2gudjEuTWUiOQoRU2V0TG9hZG91dFJlcXVlc3QSJAoHbG9hZG91dBgBIAEoCzITLm1vbmFyY2gudjEuTG9hZG91dCIwChJTZXRMb2Fkb3V0UmVzcG9uc2USGgoCbWUYASABKAsyDi5tb25hcmNoLnYxLk1lIqkCCg1QdWJsaWNQcm9maWxlEiUKBHVzZXIYASABKAsyFy5tb25hcmNoLnYxLlVzZXJTdW1tYXJ5EiMKB3JhdGluZ3MYAiADKAsyEi5tb25hcmNoLnYxLlJhdGluZxIUCgxnYW1lc19wbGF5ZWQYAyABKA0SLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoIcHJvZ3Jlc3MYBSABKAsyFC5tb25hcmNoLnYxLlByb2dyZXNzEiwKDHNlYXNvbl9yYW5rcxgGIAMoCzIWLm1vbmFyY2gudjEuU2Vhc29uUmFuaxIwCgphcHBlYXJhbmNlGAcgASgLMhwubW9uYXJjaC52MS5BdmF0YXJBcHBlYXJhbmNlIioKF0dldFB1YmxpY1Byb2ZpbGVSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkiRgoYR2V0UHVibGljUHJvZmlsZVJlc3BvbnNlEioKB3Byb2ZpbGUYASABKAsyGS5tb25hcmNoLnYxLlB1YmxpY1Byb2ZpbGUypgMKDkFjY291bnRTZXJ2aWNlEjwKBUdldE1lEhgubW9uYXJjaC52MS5HZXRNZVJlcXVlc3QaGS5tb25hcmNoLnYxLkdldE1lUmVzcG9uc2USVAoNVXBkYXRlUHJvZmlsZRIgLm1vbmFyY2gudjEuVXBkYXRlUHJvZmlsZVJlcXVlc3QaIS5tb25hcmNoLnYxLlVwZGF0ZVByb2ZpbGVSZXNwb25zZRJUCg1TZXRBcHBlYXJhbmNlEiAubW9uYXJjaC52MS5TZXRBcHBlYXJhbmNlUmVxdWVzdBohLm1vbmFyY2gudjEuU2V0QXBwZWFyYW5jZVJlc3BvbnNlEksKClNldExvYWRvdXQSHS5tb25hcmNoLnYxLlNldExvYWRvdXRSZXF1ZXN0Gh4ubW9uYXJjaC52MS5TZXRMb2Fkb3V0UmVzcG9uc2USXQoQR2V0UHVibGljUHJvZmlsZRIjLm1vbmFyY2gudjEuR2V0UHVibGljUHJvZmlsZVJlcXVlc3QaJC5tb25hcmNoLnYxLkdldFB1YmxpY1Byb2ZpbGVSZXNwb25zZUIqWihtb25hcmNoL2JhY2tlbmQvZ2VuL21vbmFyY2gvdjE7bW9uYXJjaHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_monarch_v1_common]);
 
 /**
  * @generated from message monarch.v1.Me
@@ -82,6 +82,13 @@ export type Me = Message<"monarch.v1.Me"> & {
    * @generated from field: monarch.v1.QueueState queue = 12;
    */
   queue?: QueueState | undefined;
+
+  /**
+   * appearance is unset when the player never chose one.
+   *
+   * @generated from field: monarch.v1.AvatarAppearance appearance = 13;
+   */
+  appearance?: AvatarAppearance | undefined;
 };
 
 /**
@@ -161,6 +168,40 @@ export const UpdateProfileResponseSchema: GenMessage<UpdateProfileResponse> = /*
   messageDesc(file_monarch_v1_account, 4);
 
 /**
+ * @generated from message monarch.v1.SetAppearanceRequest
+ */
+export type SetAppearanceRequest = Message<"monarch.v1.SetAppearanceRequest"> & {
+  /**
+   * @generated from field: monarch.v1.AvatarAppearance appearance = 1;
+   */
+  appearance?: AvatarAppearance | undefined;
+};
+
+/**
+ * Describes the message monarch.v1.SetAppearanceRequest.
+ * Use `create(SetAppearanceRequestSchema)` to create a new message.
+ */
+export const SetAppearanceRequestSchema: GenMessage<SetAppearanceRequest> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_account, 5);
+
+/**
+ * @generated from message monarch.v1.SetAppearanceResponse
+ */
+export type SetAppearanceResponse = Message<"monarch.v1.SetAppearanceResponse"> & {
+  /**
+   * @generated from field: monarch.v1.Me me = 1;
+   */
+  me?: Me | undefined;
+};
+
+/**
+ * Describes the message monarch.v1.SetAppearanceResponse.
+ * Use `create(SetAppearanceResponseSchema)` to create a new message.
+ */
+export const SetAppearanceResponseSchema: GenMessage<SetAppearanceResponse> = /*@__PURE__*/
+  messageDesc(file_monarch_v1_account, 6);
+
+/**
  * @generated from message monarch.v1.SetLoadoutRequest
  */
 export type SetLoadoutRequest = Message<"monarch.v1.SetLoadoutRequest"> & {
@@ -175,7 +216,7 @@ export type SetLoadoutRequest = Message<"monarch.v1.SetLoadoutRequest"> & {
  * Use `create(SetLoadoutRequestSchema)` to create a new message.
  */
 export const SetLoadoutRequestSchema: GenMessage<SetLoadoutRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_account, 5);
+  messageDesc(file_monarch_v1_account, 7);
 
 /**
  * @generated from message monarch.v1.SetLoadoutResponse
@@ -192,7 +233,7 @@ export type SetLoadoutResponse = Message<"monarch.v1.SetLoadoutResponse"> & {
  * Use `create(SetLoadoutResponseSchema)` to create a new message.
  */
 export const SetLoadoutResponseSchema: GenMessage<SetLoadoutResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_account, 6);
+  messageDesc(file_monarch_v1_account, 8);
 
 /**
  * @generated from message monarch.v1.PublicProfile
@@ -227,6 +268,13 @@ export type PublicProfile = Message<"monarch.v1.PublicProfile"> & {
    * @generated from field: repeated monarch.v1.SeasonRank season_ranks = 6;
    */
   seasonRanks: SeasonRank[];
+
+  /**
+   * appearance is unset when the player never chose one.
+   *
+   * @generated from field: monarch.v1.AvatarAppearance appearance = 7;
+   */
+  appearance?: AvatarAppearance | undefined;
 };
 
 /**
@@ -234,7 +282,7 @@ export type PublicProfile = Message<"monarch.v1.PublicProfile"> & {
  * Use `create(PublicProfileSchema)` to create a new message.
  */
 export const PublicProfileSchema: GenMessage<PublicProfile> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_account, 7);
+  messageDesc(file_monarch_v1_account, 9);
 
 /**
  * @generated from message monarch.v1.GetPublicProfileRequest
@@ -251,7 +299,7 @@ export type GetPublicProfileRequest = Message<"monarch.v1.GetPublicProfileReques
  * Use `create(GetPublicProfileRequestSchema)` to create a new message.
  */
 export const GetPublicProfileRequestSchema: GenMessage<GetPublicProfileRequest> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_account, 8);
+  messageDesc(file_monarch_v1_account, 10);
 
 /**
  * @generated from message monarch.v1.GetPublicProfileResponse
@@ -268,7 +316,7 @@ export type GetPublicProfileResponse = Message<"monarch.v1.GetPublicProfileRespo
  * Use `create(GetPublicProfileResponseSchema)` to create a new message.
  */
 export const GetPublicProfileResponseSchema: GenMessage<GetPublicProfileResponse> = /*@__PURE__*/
-  messageDesc(file_monarch_v1_account, 9);
+  messageDesc(file_monarch_v1_account, 11);
 
 /**
  * @generated from service monarch.v1.AccountService
@@ -289,6 +337,14 @@ export const AccountService: GenService<{
     methodKind: "unary";
     input: typeof UpdateProfileRequestSchema;
     output: typeof UpdateProfileResponseSchema;
+  },
+  /**
+   * @generated from rpc monarch.v1.AccountService.SetAppearance
+   */
+  setAppearance: {
+    methodKind: "unary";
+    input: typeof SetAppearanceRequestSchema;
+    output: typeof SetAppearanceResponseSchema;
   },
   /**
    * @generated from rpc monarch.v1.AccountService.SetLoadout

@@ -18,6 +18,7 @@ import {
   type BufferGeometry,
   type Material,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { AvatarLook } from "../avatar";
 
 /**
@@ -26,11 +27,36 @@ import type { AvatarLook } from "../avatar";
  * outfit are rebuilt by `setLook`; colours are updated in place on shared materials.
  */
 
+/** Extra pose layered over idle / walk. All fields optional; absent = plain idle / walk. */
+export interface CharacterPose {
+  /** Head turn relative to the body, radians about y (positive turns towards the character's +x). */
+  headYaw?: number;
+  /** 0..1 blend of the right arm waving (about 3 Hz). */
+  wave?: number;
+  /** 0..1 blend of both arms raised, cheering. */
+  cheer?: number;
+}
+
+/** Rig parts accessories can be parented to. */
+export interface CharacterParts {
+  rig: Group;
+  upper: Group;
+  head: Group;
+  armL: Group;
+  armR: Group;
+}
+
 export interface Character {
   root: Group;
   setLook(look: AvatarLook): void;
   /** Advances the idle / walk animation. `speed` is the current ground speed in units per second. */
-  update(dt: number, speed: number): void;
+  update(dt: number, speed: number, pose?: CharacterPose): void;
+  /**
+   * The current rig's parts. `setLook` rebuilds the rig when body or outfit changes and drops
+   * anything parented to these, so attach accessories only to characters whose look never changes
+   * (NPCs, podium figures).
+   */
+  parts(): CharacterParts | undefined;
   /** Turns `root` smoothly towards `yaw` (radians about y; 0 faces +z). */
   faceToward(yaw: number, dt: number): void;
   dispose(): void;
@@ -44,6 +70,7 @@ const GOLD = "#e0b44c";
 const CREAM = "#f1ede4";
 /** Radians per unit of distance walked (one full leg cycle every ~2.9 units). */
 const STRIDE = 2.2;
+const WAVE_HZ = 3;
 
 interface Build {
   group: Group;
@@ -57,8 +84,45 @@ interface Build {
   cape?: Group;
 }
 
+/**
+ * Merges the direct child meshes of `part` into one mesh per material (one draw call each).
+ * Geometry is baked with each child's local transform; the source geometries are freed.
+ */
+function mergeByMaterial(part: Group, geos: Set<BufferGeometry>) {
+  const byMat = new Map<Material, Mesh[]>();
+  for (const child of part.children) {
+    const m = child as Mesh;
+    if (!m.isMesh) continue;
+    const list = byMat.get(m.material as Material);
+    if (list) list.push(m);
+    else byMat.set(m.material as Material, [m]);
+  }
+  for (const [material, list] of byMat) {
+    const baked = list.map((m) => {
+      m.updateMatrix();
+      return m.geometry.clone().applyMatrix4(m.matrix);
+    });
+    const merged = mergeGeometries(baked);
+    baked.forEach((g) => g.dispose());
+    if (!merged) continue;
+    for (const m of list) {
+      part.remove(m);
+      m.geometry.dispose();
+      geos.delete(m.geometry);
+    }
+    geos.add(merged);
+    const out = new Mesh(merged, material);
+    out.castShadow = true;
+    part.add(out);
+  }
+}
+
 function shade(hex: string, k: number): Color {
   return new Color(hex).multiplyScalar(k);
+}
+
+function clamp01(v: number): number {
+  return Math.min(1, Math.max(0, v));
 }
 
 function wrapAngle(a: number): number {
@@ -126,6 +190,8 @@ export function createCharacter(initial: AvatarLook): Character {
   const shadow = new Mesh(shadowGeo, shadowMat);
   shadow.position.y = 0.02;
   shadow.renderOrder = 1;
+  // Never a click target: it would make the ground around a figure pick the figure.
+  shadow.userData.noPick = true;
   root.add(shadow);
 
   let look = initial;
@@ -133,7 +199,7 @@ export function createCharacter(initial: AvatarLook): Character {
 
   function build(l: AvatarLook): Build {
     const female = l.body === "nu";
-    const geos: BufferGeometry[] = [];
+    const geos = new Set<BufferGeometry>();
     const group = new Group();
     group.name = "rig";
     const mesh = <G extends BufferGeometry>(
@@ -144,7 +210,7 @@ export function createCharacter(initial: AvatarLook): Character {
       y = 0,
       z = 0,
     ) => {
-      geos.push(geo);
+      geos.add(geo);
       const m = new Mesh(geo, mat);
       m.position.set(x, y, z);
       m.castShadow = true;
@@ -290,7 +356,11 @@ export function createCharacter(initial: AvatarLook): Character {
       group.add(cape);
     }
 
-    return { group, geos, upper, head, legL, legR, armL, armR, cape };
+    for (const part of [upper, legL, legR, armL, armR, head, cape]) {
+      if (part) mergeByMaterial(part, geos);
+    }
+
+    return { group, geos: [...geos], upper, head, legL, legR, armL, armR, cape };
   }
 
   function applyColors(l: AvatarLook) {
@@ -324,7 +394,18 @@ export function createCharacter(initial: AvatarLook): Character {
       applyColors(next);
       if (shapeChanged) rebuild(next);
     },
-    update(dt, speed) {
+    parts() {
+      return built
+        ? {
+            rig: built.group,
+            upper: built.upper,
+            head: built.head,
+            armL: built.armL,
+            armR: built.armR,
+          }
+        : undefined;
+    },
+    update(dt, speed, pose) {
       if (!built) return;
       clock += dt;
       const target = Math.min(1, speed / 1.5);
@@ -341,10 +422,30 @@ export function createCharacter(initial: AvatarLook): Character {
       built.legR.rotation.x = -swing;
       built.armL.rotation.x = -swing * 0.9 + sway;
       built.armR.rotation.x = swing * 0.9 - sway;
-      built.armL.rotation.z = 0.04 + 0.02 * breath;
-      built.armR.rotation.z = -0.04 - 0.02 * breath;
+      let lz = 0.04 + 0.02 * breath;
+      let rz = -0.04 - 0.02 * breath;
 
-      built.group.position.y = Math.abs(Math.sin(phase)) * 0.055 * blend;
+      // Pose layers: head turn, right-arm wave, both-arms cheer (each blended 0..1).
+      built.head.rotation.y = pose?.headYaw ?? 0;
+      const wave = clamp01(pose?.wave ?? 0);
+      const cheer = clamp01(pose?.cheer ?? 0);
+      if (wave > 0) {
+        const a = -2.35 + Math.sin(clock * WAVE_HZ * Math.PI * 2) * 0.25;
+        rz += (a - rz) * wave;
+        built.armR.rotation.x *= 1 - wave;
+      }
+      if (cheer > 0) {
+        const jitter = Math.sin(clock * 9) * 0.12;
+        lz += (2.7 + jitter - lz) * cheer;
+        rz += (-2.7 - jitter - rz) * cheer;
+        built.armL.rotation.x *= 1 - cheer;
+        built.armR.rotation.x *= 1 - cheer;
+      }
+      built.armL.rotation.z = lz;
+      built.armR.rotation.z = rz;
+
+      built.group.position.y =
+        Math.abs(Math.sin(phase)) * 0.055 * blend + Math.abs(Math.sin(clock * 6)) * 0.04 * cheer;
       built.group.rotation.x = 0.13 * blend;
       built.upper.scale.set(1 + 0.012 * breath, 1 + 0.018 * breath, 1 + 0.012 * breath);
       built.head.position.y = HEAD_Y + 0.006 * breath;

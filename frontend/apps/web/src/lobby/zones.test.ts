@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
-import { HALL, LOBBY_ZONES, validateLobbySearch, zoneAt, zoneHex } from "./zones";
+import { buildProp, padToWorld } from "./hall/props";
+import { HALL, LOBBY_ZONES, validateLobbySearch, zoneAt, zoneHex, type LobbyZone } from "./zones";
 
-const rect = (z: (typeof LOBBY_ZONES)[number], pad = 0) => ({
+const rect = (z: LobbyZone, pad = 0) => ({
   x0: z.center[0] - z.size[0] / 2 - pad,
   x1: z.center[0] + z.size[0] / 2 + pad,
   z0: z.center[1] - z.size[1] / 2 - pad,
@@ -41,6 +42,44 @@ it("spawns the player outside every pad", () => {
 it("finds the zone under a point", () => {
   for (const z of LOBBY_ZONES) expect(zoneAt(z.center[0], z.center[1])?.id).toBe(z.id);
   expect(zoneAt(HALL.halfWidth, HALL.halfDepth)).toBeUndefined();
+});
+
+const NPC_R = 0.45;
+const ALL: readonly LobbyZone[] = LOBBY_ZONES;
+
+it("has an NPC on every pad except the leaderboard", () => {
+  for (const z of ALL) {
+    expect(z.npc !== undefined, z.id).toBe(z.id !== "bang-xep-hang");
+    if (z.npc) expect(z.npc.greeting.length, z.id).toBeLessThanOrEqual(60);
+  }
+});
+
+it("stands each NPC inside the pad, off the pad centre and clear of the props", () => {
+  for (const z of ALL) {
+    if (!z.npc) continue;
+    const at = padToWorld(z, z.npc.spot[0], z.npc.spot[1]);
+    const r = rect(z, -0.4);
+    expect(at.x, z.id).toBeGreaterThanOrEqual(r.x0);
+    expect(at.x, z.id).toBeLessThanOrEqual(r.x1);
+    expect(at.z, z.id).toBeGreaterThanOrEqual(r.z0);
+    expect(at.z, z.id).toBeLessThanOrEqual(r.z1);
+    expect(Math.hypot(at.x - z.center[0], at.z - z.center[1]), z.id).toBeGreaterThanOrEqual(1.6);
+    const prop = buildProp(z.prop, z);
+    for (const o of prop.obstacles) {
+      expect(Math.hypot(at.x - o.x, at.z - o.z), z.id).toBeGreaterThanOrEqual(o.r + NPC_R);
+    }
+    prop.dispose();
+  }
+});
+
+it("gives every interior zone an NPC with quick questions and a board headline", () => {
+  for (const z of ALL) {
+    if (z.scene !== "interior") continue;
+    expect(z.npc, z.id).toBeDefined();
+    expect(z.npc?.lines?.length ?? 0, z.id).toBeGreaterThanOrEqual(2);
+    expect(z.board?.headline, z.id).toBeTruthy();
+  }
+  expect(ALL.find((z) => z.id === "bang-xep-hang")?.scene).toBe("open");
 });
 
 it("gives every zone a unique non-empty short title and an icon", () => {

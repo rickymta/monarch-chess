@@ -9,14 +9,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"monarch/backend/internal/principal"
 	"monarch/backend/internal/store"
 )
 
 // UserLookup answers whether a user may open a connection.
 type UserLookup interface {
 	IsBanned(ctx context.Context, id uuid.UUID) (bool, error)
-	// SessionActive reports whether the session exists, is not revoked and has not expired.
-	SessionActive(ctx context.Context, sessionID uuid.UUID) (bool, error)
+	// SessionActive reports whether the session exists, is not revoked, has not
+	// expired and belongs to scope (a ticket never outlives its session's app).
+	SessionActive(ctx context.Context, sessionID uuid.UUID, scope principal.Scope) (bool, error)
 }
 
 // StoreUsers is the PostgreSQL-backed UserLookup. Unknown and soft-deleted users count as banned.
@@ -51,12 +53,12 @@ func (s StoreUsers) IsBanned(ctx context.Context, id uuid.UUID) (bool, error) {
 }
 
 // SessionActive implements UserLookup.
-func (s StoreUsers) SessionActive(ctx context.Context, sessionID uuid.UUID) (bool, error) {
+func (s StoreUsers) SessionActive(ctx context.Context, sessionID uuid.UUID, scope principal.Scope) (bool, error) {
 	now := time.Now()
 	if s.Now != nil {
 		now = s.Now()
 	}
-	_, err := s.Queries.GetActiveSession(ctx, store.GetActiveSessionParams{
+	sess, err := s.Queries.GetActiveSession(ctx, store.GetActiveSessionParams{
 		ID:  pgtype.UUID{Bytes: sessionID, Valid: true},
 		Now: pgtype.Timestamptz{Time: now, Valid: true},
 	})
@@ -66,5 +68,5 @@ func (s StoreUsers) SessionActive(ctx context.Context, sessionID uuid.UUID) (boo
 	if err != nil {
 		return false, err
 	}
-	return true, nil
+	return principal.Scope(sess.Scope) == scope, nil
 }

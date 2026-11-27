@@ -50,8 +50,8 @@ func pgUUID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: tru
 
 func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-// Create starts a session for userID and returns the raw token (shown once).
-func (s *Sessions) Create(ctx context.Context, userID uuid.UUID, userAgent, ip string) (string, uuid.UUID, error) {
+// Create starts a session of scope for userID and returns the raw token (shown once).
+func (s *Sessions) Create(ctx context.Context, userID uuid.UUID, scope Scope, userAgent, ip string) (string, uuid.UUID, error) {
 	raw, hash, err := NewToken()
 	if err != nil {
 		return "", uuid.Nil, err
@@ -74,6 +74,7 @@ func (s *Sessions) Create(ctx context.Context, userID uuid.UUID, userAgent, ip s
 		UserAgent: userAgent,
 		Ip:        addr,
 		ExpiresAt: pgTime(s.now().Add(SessionTTL)),
+		Scope:     string(scope),
 	})
 	if err != nil {
 		return "", uuid.Nil, err
@@ -119,7 +120,7 @@ func (s *Sessions) Authenticate(ctx context.Context, raw string) (p Principal, t
 		}
 		touched = true
 	}
-	return Principal{UserID: row.UserID.Bytes, SessionID: row.ID.Bytes, Role: Role(row.Role)}, touched, nil
+	return Principal{UserID: row.UserID.Bytes, SessionID: row.ID.Bytes, Role: Role(row.Role), Scope: Scope(row.Scope)}, touched, nil
 }
 
 // Revoke ends one of userID's sessions. It returns ErrNoSession when no

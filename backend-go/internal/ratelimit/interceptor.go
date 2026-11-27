@@ -48,11 +48,12 @@ var (
 		monarchv1connect.AuthServiceResendVerificationEmailProcedure: {
 			{Rule{"resend-verification:user", 3, time.Hour}, byUser},
 		},
-		monarchv1connect.ShopServiceBuyProcedure:             {{Rule{"buy:user", 30, time.Minute}, byUser}},
-		monarchv1connect.GameServiceCreateRoomProcedure:      {{Rule{"create-room:user", 20, time.Minute}, byUser}},
-		monarchv1connect.GameServiceOfferDrawProcedure:       {{Rule{"offer-draw:user", 10, time.Minute}, byUser}},
-		monarchv1connect.GameServiceJoinRoomProcedure:        {{Rule{"join-room:user", 30, time.Minute}, byUser}},
-		monarchv1connect.RealtimeServiceIssueTicketProcedure: {{Rule{"issue-ticket", 30, time.Minute}, byUserOrIP}},
+		monarchv1connect.AccountServiceSetAppearanceProcedure: {{Rule{"set-appearance:user", 60, time.Minute}, byUser}},
+		monarchv1connect.ShopServiceBuyProcedure:              {{Rule{"buy:user", 30, time.Minute}, byUser}},
+		monarchv1connect.GameServiceCreateRoomProcedure:       {{Rule{"create-room:user", 20, time.Minute}, byUser}},
+		monarchv1connect.GameServiceOfferDrawProcedure:        {{Rule{"offer-draw:user", 10, time.Minute}, byUser}},
+		monarchv1connect.GameServiceJoinRoomProcedure:         {{Rule{"join-room:user", 30, time.Minute}, byUser}},
+		monarchv1connect.RealtimeServiceIssueTicketProcedure:  {{Rule{"issue-ticket", 30, time.Minute}, byUserOrIP}},
 
 		monarchv1connect.GameServiceMakeMoveProcedure:          {{Rule{"make-move", 120, time.Minute}, byUserOrIP}},
 		monarchv1connect.GameServiceGetGameProcedure:           {{Rule{"get-game", 120, time.Minute}, byUserOrIP}},

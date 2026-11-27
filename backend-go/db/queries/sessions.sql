@@ -1,11 +1,11 @@
 -- name: CreateSession :one
-INSERT INTO sessions (id, user_id, token_hash, user_agent, ip, expires_at)
-VALUES (@id, @user_id, @token_hash, @user_agent, @ip, @expires_at)
+INSERT INTO sessions (id, user_id, token_hash, user_agent, ip, expires_at, scope)
+VALUES (@id, @user_id, @token_hash, @user_agent, @ip, @expires_at, @scope)
 RETURNING *;
 
 -- name: GetSessionByTokenHash :one
 SELECT s.id, s.user_id, s.token_hash, s.user_agent, s.ip, s.created_at,
-       s.last_seen_at, s.expires_at, s.revoked_at,
+       s.last_seen_at, s.expires_at, s.revoked_at, s.scope,
        u.role, u.banned_until, u.ban_reason, u.deleted_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id

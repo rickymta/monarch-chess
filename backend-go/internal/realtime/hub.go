@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/internal/principal"
 )
 
 // presenceStripes is the number of presence mutexes; a user maps to one by
@@ -290,6 +291,9 @@ func (h *Hub) joinTopic(uid uuid.UUID, topic string) {
 	}
 	subscribe := false
 	for c := range h.users[uid] {
+		if c.scope == principal.ScopeAdmin {
+			continue // the admin app never joins game topics
+		}
 		if _, ok := c.topics[topic]; ok {
 			continue
 		}
@@ -298,7 +302,9 @@ func (h *Hub) joinTopic(uid uuid.UUID, topic string) {
 		}
 	}
 	for c := range h.users[uid] {
-		c.playing[topic] = struct{}{}
+		if c.scope != principal.ScopeAdmin {
+			c.playing[topic] = struct{}{}
+		}
 	}
 	h.mu.Unlock()
 	if subscribe {
@@ -435,8 +441,9 @@ func (h *Hub) register(ctx context.Context, c *conn) ([]chan struct{}, error) {
 		if h.users[c.userID] == nil {
 			h.users[c.userID] = map[*conn]struct{}{}
 		}
-		first = len(h.users[c.userID]) == 0
 		h.users[c.userID][c] = struct{}{}
+		// Only web connections make a user present: the admin app is not play.
+		first = c.scope != principal.ScopeAdmin && playerConns(h.users[c.userID]) == 1
 		topics = []string{UserTopic(c.userID), SystemTopic}
 	}
 	ready, subscribe := h.addTopicsLocked(c, topics)
@@ -500,6 +507,17 @@ func (h *Hub) addConnTopics(ctx context.Context, c *conn, topics []string) ([]ch
 	return ready, nil
 }
 
+// playerConns counts the web-app (non-admin) connections in set.
+func playerConns(set map[*conn]struct{}) int {
+	n := 0
+	for c := range set {
+		if c.scope != principal.ScopeAdmin {
+			n++
+		}
+	}
+	return n
+}
+
 func (h *Hub) unregister(c *conn) {
 	h.subMu.Lock()
 	var unsubscribe []string
@@ -514,9 +532,9 @@ func (h *Hub) unregister(c *conn) {
 	last := false
 	if set := h.users[c.userID]; set != nil && !c.guest() {
 		delete(set, c)
+		last = c.scope != principal.ScopeAdmin && playerConns(set) == 0
 		if len(set) == 0 {
 			delete(h.users, c.userID)
-			last = true
 		}
 	}
 	h.mu.Unlock()
@@ -542,7 +560,7 @@ func (h *Hub) syncPresence(ctx context.Context, id uuid.UUID) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.o.PresenceTimeout)
 	defer cancel()
 	h.mu.Lock()
-	connected := len(h.users[id]) > 0
+	connected := playerConns(h.users[id]) > 0
 	h.mu.Unlock()
 	key := []string{presenceKey(id)}
 	var err error
