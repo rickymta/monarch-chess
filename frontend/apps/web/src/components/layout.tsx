@@ -2,7 +2,7 @@ import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { AuthService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Crown, Eye, History, Home, Store, Trophy, User } from "lucide-react";
+import { BookOpen, Coins, Crown, History, User } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useToast } from "@/components/toast";
 import { VerifyBanner } from "@/components/verify-banner";
@@ -13,18 +13,11 @@ import { isUnauthenticated, signOut } from "@/lib/session";
 import { MatchWatcher } from "@/matchmaking/match-watcher";
 import { QueueIndicator } from "@/matchmaking/queue-indicator";
 import { SystemBanner, SystemEvents } from "@/system/system-banner";
-import { cn } from "@/lib/utils";
+import { LOBBY_ZONES, zoneHex } from "@/lobby/zones";
+import { ZoneNav } from "@/lobby/zone-nav";
 
-const links = [
-  { to: "/", label: "Sảnh", icon: Home },
-  { to: "/xem", label: "Xem live", icon: Eye },
-  { to: "/bang-xep-hang", label: "Xếp hạng", icon: Trophy },
-  { to: "/cua-hang", label: "Cửa hàng", icon: Store },
-  { to: "/bo-suu-tap", label: "Bộ sưu tập", icon: BookOpen },
-  { to: "/lich-su", label: "Lịch sử", icon: History },
-] as const;
-// "Bộ sưu tập" lives in the avatar menu on phones to keep the bottom bar to five items.
-const tabLinks = links.filter((l) => l.to !== "/bo-suu-tap");
+/** A 2px strip of the zone colours, in `LOBBY_ZONES` order, along the header's bottom edge. */
+const ZONE_STRIP = `linear-gradient(to right, ${LOBBY_ZONES.map((z) => zoneHex(z)).join(", ")})`;
 
 function AvatarMenu({ name }: { name: string }) {
   const [open, setOpen] = useState(false);
@@ -74,20 +67,27 @@ function AvatarMenu({ name }: { name: string }) {
         <User size={18} />
       </Button>
       {open && (
-        <div className="absolute right-0 top-11 z-30 w-40 rounded-md border bg-card p-1 text-sm shadow-lg">
+        <div className="absolute right-0 top-11 z-30 w-48 rounded-lg border bg-[rgb(19_13_14/0.92)] p-1 text-sm shadow-lg backdrop-blur">
           <Link
             to="/ho-so"
-            className="block rounded px-3 py-2 hover:bg-white/5"
+            className="flex items-center gap-2 rounded px-3 py-2 hover:bg-white/5"
             onClick={() => setOpen(false)}
           >
-            Hồ sơ
+            <User size={16} aria-hidden="true" /> Hồ sơ
+          </Link>
+          <Link
+            to="/lich-su"
+            className="flex items-center gap-2 rounded px-3 py-2 hover:bg-white/5"
+            onClick={() => setOpen(false)}
+          >
+            <History size={16} aria-hidden="true" /> Lịch sử
           </Link>
           <Link
             to="/bo-suu-tap"
-            className="block rounded px-3 py-2 hover:bg-white/5 md:hidden"
+            className="flex items-center gap-2 rounded px-3 py-2 hover:bg-white/5"
             onClick={() => setOpen(false)}
           >
-            Bộ sưu tập
+            <BookOpen size={16} aria-hidden="true" /> Bộ sưu tập
           </Link>
           <button
             type="button"
@@ -132,31 +132,31 @@ export function Layout() {
   const rootRef = useRef<HTMLDivElement>(null);
   const bannersRef = useRef<HTMLDivElement>(null);
   useBannerHeightVar(rootRef, bannersRef);
-  const linkClass = "text-sm text-muted-foreground hover:text-foreground";
-  const active = { className: "text-primary" };
   return (
     <div ref={rootRef} className="app-shell flex min-h-dvh flex-col bg-background text-foreground">
       <SystemEvents />
       <MatchWatcher />
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-card px-4">
-        <Link to="/" className="flex items-center gap-2 font-heading text-lg text-primary">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-4 border-b bg-[rgb(10_18_19/0.88)] px-4 backdrop-blur-[6px]">
+        <Link
+          to="/"
+          search={{}}
+          className="flex items-center gap-2 font-heading text-lg text-primary"
+        >
           <Crown size={20} /> Monarch
         </Link>
-        <nav aria-label="Điều hướng chính" className="ml-4 hidden gap-5 md:flex">
-          {links.map((l) => (
-            <Link key={l.to} to={l.to} className={linkClass} activeProps={active}>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
+        <ZoneNav variant="bar" className="min-w-0" />
         <div className="ml-auto flex items-center gap-3 text-sm">
           {me ? (
             <>
               <QueueIndicator />
-              <span title="Điểm" className="font-semibold text-primary">
+              <span title="Điểm" className="flex items-center gap-1 font-semibold text-primary">
+                <Coins size={16} aria-hidden="true" />
                 {me.points.toString()}
               </span>
-              <span title="Cấp độ" className="text-muted-foreground">
+              <span
+                title="Cấp độ"
+                className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+              >
                 Cấp {me.progress?.level ?? 1}
               </span>
               <AvatarMenu name={me.user?.displayName ?? ""} />
@@ -167,6 +167,11 @@ export function Layout() {
             </Link>
           ) : null}
         </div>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5"
+          style={{ background: ZONE_STRIP }}
+        />
       </header>
       <div ref={bannersRef} className="app-banners">
         <SystemBanner />
@@ -175,22 +180,10 @@ export function Layout() {
       <main className="mx-auto w-full max-w-5xl flex-1 p-4 pb-24 md:pb-4">
         <Outlet />
       </main>
-      <nav
-        aria-label="Thanh tab"
-        className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card md:hidden"
-      >
-        {tabLinks.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            className={cn("flex flex-1 flex-col items-center gap-1 py-2 text-xs", linkClass)}
-            activeProps={active}
-          >
-            <Icon size={18} />
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <ZoneNav
+        variant="tabs"
+        className="fixed inset-x-0 bottom-0 z-20 border-t bg-[rgb(10_18_19/0.94)] backdrop-blur-[6px]"
+      />
     </div>
   );
 }

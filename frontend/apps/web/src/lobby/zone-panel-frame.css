@@ -1,0 +1,33 @@
+/* Heading and body of a zone panel, shared by the hall's drawer and the no-3D page card. */
+.zone-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.zone-panel__head button {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.4rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--color-muted-foreground);
+}
+
+.zone-panel__head button:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--color-foreground);
+}
+
+.zone-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+}
