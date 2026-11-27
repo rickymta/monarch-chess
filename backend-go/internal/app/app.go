@@ -70,6 +70,8 @@ type App struct {
 	// registered as a worker (tests call Sweeper.Tick directly).
 	Game    *game.Service
 	Sweeper *game.Sweeper
+	// Abandon forfeits games whose player stayed offline too long.
+	Abandon *game.AbandonWatcher
 
 	workers        []Worker
 	disableWorkers bool
@@ -126,6 +128,7 @@ func New(o Options) (*App, error) {
 		Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log,
 	})
 	sweeper := game.NewSweeper(gameSvc, 0)
+	abandon := game.NewAbandonWatcher(gameSvc, o.Redis, 0)
 
 	handler := server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(o.Pool.Ping),
@@ -140,8 +143,8 @@ func New(o Options) (*App, error) {
 		Origins:      o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper,
-		workers: []Worker{sweeper}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon,
+		workers: []Worker{sweeper, abandon}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

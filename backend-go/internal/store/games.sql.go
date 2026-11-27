@@ -362,6 +362,44 @@ func (q *Queries) InsertRoom(ctx context.Context, arg InsertRoomParams) (Game, e
 	return i, err
 }
 
+const listActiveGamesForPresence = `-- name: ListActiveGamesForPresence :many
+SELECT id, white_id, black_id, ply FROM games
+WHERE status = 'active' AND white_id IS NOT NULL AND black_id IS NOT NULL
+ORDER BY id
+`
+
+type ListActiveGamesForPresenceRow struct {
+	ID      pgtype.UUID
+	WhiteID pgtype.UUID
+	BlackID pgtype.UUID
+	Ply     int32
+}
+
+func (q *Queries) ListActiveGamesForPresence(ctx context.Context) ([]ListActiveGamesForPresenceRow, error) {
+	rows, err := q.db.Query(ctx, listActiveGamesForPresence)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveGamesForPresenceRow
+	for rows.Next() {
+		var i ListActiveGamesForPresenceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WhiteID,
+			&i.BlackID,
+			&i.Ply,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpiredGameIDs = `-- name: ListExpiredGameIDs :many
 SELECT id FROM games
 WHERE status IN ('waiting', 'active') AND deadline_at <= $1

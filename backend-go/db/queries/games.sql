@@ -69,6 +69,11 @@ WHERE status IN ('waiting', 'active') AND deadline_at <= @now
 ORDER BY deadline_at, id
 LIMIT @page_limit;
 
+-- name: ListActiveGamesForPresence :many
+SELECT id, white_id, black_id, ply FROM games
+WHERE status = 'active' AND white_id IS NOT NULL AND black_id IS NOT NULL
+ORDER BY id;
+
 -- name: LockExpiredGame :one
 SELECT * FROM games
 WHERE id = @id AND status IN ('waiting', 'active') AND deadline_at <= @now
