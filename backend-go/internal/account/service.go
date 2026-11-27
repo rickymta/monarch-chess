@@ -41,7 +41,8 @@ func Summary(u store.User) *monarchv1.UserSummary {
 }
 
 // FullSummary maps a user row with the real name even when the account is
-// soft-deleted. Only the admin console may use it.
+// soft-deleted (Deleted tells the console to label it). Only the admin console
+// may use it.
 func FullSummary(u store.User) *monarchv1.UserSummary {
 	role := monarchv1.Role_ROLE_PLAYER
 	switch principal.Role(u.Role) {
@@ -55,6 +56,7 @@ func FullSummary(u store.User) *monarchv1.UserSummary {
 		DisplayName: u.DisplayName,
 		Avatar:      u.Avatar,
 		Role:        role,
+		Deleted:     u.DeletedAt.Valid,
 	}
 }
 

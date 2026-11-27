@@ -476,8 +476,11 @@ func TestStaffSeesDeletedPlayerName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := got.Msg.Game.White.DisplayName; n == account.DeletedName || n == "" {
-		t.Fatalf("GetGame white = %q, want the real name", n)
+	if n := got.Msg.Game.White.DisplayName; n == account.DeletedName || n == "" || !got.Msg.Game.White.Deleted {
+		t.Fatalf("GetGame white = %v, want the real name with deleted=true", got.Msg.Game.White)
+	}
+	if got.Msg.Game.Black.Deleted {
+		t.Fatal("a live player must not be flagged deleted")
 	}
 	list := listGames(t, mod, &monarchv1.ListGamesRequest{UserId: w.ID.String()})
 	if len(list.Games) != 1 || list.Games[0].White.DisplayName == account.DeletedName {

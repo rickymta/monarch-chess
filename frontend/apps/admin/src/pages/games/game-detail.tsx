@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { PlayerName } from "@/components/player-name";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -133,8 +134,12 @@ export function GameDetailPage() {
       )}
       <Card className="mb-6">
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Field label="Trắng">{game.white?.displayName ?? "—"}</Field>
-          <Field label="Đen">{game.black?.displayName ?? "—"}</Field>
+          <Field label="Trắng">
+            <PlayerName user={game.white} />
+          </Field>
+          <Field label="Đen">
+            <PlayerName user={game.black} />
+          </Field>
           <Field label="Thể thức">{formatTimeControl(game.timeControl)}</Field>
           <Field label="Rated">{game.rated ? "Có" : "Không"}</Field>
           <Field label="Trạng thái">{STATUS_LABEL[game.status] ?? "—"}</Field>
