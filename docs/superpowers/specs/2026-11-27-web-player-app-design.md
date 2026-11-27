@@ -1,6 +1,6 @@
 # App người chơi `frontend/apps/web` (MVP chơi online)
 
-> Trạng thái: **bản nháp, chờ chủ dự án duyệt** (2026-11-27). Những chỗ ghi "(mình chốt)" là quyết định của người viết, chủ dự án chưa xác nhận — kiểm tra lại khi duyệt.
+> Trạng thái: **đã duyệt** (2026-11-27), chủ dự án chấp nhận các mặc định ở §10. Những chỗ ghi "(mình chốt)" là quyết định của người viết, đã được duyệt cùng tài liệu.
 > Nhánh: `feature/quandh/frontend_web` (worktree `.claude/worktrees/frontend-web-bea8cc`, tách từ `develop` @ 98753e3).
 
 ## 1. Mục đích và lý do
