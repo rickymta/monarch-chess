@@ -415,6 +415,8 @@ interface Ref<T> {
 
 const matCache = new Map<MatKey, Ref<MeshStandardMaterial>>();
 const geoCache = new Map<string, Ref<BufferGeometry>>();
+/** The `<anchor>|<material>` keys a prop set expands to, so a cache hit skips building pieces. */
+const keysByTag = new Map<string, string[]>();
 
 /** A tiny tablet UI (header, cards, a button) so the screen is not a flat colour. */
 function screenTexture(): DataTexture {
@@ -531,7 +533,12 @@ export function attachProps(
   opts: { shadows?: boolean } = {},
 ): NpcProps {
   const tag = ids.join("+");
-  const merged = buildMerged(ids);
+  const known = keysByTag.get(tag);
+  const cached = known?.every((k) => geoCache.has(`${tag}|${k}`)) ?? false;
+  const merged = cached
+    ? new Map<string, BufferGeometry[]>(known!.map((k) => [k, []]))
+    : buildMerged(ids);
+  if (!cached) keysByTag.set(tag, [...merged.keys()]);
   const meshes: Mesh[] = [];
   const used: Array<{ geoKey: string; mat: MatKey }> = [];
   for (const [k, geos] of merged) {
@@ -567,5 +574,6 @@ export function disposePropCaches(): void {
     r.value.dispose();
   }
   geoCache.clear();
+  keysByTag.clear();
   matCache.clear();
 }

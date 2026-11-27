@@ -81,6 +81,12 @@ describe("createNpc", () => {
     for (const zone of LOBBY_ZONES) if (zone.npc) expect(NPC_PRESETS[zone.npc.role]).toBeDefined();
   });
 
+  it("passes a random phase so staff do not animate in lockstep", () => {
+    createNpc("le-tan");
+    expect(fakes[0]?.opts.phase).toBeGreaterThanOrEqual(0);
+    expect(fakes[0]?.updates).toHaveLength(0);
+  });
+
   it("passes the lod through for close-ups", () => {
     createNpc("le-tan", "high", { lod: 0 });
     expect(fakes[0]?.opts.lod).toBe(0);
@@ -88,9 +94,10 @@ describe("createNpc", () => {
     expect(fakes[1]?.opts.lod).toBeUndefined();
   });
 
-  it("holds with the left hand only for roles that hold something", () => {
+  it("holds with the left hand only for roles that hold something", async () => {
     for (const role of NPC_ROLES) {
       const npc = createNpc(role);
+      await npc.ready;
       npc.update(0.05, { player: { x: 50, z: 50 }, inZone: false });
       const pose = fakes[fakes.length - 1]?.updates.at(-1)?.pose;
       expect(pose?.hold, role).toBe(NPC_PRESETS[role].pose.hold ?? 0);
@@ -98,8 +105,9 @@ describe("createNpc", () => {
     }
   });
 
-  it("turns the head to a near player and waves on greet", () => {
+  it("turns the head to a near player and waves on greet", async () => {
     const npc = createNpc("trong-tai");
+    await npc.ready;
     const fake = fakes[0];
     for (let i = 0; i < 40; i++) npc.update(0.05, { player: { x: 2, z: 2 }, inZone: true });
     expect(fake?.updates.at(-1)?.pose?.headYaw).toBeCloseTo(Math.PI / 4, 1);
@@ -109,12 +117,14 @@ describe("createNpc", () => {
     expect(fake?.updates.at(-1)?.pose?.wave).toBe(1);
     // A far player gets no head turn.
     const far = createNpc("trong-tai");
+    await far.ready;
     for (let i = 0; i < 40; i++) far.update(0.05, { player: { x: 40, z: 40 }, inZone: false });
     expect(fakes[1]?.updates.at(-1)?.pose?.headYaw).toBeCloseTo(0, 3);
   });
 
-  it("talks while asked to and relaxes after", () => {
+  it("talks while asked to and relaxes after", async () => {
     const npc = createNpc("le-tan");
+    await npc.ready;
     const ctx = { player: { x: 50, z: 50 }, inZone: false };
     npc.update(0.05, ctx);
     expect(fakes[0]?.updates.at(-1)?.pose?.talk).toBeCloseTo(0, 3);

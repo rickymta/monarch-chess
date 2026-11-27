@@ -54,3 +54,20 @@ it("shallowGeometryClone shares attributes but not the index", () => {
   c.setIndex([0, 1, 2]);
   expect(src.index!.count).toBe(6);
 });
+
+it("disposing a filtered clone detaches the shared attributes and keeps the source intact", () => {
+  const src = geo(true);
+  const clone = shallowGeometryClone(src);
+  const f = new BodyRegionFilter(clone, src);
+  f.apply(new Set([2]));
+  const pos = src.getAttribute("position");
+  expect(clone.index).not.toBe(src.index);
+  const disposed: BufferAttribute[] = [];
+  clone.addEventListener("dispose", () => disposed.push(clone.index!));
+  f.dispose();
+  expect(Object.keys(clone.attributes)).toHaveLength(0);
+  expect(src.getAttribute("position")).toBe(pos);
+  expect(src.index!.count).toBe(6);
+  expect(disposed.length).toBeGreaterThan(0);
+  expect(disposed.every((a) => a !== src.index)).toBe(true);
+});

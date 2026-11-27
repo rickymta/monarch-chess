@@ -18,6 +18,7 @@ import {
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AvatarLook, BodyType } from "../avatar";
+import { Raycaster, Vector3, Sphere } from "three";
 import { createCharacter } from "./character-model";
 import { refCount, setGltfLoaderForTests } from "./model-loader";
 import {
@@ -172,7 +173,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 it("returns a root with a blob shadow at once and attaches the model when ready", async () => {
   const onReady = vi.fn();
   const c = createCharacter(LOOK, { onReady });
-  expect(c.root.children.length).toBe(1);
+  expect(c.root.children.length).toBe(2); // blob shadow + pick proxy
   expect(c.parts()).toBeUndefined();
   await c.ready;
   expect(onReady).toHaveBeenCalledTimes(1);
@@ -440,7 +441,9 @@ it("reports mesh and triangle stats using the filtered body index", async () => 
   expect(c.debugStats()).toEqual({ meshes: 9, visibleMeshes: 5, triangles: 1 + 4 });
   c.setLook({ ...LOOK, outfit: "le-phuc" });
   expect(c.debugStats().triangles).toBe(2 + 4);
-  expect(createCharacter(LOOK).debugStats().meshes).toBe(0);
+  const early = createCharacter(LOOK);
+  expect(early.debugStats().meshes).toBe(0);
+  early.dispose();
   c.dispose();
 });
 
@@ -570,5 +573,126 @@ it("falls back to anims.glb when an NPC file has no animations", async () => {
   expect(loads).toContain(ANIMS_URL);
   c.update(0.1, 0, { wave: 1 });
   expect(c.debugWeights().wave).toBeGreaterThan(0.9);
+  c.dispose();
+});
+
+it("offsets from headYaw and armSpread never stack, including with dt = 0", async () => {
+  const c = await make({ ...LOOK, outfit: "le-phuc" });
+  const bones = ["neck_01", "Head", "upperarm_l", "upperarm_r"];
+  const snap = () => bones.map((n) => c.parts()!.rig.getObjectByName(n)!.quaternion.clone());
+  c.update(0.1, 0, { headYaw: 0.5 });
+  const first = snap();
+  for (let i = 0; i < 3; i++) c.update(0, 0, { headYaw: 0.5 });
+  snap().forEach((q, n) => expect(q.angleTo(first[n]!)).toBeLessThan(1e-9));
+  // Dropping and re-adding the head turn gives back exactly the same pose.
+  c.update(0, 0, { headYaw: 0 });
+  c.update(0, 0, { headYaw: 0.5 });
+  snap().forEach((q, n) => expect(q.angleTo(first[n]!)).toBeLessThan(1e-9));
+  c.dispose();
+});
+
+it("makes skinned meshes unpickable and exposes an invisible capsule proxy", async () => {
+  const c = await make();
+  c.root.updateMatrixWorld(true);
+  expect(c.pickProxy.userData.pickProxy).toBe(true);
+  expect(c.pickProxy.parent).toBe(c.root);
+  const ray = new Raycaster(new Vector3(0, 0.9, 3), new Vector3(0, 0, -1));
+  const hits = ray.intersectObject(c.root, true);
+  expect(hits.length).toBeGreaterThan(0);
+  expect(hits.every((h) => h.object === c.pickProxy)).toBe(true);
+  // Not drawn, but the object itself stays visible so ancestor visibility checks pass.
+  expect(c.pickProxy.visible).toBe(true);
+  expect((c.pickProxy as unknown as { material: Material }).material.visible).toBe(false);
+  c.dispose();
+});
+
+it("keeps frustum culling on with a padded bounding sphere", async () => {
+  const c = await make();
+  const body = node(c, "Body") as SkinnedMesh;
+  expect(body.frustumCulled).toBe(true);
+  const s = body.boundingSphere as Sphere;
+  expect(s.radius).toBeCloseTo(1.3);
+  expect(s.center.y).toBeCloseTo(0.95);
+  c.update(0.1, 1);
+  expect(body.boundingSphere).toBe(s);
+  c.dispose();
+});
+
+it("shares untinted materials, the blob shadow and filtered indices between instances", async () => {
+  const a = await make({ ...LOOK, outfit: "thuong-phuc" });
+  const b = await make({ ...LOOK, outfit: "thuong-phuc" });
+  const m = (c: typeof a, n: string) => (node(c, n) as SkinnedMesh).material;
+  expect(m(a, "Eyes")).toBe(m(b, "Eyes"));
+  expect(m(a, "Body")).not.toBe(m(b, "Body"));
+  const sh = (c: typeof a) => (c.root.children[0] as unknown as { geometry: object }).geometry;
+  expect(sh(a)).toBe(sh(b));
+  const idx = (c: typeof a) => (node(c, "Body") as SkinnedMesh).geometry.index!.array;
+  expect(idx(a)).toBe(idx(b));
+  const geo = sh(a) as { dispose: () => void };
+  const spy = vi.spyOn(geo, "dispose");
+  a.dispose();
+  expect(spy).not.toHaveBeenCalled();
+  b.dispose();
+  expect(spy).toHaveBeenCalled();
+});
+
+it("restarts a running gesture after a body swap", async () => {
+  const c = await make();
+  c.play("wave", { once: false });
+  for (let i = 0; i < 5; i++) c.update(0.1, 0);
+  expect(c.debugWeights().gesture).toBeGreaterThan(0.9);
+  const old = c.parts()!.rig;
+  c.setLook({ ...LOOK, body: "nu" });
+  await vi.waitFor(() => expect(c.parts()!.rig).not.toBe(old));
+  for (let i = 0; i < 5; i++) c.update(0.1, 0);
+  expect(c.debugWeights().gesture).toBeGreaterThan(0.9);
+  c.dispose();
+});
+
+it("play(cheer) uses its own action, separate from the cheer pose layer", async () => {
+  const c = await make();
+  c.play("cheer", { once: false });
+  for (let i = 0; i < 5; i++) c.update(0.1, 0);
+  expect(c.debugWeights().gesture).toBeGreaterThan(0.9);
+  expect(c.debugWeights().cheer).toBe(0); // the pose layer is untouched
+  for (let i = 0; i < 5; i++) c.update(0.1, 0, { cheer: 1 });
+  const w = c.debugWeights();
+  expect(w.gesture).toBeGreaterThan(0.9);
+  c.dispose();
+});
+
+it("crossfades between gestures instead of cutting", async () => {
+  const c = await make();
+  c.play("wave", { once: false });
+  for (let i = 0; i < 5; i++) c.update(0.1, 0);
+  c.play("cheer", { once: false, fade: 1 });
+  c.update(0.1, 0);
+  // Mid-fade: the total gesture weight is still full, split over two actions.
+  expect(c.debugWeights().gesture).toBeGreaterThan(0.9);
+  for (let i = 0; i < 15; i++) c.update(0.1, 0);
+  expect(c.debugWeights().gesture).toBeGreaterThan(0.9);
+  c.dispose();
+});
+
+it("seeks looping clips to opts.phase on attach", async () => {
+  const a = await make(LOOK, { phase: 0.5 });
+  const b = await make(LOOK);
+  a.update(0.01, 0);
+  b.update(0.01, 0);
+  const q = (c: typeof a) => c.parts()!.rig.getObjectByName("thigh_l")!.quaternion;
+  expect(q(a).angleTo(q(b))).toBeGreaterThan(0.01);
+  [a, b].forEach((c) => c.dispose());
+});
+
+it("releases the character file when only the animations fail to load", async () => {
+  setGltfLoaderForTests(async (url) => {
+    if (url === ANIMS_URL) throw new Error("no anims");
+    return charGltf("nam");
+  });
+  const c = createCharacter(LOOK);
+  await c.ready;
+  await flush();
+  expect(refCount(characterUrl("nam", 0))).toBe(0);
+  expect(c.parts()).toBeUndefined();
   c.dispose();
 });

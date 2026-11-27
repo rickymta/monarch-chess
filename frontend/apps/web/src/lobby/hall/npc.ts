@@ -86,6 +86,8 @@ export function createNpc(
     lod: opts.lod,
     role: "npc",
     hair: preset.hair,
+    // Each NPC breathes out of step with the others.
+    phase: Math.random() * 6,
   });
   const root = character.root;
   let props: NpcProps | undefined;
@@ -97,8 +99,6 @@ export function createNpc(
     props = attachProps(parts, preset.props);
   });
 
-  // Each NPC breathes out of step with the others.
-  character.update(Math.random() * 6, 0);
   let headYaw = 0;
   let waveT = -1;
   let nextAuto = 9 + Math.random() * 6;

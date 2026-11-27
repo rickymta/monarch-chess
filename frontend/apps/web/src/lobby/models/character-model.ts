@@ -14,9 +14,11 @@ import {
   MeshBasicMaterial,
   type MeshStandardMaterial,
   type Object3D,
-  type SkinnedMesh,
+  CapsuleGeometry,
   PlaneGeometry,
+  Sphere,
   Quaternion,
+  type SkinnedMesh,
   RGBAFormat,
   Vector3,
   type BufferGeometry,
@@ -27,11 +29,13 @@ import {
   createCharacter as createProceduralCharacter,
   type Character as Procedural,
 } from "../hall/character";
-import { adaptClip, pelvisScaleFor, splitArms } from "./clip-adapt";
+import type { Retarget } from "./clip-adapt";
+import { adaptClip, pelvisScaleFor, restPoseOf, splitArms } from "./clip-adapt";
 import { BodyRegionFilter, regionAttribute, shallowGeometryClone } from "./body-regions";
 import { acquireGltf, cloneCharacterScene, loadGltf, release } from "./model-loader";
 import {
   ANIMS_URL,
+  ANIM_REST_PELVIS,
   BODY_HAIR,
   CAPE_SHADE,
   CLIP_NAMES,
@@ -95,6 +99,8 @@ export interface Character {
   update(dt: number, speed: number, pose?: CharacterPose): void;
   /** Plays a one-off (or looping, with `once: false`) gesture; `play("idle")` stops it. */
   play(clip: ClipName, opts?: { fade?: number; once?: boolean }): void;
+  /** Invisible capsule for picking; the skinned meshes themselves are not raycastable. */
+  pickProxy: Object3D;
   /** Rig parts of the current instance; undefined until loaded (and for the fallback). */
   parts(): CharacterParts | undefined;
   faceToward(yaw: number, dt: number): void;
@@ -114,6 +120,8 @@ export interface CharacterOptions {
   role?: "player" | "npc" | "figure";
   /** Imported NPC model id (e.g. "npc-le-tan"): loads that file instead of char-<body>. */
   model?: string;
+  /** Seconds to seek looping clips to on attach, so characters do not animate in lockstep. */
+  phase?: number;
   onReady?: () => void;
 }
 
@@ -152,6 +160,84 @@ function blobTexture(): DataTexture {
   return tex;
 }
 
+/** Blob shadow and pick-proxy resources, shared by every character and freed with the last. */
+let shared:
+  | {
+      tex: DataTexture;
+      mat: MeshBasicMaterial;
+      geo: PlaneGeometry;
+      proxyGeo: BufferGeometry;
+      proxyMat: MeshBasicMaterial;
+      refs: number;
+    }
+  | undefined;
+
+function acquireShared() {
+  if (!shared) {
+    const tex = blobTexture();
+    const geo = new PlaneGeometry(1.2, 1.2);
+    geo.rotateX(-Math.PI / 2);
+    // Radius 0.35 + cylinder 1.1 = 1.8 m tall; centred 0.9 above the feet.
+    const proxyGeo = new CapsuleGeometry(0.35, 1.1, 2, 8);
+    proxyGeo.translate(0, 0.9, 0);
+    shared = {
+      tex,
+      geo,
+      proxyGeo,
+      // `visible = false` on the material: never drawn, never casts a shadow, but still
+      // raycastable (Raycaster ignores `material.visible` and checks no layers beyond 0).
+      proxyMat: Object.assign(new MeshBasicMaterial(), { visible: false }),
+      mat: new MeshBasicMaterial({
+        map: tex,
+        color: "#000000",
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      }),
+      refs: 0,
+    };
+  }
+  shared.refs++;
+  return shared;
+}
+
+function releaseShared() {
+  if (!shared || --shared.refs > 0) return;
+  shared.tex.dispose();
+  shared.mat.dispose();
+  shared.geo.dispose();
+  shared.proxyGeo.dispose();
+  shared.proxyMat.dispose();
+  shared = undefined;
+}
+
+const TINTED = new Set(["M_Skin", "M_Hair", "M_Top", "M_Bottom", "M_Cape"]);
+const noRaycast = () => undefined;
+const BOUND_CENTER = new Vector3(0, 0.95, 0);
+const BOUND_RADIUS = 1.3;
+
+// Scratch objects for `step` (no allocation per frame).
+const q1 = new Quaternion();
+const q2 = new Quaternion();
+const qDelta = new Quaternion();
+const q3 = new Quaternion();
+const fwd = new Vector3();
+const tmpV = new Vector3();
+const tmpV2 = new Vector3();
+const UP = new Vector3(0, 1, 0);
+const SHARES: Record<Loco, number> = { idle: 0, walk: 0, run: 0, talk: 0 };
+
+function drive(act: AnimationAction | undefined, weight: number) {
+  if (!act) return;
+  if (weight > 0.001) {
+    if (!act.isRunning()) {
+      act.reset();
+      act.play();
+    }
+    act.setEffectiveWeight(weight);
+  } else if (act.isRunning()) act.stop();
+}
+
 interface ClipBundle {
   full: AnimationClip;
   body: AnimationClip;
@@ -166,12 +252,21 @@ function bundlesFor(chars: GLTF, anims: GLTF): Map<ClipName, ClipBundle> {
   let hit = bundleCache.get(chars);
   if (hit) return hit;
   hit = new Map();
+  let scale = 1;
+  let retarget: Retarget | undefined;
   // Clips embedded in the character file already fit its rig.
-  const scale = anims === chars ? 1 : pelvisScaleFor(chars.scene);
+  if (anims !== chars) {
+    scale = pelvisScaleFor(chars.scene);
+    const animRest = restPoseOf(anims.scene);
+    if (animRest.quats.size > 0) {
+      animRest.pelvis ??= new Vector3(...ANIM_REST_PELVIS);
+      retarget = { anim: animRest, char: restPoseOf(chars.scene) };
+    }
+  }
   for (const name of CLIP_NAMES) {
     const src = anims.animations.find((c) => c.name === name);
     if (!src) continue;
-    const full = adaptClip(src, scale);
+    const full = adaptClip(src, scale, retarget);
     const { armR, armL, rest } = splitArms(full);
     hit.set(name, { full, body: rest, armR, armL });
   }
@@ -192,7 +287,6 @@ interface Instance {
   mixer: AnimationMixer;
   bundles: Map<ClipName, ClipBundle>;
   clones: Material[];
-  geos: BufferGeometry[];
   filters: BodyRegionFilter[];
   outfits: Object3D[];
   hairs: Map<string, Object3D>;
@@ -207,6 +301,11 @@ interface Instance {
   neck?: Object3D;
   head?: Object3D;
   parts: CharacterParts;
+  /** Bones that get pose offsets (neck, head, arms) and the animated rotation to restore. */
+  offBones: Object3D[];
+  saved: Quaternion[];
+  offsetApplied: boolean;
+  gestureClips: Map<ClipName, AnimationClip>;
 }
 
 /** Top-most objects whose name matches; their subtrees are not searched again. */
@@ -295,30 +394,22 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
   const root = new Group();
   root.name = "character-gltf";
 
-  const shadowTex = blobTexture();
-  const shadowMat = new MeshBasicMaterial({
-    map: shadowTex,
-    color: "#000000",
-    transparent: true,
-    opacity: 0.45,
-    depthWrite: false,
-  });
-  const shadowGeo = new PlaneGeometry(1.2, 1.2);
-  shadowGeo.rotateX(-Math.PI / 2);
-  const shadow = new Mesh(shadowGeo, shadowMat);
+  const res = acquireShared();
+  let resReleased = false;
+  const shadow = new Mesh(res.geo, res.mat);
   shadow.position.y = 0.02;
   shadow.renderOrder = 1;
   // Never a click target: it would make the ground around a figure pick the figure.
   shadow.userData.noPick = true;
   root.add(shadow);
-  let shadowDisposed = false;
-  const disposeShadow = () => {
-    if (shadowDisposed) return;
-    shadowDisposed = true;
-    shadow.removeFromParent();
-    shadowMat.dispose();
-    shadowGeo.dispose();
-    shadowTex.dispose();
+  const pickProxy = new Mesh(res.proxyGeo, res.proxyMat);
+  pickProxy.name = "pick-proxy";
+  pickProxy.userData.pickProxy = true;
+  root.add(pickProxy);
+  const dropShared = () => {
+    if (resReleased) return;
+    resReleased = true;
+    releaseShared();
   };
 
   let look = initial;
@@ -330,13 +421,18 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
   let resolveReady!: () => void;
   const ready = new Promise<void>((r) => (resolveReady = r));
 
-  // Locomotion weights (smoothed), gesture state.
+  // Locomotion weights (smoothed), gesture state. A gesture switch crossfades from `prevAction`
+  // (share 1 - xf) to `gestureAction` (share xf); the pair's total weight is `gestureW`.
   const sm = { idle: 1, walk: 0, run: 0 };
   let gestureAction: AnimationAction | undefined;
+  let prevAction: AnimationAction | undefined;
+  let xf = 1;
   let gestureActive = false;
   let gestureFade = 0.25;
   let gestureW = 0;
-  let pendingGesture: { name: ClipName; fade?: number; once?: boolean } | undefined;
+  type GestureReq = { name: ClipName; fade?: number; once?: boolean };
+  let pendingGesture: GestureReq | undefined;
+  let lastGesture: GestureReq | undefined;
   let acc = 0;
 
   function settle() {
@@ -358,13 +454,17 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
     // Outfit: only the chosen one is visible; its hide regions cut the body.
     const prefix = MESH.outfitPrefix(l.outfit);
     const hidden = new Set<number>();
+    let spread = 0;
     for (const o of i.outfits) {
       const on = o.name.startsWith(prefix);
       o.visible = on;
-      if (on) hideRegionsOf(o).forEach((r) => hidden.add(r));
+      if (on) {
+        hideRegionsOf(o).forEach((r) => hidden.add(r));
+        spread = Math.max(spread, armSpreadOf(o));
+      }
     }
     i.filters.forEach((f) => f.apply(hidden));
-    i.armSpread = Math.max(0, ...i.outfits.filter((o) => o.visible).map(armSpreadOf));
+    i.armSpread = spread;
     const styles = new Set(hairStyles(l).map((h) => MESH.hair(h)));
     for (const [name, o] of i.hairs) o.visible = styles.has(name);
     for (const m of i.clones) tintMaterial(m, l);
@@ -373,18 +473,20 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
   function buildInstance(chars: GLTF, anims: GLTF, body: BodyType, url: string): Instance {
     const model = cloneCharacterScene(chars);
     model.name = "rig";
+    model.updateWorldMatrix(true, true);
+    const modelInv = new Matrix4().copy(model.matrixWorld).invert();
 
-    // Per-instance material clones (shared originals stay untouched) and Body geometry
-    // (its index is rewritten per outfit).
+    // Only the tinted materials are cloned per instance; the rest are shared. The Body geometry
+    // is cloned shallowly because its index is rewritten per outfit.
     const matMap = new Map<Material, Material>();
     const clones: Material[] = [];
-    const geos: BufferGeometry[] = [];
     const filters: BodyRegionFilter[] = [];
     const bodyNodes = collect(model, (n) => n === MESH.body);
     const bodyMeshes = new Set<Mesh>(bodyNodes.flatMap(meshesOf));
     for (const mesh of meshesOf(model)) {
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const next = list.map((m) => {
+        if (!TINTED.has(m.name)) return m;
         let c = matMap.get(m);
         if (!c) {
           c = m.clone();
@@ -396,14 +498,26 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
       mesh.material = Array.isArray(mesh.material) ? next : next[0]!;
       if (bodyMeshes.has(mesh) && regionAttribute(mesh.geometry)) {
         const g = shallowGeometryClone(mesh.geometry);
-        geos.push(g);
+        filters.push(new BodyRegionFilter(g, mesh.geometry));
         mesh.geometry = g;
-        filters.push(new BodyRegionFilter(g));
       }
-      // Skinned meshes keep a bounding sphere from the bind pose that does not follow the
-      // animation; with one character on screen the cost of always drawing is negligible, so
-      // culling is turned off rather than maintaining a padded sphere per mesh.
-      mesh.frustumCulled = false;
+      // Picking goes through `pickProxy`; the skinned meshes never take part.
+      mesh.raycast = noRaycast;
+      // Culling stays on, but three would derive a bounding sphere from the pose at the time of
+      // the first draw: `Frustum.intersectsObject` uses `SkinnedMesh.boundingSphere` and only
+      // calls `computeBoundingSphere()` while it is null. A padded sphere (1.3 m around the
+      // body centre, expressed in the mesh's local space) is set up front, so it is never
+      // recomputed and covers every pose including raised arms.
+      const sk = mesh as SkinnedMesh;
+      if (sk.isSkinnedMesh) {
+        const inv = new Matrix4().copy(modelInv).multiply(mesh.matrixWorld).invert();
+        const scale = tmpV.setFromMatrixScale(inv);
+        sk.boundingSphere = new Sphere(
+          BOUND_CENTER.clone().applyMatrix4(inv),
+          BOUND_RADIUS * Math.max(scale.x, scale.y, scale.z),
+        );
+      }
+      mesh.frustumCulled = true;
       mesh.castShadow = high;
     }
 
@@ -412,11 +526,13 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
 
     const mixer = new AnimationMixer(model);
     const bundles = bundlesFor(chars, anims);
+    const phase = opts.phase ?? 0;
     const mk = (c?: AnimationClip) => {
       if (!c) return undefined;
       const a = mixer.clipAction(c);
       a.setEffectiveWeight(0);
       a.play();
+      if (phase > 0 && c.duration > 0) a.time = phase % c.duration;
       return a;
     };
     const loco = {} as Record<Loco, Action2>;
@@ -433,7 +549,6 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
     });
 
     // Rest pose anchors, captured before any animation runs.
-    model.updateWorldMatrix(true, true);
     const bone = (n: string) => model.getObjectByName(n);
     const need = (n: string) => bone(n) ?? model;
     const parts: CharacterParts = {
@@ -445,15 +560,17 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
       handL: makeAnchor(model, need("hand_l"), "handL"),
       handR: makeAnchor(model, need("hand_r"), "handR"),
     };
+    const offBones = ["neck_01", "Head", "upperarm_l", "upperarm_r"]
+      .map(bone)
+      .filter((b): b is Object3D => !!b);
 
-    const i: Instance = {
+    return {
       body,
       url,
       model,
       mixer,
       bundles,
       clones,
-      geos,
       filters,
       outfits,
       hairs,
@@ -468,8 +585,11 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
       neck: bone("neck_01"),
       head: bone("Head"),
       parts,
+      offBones,
+      saved: offBones.map((b) => b.quaternion.clone()),
+      offsetApplied: false,
+      gestureClips: new Map(),
     };
-    return i;
   }
 
   function destroyInstance(i: Instance) {
@@ -477,21 +597,20 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
     i.mixer.uncacheRoot(i.model);
     i.model.removeFromParent();
     i.clones.forEach((m) => m.dispose());
-    // Disposing the per-instance geometry also drops the shared attribute buffers from the
-    // renderer; they are re-uploaded on the next draw by whoever still uses them.
-    i.geos.forEach((g) => g.dispose());
+    // Only the per-instance index buffers are freed; the vertex buffers are shared.
+    i.filters.forEach((f) => f.dispose());
     release(i.url);
   }
 
-  function useFallback() {
+  function switchToFallback() {
     if (disposed || fallback || inst) return;
     fallback = createProceduralCharacter(look);
-    disposeShadow();
+    shadow.removeFromParent(); // the procedural character has its own blob
     root.add(fallback.root);
     settle();
   }
 
-  function startGesture(i: Instance, g: { name: ClipName; fade?: number; once?: boolean }) {
+  function startGesture(i: Instance, g: GestureReq) {
     if (g.name === "idle") {
       gestureActive = false;
       return;
@@ -499,29 +618,55 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
     const bundle = i.bundles.get(g.name);
     if (!bundle) return;
     const once = g.once ?? ONE_SHOT_CLIPS.includes(g.name);
-    const action = i.mixer.clipAction(bundle.full);
-    if (gestureAction && gestureAction !== action) gestureAction.stop();
+    // A private clip copy, so a gesture never shares its action with a pose layer
+    // (`play("cheer")` vs `pose.cheer`).
+    let clip = i.gestureClips.get(g.name);
+    if (!clip) i.gestureClips.set(g.name, (clip = bundle.full.clone()));
+    const action = i.mixer.clipAction(clip);
+    if (gestureAction && gestureAction !== action && gestureW > 0) {
+      prevAction?.stop();
+      prevAction = gestureAction;
+      xf = 0;
+    } else {
+      if (gestureAction && gestureAction !== action) gestureAction.stop();
+      xf = 1;
+    }
     gestureAction = action;
     action.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity);
     action.clampWhenFinished = once;
     action.reset();
-    action.setEffectiveWeight(gestureW);
+    action.setEffectiveWeight(gestureW * xf);
     action.play();
     gestureFade = Math.max(0.01, g.fade ?? 0.25);
     gestureActive = true;
+    lastGesture = g;
   }
 
   function attach(chars: GLTF, anims: GLTF, body: BodyType, url: string) {
+    let i: Instance;
+    try {
+      i = buildInstance(chars, anims, body, url);
+    } catch {
+      // Nothing was committed: drop the reference taken for this file only.
+      release(url);
+      if (!inst) switchToFallback();
+      else settle();
+      return;
+    }
     const old = inst;
-    const i = buildInstance(chars, anims, body, url);
+    // Gesture actions belonged to the old mixer: restart the running gesture on the new one.
+    const resume = pendingGesture ?? (old && gestureActive ? lastGesture : undefined);
+    gestureAction = undefined;
+    prevAction = undefined;
+    gestureActive = false;
+    gestureW = 0;
+    xf = 1;
+    pendingGesture = undefined;
     inst = i;
     root.add(i.model);
     if (old) destroyInstance(old);
     applyLook(i, look);
-    if (pendingGesture) {
-      startGesture(i, pendingGesture);
-      pendingGesture = undefined;
-    }
+    if (resume) startGesture(i, resume);
     settle();
   }
 
@@ -546,21 +691,17 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
           ensureBody();
           return;
         }
-        try {
-          attach(chars, anims, body, url);
-        } catch {
-          release(url);
-          useFallback();
-        }
+        attach(chars, anims, body, url);
       },
       () => {
-        // If only the animations failed, the character file still holds a reference.
+        // Only the animations failed: the character file's reference (taken by `p1`) is ours
+        // alone to drop. If `p1` itself failed, `acquireGltf` already released it.
         void p1.then(
           () => release(url),
           () => undefined,
         );
         if (loadingBody === body) loadingBody = undefined;
-        if (!inst) useFallback();
+        if (!inst) switchToFallback();
         else settle();
       },
     );
@@ -568,21 +709,21 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
 
   ensureBody();
 
-  const q1 = new Quaternion();
-  const q2 = new Quaternion();
-  const qDelta = new Quaternion();
-  const q3 = new Quaternion();
-  const fwd = new Vector3();
-  const UP = new Vector3(0, 1, 0);
-
-  function turnBone(bone: Object3D | undefined, axis: Vector3, angle: number) {
-    if (!bone?.parent) return;
-    bone.parent.updateWorldMatrix(true, false);
-    bone.parent.getWorldQuaternion(q1); // parent frame
-    q2.setFromAxisAngle(axis, angle); // rotation in world space
-    // delta = parent⁻¹ · R · parent, so the bone turns about the world up axis.
-    qDelta.copy(q1).invert().multiply(q2).multiply(q1);
+  /**
+   * Turns `bone` by `angle` about the world `axis`. `pw` is the bone parent's world rotation
+   * (read from the single world-matrix update of this step).
+   */
+  function turn(bone: Object3D, pw: Quaternion, axis: Vector3, angle: number) {
+    q2.setFromAxisAngle(axis, angle);
+    // delta = parent⁻¹ · R · parent, so the bone turns about the world axis.
+    qDelta.copy(pw).invert().multiply(q2).multiply(pw);
     bone.quaternion.premultiply(qDelta);
+  }
+
+  function parentWorld(bone: Object3D, out: Quaternion): Quaternion {
+    if (!bone.parent) return out.identity();
+    bone.parent.matrixWorld.decompose(tmpV, out, fwd);
+    return out;
   }
 
   function step(i: Instance, dt: number, speed: number, pose?: CharacterPose) {
@@ -597,10 +738,22 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
     if (gestureAction) {
       const target = gestureActive ? 1 : 0;
       gestureW = clamp01(gestureW + clamp(target - gestureW, -dt / gestureFade, dt / gestureFade));
+      if (prevAction) {
+        xf = Math.min(1, xf + dt / gestureFade);
+        if (xf >= 1) {
+          prevAction.stop();
+          prevAction = undefined;
+        }
+      }
       if (!gestureActive && gestureW <= 0) {
         gestureAction.stop();
+        prevAction?.stop();
         gestureAction = undefined;
-      } else gestureAction.setEffectiveWeight(gestureW);
+        prevAction = undefined;
+      } else {
+        gestureAction.setEffectiveWeight(gestureW * xf);
+        prevAction?.setEffectiveWeight(gestureW * (1 - xf));
+      }
     }
     const g = gestureAction ? gestureW : 0;
     const c = i.cheer ? clamp01(pose?.cheer ?? 0) : 0;
@@ -610,58 +763,68 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
     i.holdW = h;
     const f = (1 - g) * (1 - c);
 
-    const shares: Record<Loco, number> = {
-      idle: sm.idle * (1 - tk),
-      talk: sm.idle * tk,
-      walk: sm.walk,
-      run: sm.run,
-    };
+    SHARES.idle = sm.idle * (1 - tk);
+    SHARES.talk = sm.idle * tk;
+    SHARES.walk = sm.walk;
+    SHARES.run = sm.run;
     for (const n of LOCO) {
-      i.loco[n].body?.setEffectiveWeight(f * shares[n]);
-      i.loco[n].arm?.setEffectiveWeight(f * shares[n] * (1 - w));
-      i.loco[n].armL?.setEffectiveWeight(f * shares[n] * (1 - h));
+      const l = i.loco[n];
+      l.body?.setEffectiveWeight(f * SHARES[n]);
+      l.arm?.setEffectiveWeight(f * SHARES[n] * (1 - w));
+      l.armL?.setEffectiveWeight(f * SHARES[n] * (1 - h));
     }
-    i.loco.walk.body?.setEffectiveTimeScale(clamp(speed / CLIP_SPEED.walk, 0.6, 1.6));
-    i.loco.walk.arm?.setEffectiveTimeScale(clamp(speed / CLIP_SPEED.walk, 0.6, 1.6));
-    i.loco.run.body?.setEffectiveTimeScale(clamp(speed / CLIP_SPEED.run, 0.6, 1.4));
-    i.loco.run.arm?.setEffectiveTimeScale(clamp(speed / CLIP_SPEED.run, 0.6, 1.4));
+    const ws = clamp(speed / CLIP_SPEED.walk, 0.6, 1.6);
+    const rs = clamp(speed / CLIP_SPEED.run, 0.6, 1.4);
+    const lw = i.loco.walk;
+    const lr = i.loco.run;
+    lw.body?.setEffectiveTimeScale(ws);
+    lw.arm?.setEffectiveTimeScale(ws);
+    lw.armL?.setEffectiveTimeScale(ws);
+    lr.body?.setEffectiveTimeScale(rs);
+    lr.arm?.setEffectiveTimeScale(rs);
+    lr.armL?.setEffectiveTimeScale(rs);
 
-    const drive = (act: AnimationAction | undefined, weight: number) => {
-      if (!act) return;
-      if (weight > 0.001) {
-        if (!act.isRunning()) {
-          act.reset();
-          act.play();
-        }
-        act.setEffectiveWeight(weight);
-      } else if (act.isRunning()) act.stop();
-    };
     drive(i.waveArm, f * w);
     drive(i.holdArm, f * h);
     drive(i.cheer, c * (1 - g));
 
+    // Offsets (head turn, arm spread) are applied on top of the animated pose after the mixer.
+    // The mixer does not rewrite a bone whose animated value did not change, so the previous
+    // offset is undone first (back to the saved animated rotation) to keep offsets from
+    // stacking.
+    if (i.offsetApplied) {
+      i.offBones.forEach((bn, n) => bn.quaternion.copy(i.saved[n]!));
+      i.offsetApplied = false;
+    }
     i.mixer.update(dt);
 
-    if (i.armSpread > 0 && c < 1) {
-      const a = i.armSpread * (1 - c);
-      i.model.updateWorldMatrix(true, true);
-      i.model.getWorldQuaternion(q3);
-      fwd.set(0, 0, 1).applyQuaternion(q3);
-      turnBone(i.armL, fwd, a * (1 - h));
-      turnBone(i.armR, fwd, -a);
-    }
-
+    const spread = i.armSpread > 0 && c < 1 ? i.armSpread * (1 - c) : 0;
     const yaw = clamp(pose?.headYaw ?? 0, -MAX_HEAD_YAW, MAX_HEAD_YAW);
-    if (yaw !== 0) {
-      i.model.updateWorldMatrix(true, true);
-      turnBone(i.neck, UP, yaw * 0.4);
-      turnBone(i.head, UP, yaw * 0.6);
+    if (spread === 0 && yaw === 0) return;
+    i.offBones.forEach((bn, n) => i.saved[n]!.copy(bn.quaternion));
+    i.offsetApplied = true;
+    i.model.updateWorldMatrix(true, true);
+    if (spread > 0) {
+      i.model.matrixWorld.decompose(tmpV, q3, fwd);
+      fwd.set(0, 0, 1).applyQuaternion(q3);
+      const axis = tmpV2.copy(fwd);
+      if (i.armL) turn(i.armL, parentWorld(i.armL, q1), axis, spread * (1 - h));
+      if (i.armR) turn(i.armR, parentWorld(i.armR, q1), axis, -spread);
+    }
+    if (yaw !== 0 && i.neck && i.head) {
+      // The head's parent is the neck, which turns first: rotate its world frame accordingly.
+      const pn = parentWorld(i.neck, q1);
+      turn(i.neck, pn, UP, yaw * 0.4);
+      i.neck.matrixWorld.decompose(tmpV, q3, fwd);
+      q3.premultiply(q2.setFromAxisAngle(UP, yaw * 0.4)); // neck world rotation after its turn
+      turn(i.head, q3, UP, yaw * 0.6);
     }
   }
 
   return {
     root,
     ready,
+    pickProxy,
     setLook(next) {
       look = next;
       if (disposed) return;
@@ -743,7 +906,9 @@ export function createCharacter(initial: AvatarLook, opts: CharacterOptions = {}
       inst = undefined;
       fallback?.dispose();
       fallback = undefined;
-      disposeShadow();
+      shadow.removeFromParent();
+      pickProxy.removeFromParent();
+      dropShared();
       root.removeFromParent();
       root.clear();
       settle();

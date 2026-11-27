@@ -36,18 +36,27 @@ export function shallowGeometryClone(src: BufferGeometry): BufferGeometry {
   for (const [name, attr] of Object.entries(src.attributes)) g.setAttribute(name, attr);
   g.morphAttributes = src.morphAttributes;
   g.morphTargetsRelative = src.morphTargetsRelative;
-  if (src.index) g.setIndex(src.index);
+  // Own index attribute (same typed array) so disposing the clone cannot free the source's buffer.
+  if (src.index) g.setIndex(new BufferAttribute(src.index.array, 1));
   src.groups.forEach((x) => g.addGroup(x.start, x.count, x.materialIndex));
   return g;
 }
 
 /** Applies hidden regions to one geometry, remembering the original index to restore it. */
+/** Filtered indices per (source geometry, hidden-region key), shared by every character. */
+const filterCache = new WeakMap<object, Map<string, Uint16Array | Uint32Array>>();
+
 export class BodyRegionFilter {
   private readonly original: BufferAttribute | null;
   private readonly region: Attr | undefined;
   private current = "";
+  private readonly owned = new Map<string, BufferAttribute>();
 
-  constructor(private readonly geo: BufferGeometry) {
+  /** `source` is the shared geometry `geo` was cloned from; it keys the filtered-index cache. */
+  constructor(
+    private readonly geo: BufferGeometry,
+    private readonly source: object = geo,
+  ) {
     this.original = geo.index;
     this.region = regionAttribute(geo);
   }
@@ -67,11 +76,44 @@ export class BodyRegionFilter {
       geo.setIndex(this.original);
       return;
     }
-    const region = this.region!;
-    const count = region.count;
-    const source = this.original ? this.original.array : Array.from({ length: count }, (_, i) => i);
-    const next = filterIndex(source, (v) => Math.round(region.getX(v)), hidden, count);
-    geo.setIndex(new BufferAttribute(next, 1));
+    let perKey = filterCache.get(this.source);
+    if (!perKey) filterCache.set(this.source, (perKey = new Map()));
+    let next = perKey.get(key);
+    if (!next) {
+      const region = this.region!;
+      const count = region.count;
+      const idx = this.original ? this.original.array : Array.from({ length: count }, (_, i) => i);
+      next = filterIndex(idx, (v) => Math.round(region.getX(v)), hidden, count);
+      perKey.set(key, next);
+    }
+    let attr = this.owned.get(key);
+    if (!attr) this.owned.set(key, (attr = new BufferAttribute(next, 1)));
+    geo.setIndex(attr);
     geo.clearGroups();
   }
+
+  /** Frees this clone's own index buffers and detaches the shared vertex attributes. */
+  dispose(): void {
+    disposeShallowClone(this.geo, [this.original, ...this.owned.values()]);
+    this.owned.clear();
+  }
+}
+
+/**
+ * Disposes a `shallowGeometryClone`: the vertex attributes belong to the source geometry (other
+ * characters draw them), so they are detached first and only the clone's own indices are freed
+ * (each is attached in turn, because `dispose` releases whatever index is current).
+ */
+export function disposeShallowClone(
+  g: BufferGeometry,
+  indices: ReadonlyArray<BufferAttribute | null> = [g.index],
+): void {
+  for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+  g.morphAttributes = {};
+  for (const idx of indices) {
+    if (!idx) continue;
+    g.setIndex(idx);
+    g.dispose();
+  }
+  g.dispose();
 }

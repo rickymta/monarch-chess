@@ -32,6 +32,7 @@ export function createCharacter(look: AvatarLook, opts: CharacterOptions = {}): 
   root.add(shadow);
   const body = new Mesh(new BoxGeometry(0.6, 1.7, 0.4), new MeshBasicMaterial());
   body.position.y = 0.85;
+  body.userData.pickProxy = true;
   root.add(body);
 
   const mk = (name: string) => {
@@ -59,6 +60,7 @@ export function createCharacter(look: AvatarLook, opts: CharacterOptions = {}): 
   const fake: FakeCharacter = {
     root,
     ready,
+    pickProxy: body,
     look,
     opts,
     updates: [],
@@ -69,7 +71,8 @@ export function createCharacter(look: AvatarLook, opts: CharacterOptions = {}): 
     },
     setHair() {},
     update(dt, speed, pose) {
-      fake.updates.push({ dt, speed, pose });
+      // Like the real character, nothing happens before the model is ready.
+      if (isReady) fake.updates.push({ dt, speed, pose });
     },
     play(name, o) {
       fake.plays.push({ name, once: o?.once });
