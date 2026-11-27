@@ -87,7 +87,7 @@ export function useAuth(): AuthApi {
   return ctx;
 }
 
-function isGetMeKey(key: readonly unknown[]): boolean {
+export function isGetMeKey(key: readonly unknown[]): boolean {
   const head = key[1] as { serviceName?: string; methodName?: string } | undefined;
   return (
     key[0] === "connect-query" &&

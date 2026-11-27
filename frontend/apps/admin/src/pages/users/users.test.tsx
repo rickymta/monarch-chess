@@ -137,6 +137,13 @@ it("hides admin-only actions from a moderator", async () => {
   expect(screen.queryByRole("button", { name: "Đổi vai trò" })).not.toBeInTheDocument();
 });
 
+it("lets an admin change another admin's role but not ban them", async () => {
+  renderAdmin("/admin/users/" + boss.user!.id, setup({ target: boss, role: Role.ADMIN }));
+  await screen.findByRole("tab", { name: "Tổng quan" });
+  expect(await screen.findByRole("button", { name: "Đổi vai trò" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Khoá" })).not.toBeInTheDocument();
+});
+
 it("hides every action when a moderator opens an admin profile", async () => {
   renderAdmin("/admin/users/" + boss.user!.id, setup({ target: boss, role: Role.MODERATOR }));
   await screen.findByRole("tab", { name: "Tổng quan" });

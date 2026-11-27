@@ -1,7 +1,8 @@
 import type { Transport } from "@connectrpc/connect";
 import { createMonarchTransport } from "@monarch/api";
 import type { ReactNode } from "react";
-import { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { createQueryClient } from "@/lib/query-client";
 import {
   createRootRouteWithContext,
   createRoute,
@@ -99,7 +100,7 @@ export function createAppRouter(
     basepath: "/admin",
     history,
     context: {
-      queryClient: deps.queryClient ?? new QueryClient(),
+      queryClient: deps.queryClient ?? createQueryClient(),
       transport: deps.transport ?? createMonarchTransport(),
     },
   });

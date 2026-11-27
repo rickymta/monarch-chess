@@ -18,6 +18,8 @@ const FOCUSABLE =
  */
 export function Dialog({ open, title, onClose, children, size = "md" }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  // A click closes only when it also began on the backdrop, so drag-selecting text out of a field is safe.
+  const downOnBackdrop = useRef(false);
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -48,14 +50,22 @@ export function Dialog({ open, title, onClose, children, size = "md" }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4"
+      onMouseDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && downOnBackdrop.current) onClose();
+        downOnBackdrop.current = false;
+      }}
+    >
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         className={`w-full ${size === "lg" ? "max-w-4xl" : "max-w-md"} rounded-lg border bg-card p-5 text-foreground`}
-        onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
       >
         <h2 className="mb-3 font-heading text-lg text-primary">{title}</h2>

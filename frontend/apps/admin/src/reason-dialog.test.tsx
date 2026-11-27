@@ -60,3 +60,27 @@ it("keeps confirm disabled while the caller says so", () => {
   render(<ReasonDialog {...props} requireReason={false} confirmDisabled onConfirm={() => {}} />);
   expect(screen.getByRole("button", { name: "Khoá" })).toBeDisabled();
 });
+
+it("does not close when a drag that started inside ends on the backdrop", () => {
+  const onClose = vi.fn();
+  render(<ReasonDialog {...props} requireReason onClose={onClose} onConfirm={() => {}} />);
+  const field = screen.getByLabelText("Lý do");
+  const backdrop = screen.getByRole("dialog").parentElement!;
+  fireEvent.mouseDown(field);
+  fireEvent.mouseUp(backdrop);
+  fireEvent.click(backdrop);
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.mouseDown(backdrop);
+  fireEvent.click(backdrop);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("refocuses the reason field after a failed confirm", async () => {
+  render(<ReasonDialog {...props} requireReason onConfirm={() => Promise.reject(new Error("x"))} />);
+  const field = screen.getByLabelText("Lý do");
+  fireEvent.change(field, { target: { value: "a" } });
+  const confirm = screen.getByRole("button", { name: "Khoá" });
+  confirm.focus();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(field).toHaveFocus());
+});

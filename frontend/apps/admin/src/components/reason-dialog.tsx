@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,6 +43,7 @@ export function ReasonDialog({
 }: Props) {
   const [reason, setReason] = useState("");
   const inputId = useId();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const trimmed = reason.trim();
@@ -65,6 +66,8 @@ export function ReasonDialog({
     } catch (err) {
       setPending(false);
       setError(errorMessage(err));
+      // The confirm button was focused and is disabled while pending; keep the keyboard in the dialog.
+      requestAnimationFrame(() => fieldRef.current?.focus());
     }
   };
 
@@ -77,6 +80,7 @@ export function ReasonDialog({
       </label>
       <Textarea
         id={inputId}
+        ref={fieldRef}
         value={reason}
         maxLength={maxLength}
         onChange={(e) => setReason(e.target.value)}

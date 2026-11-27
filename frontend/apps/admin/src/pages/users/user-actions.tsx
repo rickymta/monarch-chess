@@ -34,10 +34,11 @@ export function UserActions({ user }: { user: AdminUser }) {
   const verify = useMutation(AdminUserService.method.verifyUserEmail);
   const setRole = useMutation(AdminUserService.method.setUserRole);
 
-  if (!canActOn(role, me?.user?.id, { id: user.user?.id ?? "", role: user.user?.role ?? Role.UNSPECIFIED })) {
-    return null;
-  }
   const isAdmin = hasRole(role, Role.ADMIN);
+  const actOn = canActOn(role, me?.user?.id, { id: user.user?.id ?? "", role: user.user?.role ?? Role.UNSPECIFIED });
+  // An admin may change any other account's role (demote first, then ban); the rest needs a lower role.
+  const canSetRole = isAdmin && !!user.user?.id && user.user.id !== me?.user?.id;
+  if (!actOn && !canSetRole) return null;
   const userId = user.user?.id ?? "";
   const close = () => {
     setOpen(undefined);
@@ -57,19 +58,23 @@ export function UserActions({ user }: { user: AdminUser }) {
 
   return (
     <div className="flex flex-wrap gap-2">
-      {isBanned(user) ? (
-        <Button variant="outline" onClick={() => setOpen("unban")}>
-          Mở khoá
-        </Button>
-      ) : (
-        <Button variant="destructive" onClick={() => setOpen("ban")}>
-          Khoá
-        </Button>
+      {actOn && (
+        <>
+          {isBanned(user) ? (
+            <Button variant="outline" onClick={() => setOpen("unban")}>
+              Mở khoá
+            </Button>
+          ) : (
+            <Button variant="destructive" onClick={() => setOpen("ban")}>
+              Khoá
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setOpen("revoke")}>
+            Đăng xuất mọi phiên
+          </Button>
+        </>
       )}
-      <Button variant="outline" onClick={() => setOpen("revoke")}>
-        Đăng xuất mọi phiên
-      </Button>
-      {isAdmin && (
+      {actOn && isAdmin && (
         <>
           <Button variant="outline" onClick={() => setOpen("points")}>
             Cộng/trừ điểm
@@ -82,16 +87,18 @@ export function UserActions({ user }: { user: AdminUser }) {
               Xác minh email
             </Button>
           )}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setNewRole(user.user?.role ?? Role.PLAYER);
-              setOpen("role");
-            }}
-          >
-            Đổi vai trò
-          </Button>
         </>
+      )}
+      {canSetRole && (
+        <Button
+          variant="outline"
+          onClick={() => {
+            setNewRole(user.user?.role ?? Role.PLAYER);
+            setOpen("role");
+          }}
+        >
+          Đổi vai trò
+        </Button>
       )}
 
       <BanDialog user={{ id: userId, displayName: name }} open={open === "ban"} onOpenChange={(o) => !o && close()} />

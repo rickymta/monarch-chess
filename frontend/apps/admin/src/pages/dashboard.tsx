@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { barCursor, chartTooltipProps } from "@/components/chart-tooltip";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -142,7 +143,7 @@ function BarCard({ title, label, query }: { title: string; label: string; query:
         <CartesianGrid stroke="#ffffff14" vertical={false} />
         <XAxis dataKey="day" {...axis} />
         <YAxis allowDecimals={false} tickFormatter={tick} {...axis} />
-        <Tooltip formatter={tip} />
+        <Tooltip formatter={tip} cursor={barCursor} {...chartTooltipProps} />
         <Bar dataKey="value" name={label} fill={GOLD} />
       </BarChart>
     </ChartCard>
@@ -199,7 +200,7 @@ export function DashboardPage() {
               <CartesianGrid stroke="#ffffff14" vertical={false} />
               <XAxis dataKey="day" {...axis} />
               <YAxis allowDecimals={false} tickFormatter={tick} {...axis} />
-              <Tooltip formatter={tip} />
+              <Tooltip formatter={tip} {...chartTooltipProps} />
               <Legend />
               <Line type="monotone" dataKey="issued" name="Điểm phát ra" stroke={GOLD} dot={false} />
               <Line type="monotone" dataKey="spent" name="Điểm tiêu đi" stroke={TEAL} dot={false} />

@@ -1,6 +1,7 @@
 import { useQuery } from "@connectrpc/connect-query";
 import { AdminCatalogService } from "@monarch/api";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { barCursor, chartTooltipProps } from "@/components/chart-tooltip";
 import { Card, CardTitle } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
@@ -30,6 +31,8 @@ export function SalesChart() {
               <XAxis dataKey="name" {...axis} />
               <YAxis allowDecimals={false} tickFormatter={(v: number) => formatNumber(v)} {...axis} />
               <Tooltip
+                cursor={barCursor}
+                {...chartTooltipProps}
                 formatter={(v: unknown, _n: unknown, item: { payload?: { purchases?: number } }) => [
                   `${formatNumber(Number(v))} (${formatNumber(item.payload?.purchases ?? 0)} lượt mua)`,
                   "Điểm đã tiêu",
