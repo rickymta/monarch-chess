@@ -175,6 +175,7 @@ func New(o Options) (*App, error) {
 		Game:         gameSvc,
 		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
 		AdminGame:    game.NewAdminService(gameSvc),
+		AdminCatalog: shop.NewAdminCatalogService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
 		AdminReport:  report.NewAdminService(report.AdminDeps{Pool: o.Pool, Queries: queries, Now: o.Now, Log: o.Log}),
 		AdminUser:    admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
 		Realtime:     realtime.NewService(tickets),

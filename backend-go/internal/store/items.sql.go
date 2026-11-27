@@ -11,6 +11,138 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adminCatalogSales = `-- name: AdminCatalogSales :many
+SELECT c.id AS item_id, c.name,
+       count(g.id)::bigint AS purchases,
+       COALESCE(sum(g.price), 0)::bigint AS points_spent
+FROM catalog_items c
+LEFT JOIN item_grants g ON g.item_id = c.id AND g.source = 'purchase'
+GROUP BY c.id, c.name, c.kind, c.sort_order
+ORDER BY CASE c.kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, c.sort_order, c.id
+`
+
+type AdminCatalogSalesRow struct {
+	ItemID      string
+	Name        string
+	Purchases   int64
+	PointsSpent int64
+}
+
+func (q *Queries) AdminCatalogSales(ctx context.Context) ([]AdminCatalogSalesRow, error) {
+	rows, err := q.db.Query(ctx, adminCatalogSales)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminCatalogSalesRow
+	for rows.Next() {
+		var i AdminCatalogSalesRow
+		if err := rows.Scan(
+			&i.ItemID,
+			&i.Name,
+			&i.Purchases,
+			&i.PointsSpent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminListCatalogItems = `-- name: AdminListCatalogItems :many
+SELECT id, kind, name, price, sort_order, enabled, is_default, reward_only FROM catalog_items
+ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id
+`
+
+func (q *Queries) AdminListCatalogItems(ctx context.Context) ([]CatalogItem, error) {
+	rows, err := q.db.Query(ctx, adminListCatalogItems)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CatalogItem
+	for rows.Next() {
+		var i CatalogItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Name,
+			&i.Price,
+			&i.SortOrder,
+			&i.Enabled,
+			&i.IsDefault,
+			&i.RewardOnly,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminLockCatalogItem = `-- name: AdminLockCatalogItem :one
+SELECT id, kind, name, price, sort_order, enabled, is_default, reward_only FROM catalog_items WHERE id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) AdminLockCatalogItem(ctx context.Context, id string) (CatalogItem, error) {
+	row := q.db.QueryRow(ctx, adminLockCatalogItem, id)
+	var i CatalogItem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Name,
+		&i.Price,
+		&i.SortOrder,
+		&i.Enabled,
+		&i.IsDefault,
+		&i.RewardOnly,
+	)
+	return i, err
+}
+
+const adminUpdateCatalogItem = `-- name: AdminUpdateCatalogItem :one
+UPDATE catalog_items SET name = $1, price = $2, enabled = $3, sort_order = $4
+WHERE id = $5
+RETURNING id, kind, name, price, sort_order, enabled, is_default, reward_only
+`
+
+type AdminUpdateCatalogItemParams struct {
+	Name      string
+	Price     int32
+	Enabled   bool
+	SortOrder int32
+	ID        string
+}
+
+func (q *Queries) AdminUpdateCatalogItem(ctx context.Context, arg AdminUpdateCatalogItemParams) (CatalogItem, error) {
+	row := q.db.QueryRow(ctx, adminUpdateCatalogItem,
+		arg.Name,
+		arg.Price,
+		arg.Enabled,
+		arg.SortOrder,
+		arg.ID,
+	)
+	var i CatalogItem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Name,
+		&i.Price,
+		&i.SortOrder,
+		&i.Enabled,
+		&i.IsDefault,
+		&i.RewardOnly,
+	)
+	return i, err
+}
+
 const clearLoadoutItem = `-- name: ClearLoadoutItem :exec
 UPDATE users SET
     loadout_pieces3d = CASE WHEN loadout_pieces3d = $1 THEN NULL ELSE loadout_pieces3d END,
