@@ -24,7 +24,7 @@ UPDATE users SET email_verified_at = @at, updated_at = @at WHERE id = @id;
 UPDATE users SET role = @role, updated_at = @now WHERE id = @id;
 
 -- name: CountAdmins :one
-SELECT count(*) FROM users WHERE role = 'admin';
+SELECT count(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL;
 
 -- name: ListUsersByIDs :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);

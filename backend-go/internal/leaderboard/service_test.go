@@ -168,6 +168,10 @@ func TestSeasonLeaderboard(t *testing.T) {
 	exec(t, a, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
 		VALUES ($1, $2, 'blitz', 2000, 2000, 0, 4, $3)`, sid, bad, t0)
 	exec(t, a, `UPDATE users SET banned_until = 'infinity' WHERE id = $1`, bad)
+	gone := addUser(t, a, "deleted")
+	exec(t, a, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
+		VALUES ($1, $2, 'blitz', 2500, 2500, 0, 4, $3)`, sid, gone, t0)
+	exec(t, a, `UPDATE users SET deleted_at = $2 WHERE id = $1`, gone, t0)
 
 	res := get(t, a.Guest().Leaderboard, blitz(monarchv1.LeaderboardKind_LEADERBOARD_KIND_SEASON_RANK))
 	if res.SeasonId != sid {

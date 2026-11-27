@@ -160,7 +160,7 @@ func (w *RolloverWorker) rollOnce(ctx context.Context, snap settings.Snapshot, n
 	}
 	bannedBy := make(map[pgtype.UUID]bool, len(locked))
 	for _, u := range locked {
-		bannedBy[u.ID] = banned(u.BannedUntil, now)
+		bannedBy[u.ID] = u.DeletedAt.Valid || banned(u.BannedUntil, now) // soft-deleted users get no rewards
 	}
 
 	season, err := q.GetSeasonForUpdate(ctx, active.ID)

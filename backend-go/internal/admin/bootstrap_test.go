@@ -119,3 +119,33 @@ func TestGeneratePassword(t *testing.T) {
 		t.Fatalf("bad passwords %q %q", a, b)
 	}
 }
+
+func TestDeletedAdminIsIgnored(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	q := env.Queries
+	ctx := context.Background()
+	gone := mkUser(t, q, "gone@y.vn", "Gone", "admin")
+	if _, err := env.Pool.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := q.CountAdmins(ctx); err != nil || n != 0 {
+		t.Fatalf("CountAdmins = %d, %v; a deleted admin does not count", n, err)
+	}
+	if err := admin.Promote(ctx, q, "gone@y.vn"); err == nil {
+		t.Fatal("promoting a deleted account must fail")
+	}
+	// With no live admin, bootstrap promotes the configured verified user.
+	next := mkUser(t, q, "next@y.vn", "Next", "player")
+	if err := q.MarkEmailVerified(ctx, store.MarkEmailVerifiedParams{ID: next.ID, At: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.BootstrapFromEnv(ctx, q, "next@y.vn", discard()); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := q.GetUserByEmail(ctx, "next@y.vn"); u.Role != "admin" {
+		t.Fatalf("role = %s, want admin", u.Role)
+	}
+}

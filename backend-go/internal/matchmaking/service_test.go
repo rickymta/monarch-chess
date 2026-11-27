@@ -257,3 +257,12 @@ func TestJoinQueueWaitsForUserLock(t *testing.T) {
 		t.Fatal("user queued while holding an active game")
 	}
 }
+
+func TestDeletedUserCannotJoinQueue(t *testing.T) {
+	api, _ := start(t)
+	p := api.NewPlayer(t, "ghostq", testenv.Verified())
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, join(p, 180, 0, true), connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+}

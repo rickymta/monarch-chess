@@ -465,3 +465,37 @@ func TestMakeMoveAllowedInMaintenance(t *testing.T) {
 	}
 	mustMove(t, a, g.Id, "e2e4", 0)
 }
+
+func softDelete(t *testing.T, api *testenv.API, p *testenv.Player) {
+	t.Helper()
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A soft-deleted account (session not revoked yet) cannot open or join rooms,
+// and nobody can join the room of a deleted creator.
+func TestDeletedUserCannotUseRooms(t *testing.T) {
+	api, _ := start(t)
+	ctx := context.Background()
+	creator := api.NewPlayer(t, "creator")
+	joiner := api.NewPlayer(t, "joiner")
+	ghost := api.NewPlayer(t, "ghost")
+	g, err := create(t, creator, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	softDelete(t, api, creator)
+	_, err = joiner.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Code}))
+	wantCode(t, err, connect.CodeNotFound, apperr.MsgRoomNotFound)
+
+	softDelete(t, api, ghost)
+	_, err = create(t, ghost, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	wantCode(t, err, connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	open, err := create(t, joiner, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ghost.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: open.Code}))
+	wantCode(t, err, connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+}

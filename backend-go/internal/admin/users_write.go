@@ -62,8 +62,21 @@ func actor(ctx context.Context) (principal.Principal, error) {
 	return p, nil
 }
 
-// lockTarget parses id and locks the user's row; a missing user is NotFound.
+// lockTarget parses id and locks the user's row; a missing user is NotFound
+// and a soft-deleted one is FailedPrecondition (only Delete/Restore may touch it).
 func (s *UserService) lockTarget(ctx context.Context, q *store.Queries, id string) (store.User, error) {
+	u, err := s.lockTargetAny(ctx, q, id)
+	if err != nil {
+		return store.User{}, err
+	}
+	if u.DeletedAt.Valid {
+		return store.User{}, apperr.New(connect.CodeFailedPrecondition, apperr.MsgTargetDeleted)
+	}
+	return u, nil
+}
+
+// lockTargetAny is lockTarget without the soft-delete check.
+func (s *UserService) lockTargetAny(ctx context.Context, q *store.Queries, id string) (store.User, error) {
 	uid, err := uuid.Parse(id)
 	if err != nil {
 		return store.User{}, notFound()
@@ -500,6 +513,9 @@ func (s *UserService) SetUserRole(ctx context.Context, req *connect.Request[mona
 			return apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)
 		}
 		u := locked[uid]
+		if u.DeletedAt.Valid {
+			return apperr.New(connect.CodeFailedPrecondition, apperr.MsgTargetDeleted)
+		}
 		if u.Role != newRole {
 			if u.Role == string(principal.RoleAdmin) {
 				n, err := q.CountAdmins(ctx)
@@ -561,7 +577,7 @@ func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monar
 		target uuid.UUID
 	)
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		u, err := s.lockTarget(ctx, q, m.UserId)
+		u, err := s.lockTargetAny(ctx, q, m.UserId)
 		if err != nil {
 			return err
 		}
@@ -577,6 +593,18 @@ func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monar
 		}
 		if _, err := q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now), Now: tsPG(now)}); err != nil {
 			return err
+		}
+		// Their open (waiting) rooms disappear so nobody can join a ghost.
+		rooms, err := q.AbortWaitingRoomsByCreator(ctx, store.AbortWaitingRoomsByCreatorParams{CreatorID: u.ID, Now: tsPG(now)})
+		if err != nil {
+			return err
+		}
+		for _, id := range rooms {
+			if u.CurrentGameID == id {
+				if err := q.SetUserCurrentGame(ctx, store.SetUserCurrentGameParams{ID: u.ID}); err != nil {
+					return err
+				}
+			}
 		}
 		after := deletedStateOf(store.User{DeletedAt: tsPG(now)})
 		if err := audit.Record(ctx, q, now, audit.Entry{
@@ -612,7 +640,7 @@ func (s *UserService) RestoreUser(ctx context.Context, req *connect.Request[mona
 	now := s.d.Now()
 	var out *monarchv1.AdminUser
 	err = s.inTx(ctx, func(q *store.Queries) error {
-		u, err := s.lockTarget(ctx, q, m.UserId)
+		u, err := s.lockTargetAny(ctx, q, m.UserId)
 		if err != nil {
 			return err
 		}

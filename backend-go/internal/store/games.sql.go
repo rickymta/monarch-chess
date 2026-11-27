@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abortWaitingRoomsByCreator = `-- name: AbortWaitingRoomsByCreator :many
+UPDATE games SET
+    status = 'aborted',
+    termination = 'aborted',
+    ended_at = $1,
+    deadline_at = NULL,
+    draw_offer = NULL,
+    version = version + 1,
+    updated_at = $1
+WHERE creator_id = $2 AND status = 'waiting'
+RETURNING id
+`
+
+type AbortWaitingRoomsByCreatorParams struct {
+	Now       pgtype.Timestamptz
+	CreatorID pgtype.UUID
+}
+
+// Used when an account is soft-deleted: its open rooms disappear.
+func (q *Queries) AbortWaitingRoomsByCreator(ctx context.Context, arg AbortWaitingRoomsByCreatorParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, abortWaitingRoomsByCreator, arg.Now, arg.CreatorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const annulGame = `-- name: AnnulGame :one
 UPDATE games SET result = NULL, termination = 'annulled', version = version + 1, updated_at = $1
 WHERE id = $2

@@ -129,6 +129,19 @@ UPDATE games SET
 WHERE id = @id
 RETURNING *;
 
+-- name: AbortWaitingRoomsByCreator :many
+-- Used when an account is soft-deleted: its open rooms disappear.
+UPDATE games SET
+    status = 'aborted',
+    termination = 'aborted',
+    ended_at = @now,
+    deadline_at = NULL,
+    draw_offer = NULL,
+    version = version + 1,
+    updated_at = @now
+WHERE creator_id = @creator_id AND status = 'waiting'
+RETURNING id;
+
 -- name: FinishGame :one
 UPDATE games SET
     status = @status,

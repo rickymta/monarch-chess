@@ -224,3 +224,133 @@ func TestRestoreUser(t *testing.T) {
 		t.Fatalf("deleted_only after restore = %v", got.Users)
 	}
 }
+
+// Every admin write except Restore refuses a soft-deleted target.
+func TestDeletedTargetRejectsWrites(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env)
+	adm := api.NewPlayer(t, "Adm")
+	adm.SetRole(t, "admin")
+	victim := api.NewPlayer(t, "Victim")
+	id := victim.ID.String()
+	ctx := context.Background()
+	if _, err := deleteUser(adm, victim); err != nil {
+		t.Fatal(err)
+	}
+	base := auditCount(t, env)
+	u := adm.Staff.User
+	calls := map[string]func() error{
+		"BanUser": func() error {
+			_, err := u.BanUser(ctx, connect.NewRequest(&monarchv1.BanUserRequest{UserId: id, Reason: "r", Permanent: true}))
+			return err
+		},
+		"UnbanUser": func() error {
+			_, err := u.UnbanUser(ctx, connect.NewRequest(&monarchv1.UnbanUserRequest{UserId: id, Reason: "r"}))
+			return err
+		},
+		"RevokeUserSessions": func() error {
+			_, err := u.RevokeUserSessions(ctx, connect.NewRequest(&monarchv1.RevokeUserSessionsRequest{UserId: id}))
+			return err
+		},
+		"AdjustPoints": func() error {
+			_, err := u.AdjustPoints(ctx, connect.NewRequest(&monarchv1.AdjustPointsRequest{UserId: id, Delta: 5, Reason: "r"}))
+			return err
+		},
+		"ResetRating": func() error {
+			_, err := u.ResetRating(ctx, connect.NewRequest(&monarchv1.ResetRatingRequest{UserId: id, Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "r"}))
+			return err
+		},
+		"VerifyUserEmail": func() error {
+			_, err := u.VerifyUserEmail(ctx, connect.NewRequest(&monarchv1.VerifyUserEmailRequest{UserId: id}))
+			return err
+		},
+		"SetUserRole": func() error {
+			_, err := u.SetUserRole(ctx, connect.NewRequest(&monarchv1.SetUserRoleRequest{UserId: id, Role: monarchv1.Role_ROLE_MODERATOR, Reason: "r"}))
+			return err
+		},
+	}
+	for name, call := range calls {
+		if err := call(); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("%s on a deleted account: %v", name, err)
+		} else if ce := err.(*connect.Error); ce.Message() != apperr.MsgTargetDeleted {
+			t.Errorf("%s message = %q", name, ce.Message())
+		}
+	}
+	if auditCount(t, env) != base {
+		t.Fatal("rejected writes were audited")
+	}
+	if _, err := restoreUser(adm, victim); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if err := calls["AdjustPoints"](); err != nil {
+		t.Fatalf("AdjustPoints after restore: %v", err)
+	}
+}
+
+// Decision: an admin may adjust points, reset rating and verify the email of
+// their own account (audited like any other call).
+func TestAdminMayActOnSelf(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env)
+	adm := api.NewPlayer(t, "Adm")
+	adm.SetRole(t, "admin")
+	ctx := context.Background()
+	self := adm.ID.String()
+	mustExec(t, env, `INSERT INTO ratings (user_id, category, rating, games, updated_at) VALUES ($1, 'blitz', 1337, 5, now())`, adm.ID)
+
+	if res, err := adm.Staff.User.AdjustPoints(ctx, connect.NewRequest(&monarchv1.AdjustPointsRequest{UserId: self, Delta: 7, Reason: "tự cộng"})); err != nil || res.Msg.Balance != 7 {
+		t.Fatalf("AdjustPoints self: %v %v", res, err)
+	}
+	if _, err := adm.Staff.User.ResetRating(ctx, connect.NewRequest(&monarchv1.ResetRatingRequest{
+		UserId: self, Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "tự reset"})); err != nil {
+		t.Fatalf("ResetRating self: %v", err)
+	}
+	if res, err := adm.Staff.User.VerifyUserEmail(ctx, connect.NewRequest(&monarchv1.VerifyUserEmailRequest{UserId: self})); err != nil || !res.Msg.User.EmailVerified {
+		t.Fatalf("VerifyUserEmail self: %v %v", res, err)
+	}
+	for _, a := range []string{"user.adjust_points", "user.reset_rating", "user.verify_email"} {
+		if n := countRows(t, env, `SELECT count(*) FROM admin_audit_log WHERE action = $1 AND target_id = $2 AND actor_id = $3`, a, self, adm.ID); n != 1 {
+			t.Errorf("audit %s rows = %d", a, n)
+		}
+	}
+}
+
+// Deleting an account cancels its waiting rooms.
+func TestDeleteUserAbortsWaitingRoom(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env)
+	adm := api.NewPlayer(t, "Adm")
+	adm.SetRole(t, "admin")
+	host := api.NewPlayer(t, "Host")
+	guest := api.NewPlayer(t, "Guest")
+	ctx := context.Background()
+	room, err := host.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl: &monarchv1.TimeControl{InitialSeconds: 180}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deleteUser(adm, host); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM games WHERE id = $1::uuid AND status = 'aborted' AND termination = 'aborted'`, room.Msg.Game.Id); n != 1 {
+		t.Fatalf("room not aborted (%d)", n)
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM users WHERE id = $1 AND current_game_id IS NULL`, host.ID); n != 1 {
+		t.Fatal("current_game_id not cleared")
+	}
+	_, err = guest.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: room.Msg.Game.Code}))
+	wantCode(t, err, connect.CodeNotFound, apperr.MsgRoomNotFound)
+	// Restoring does not resurrect the room, but the host can open a new one.
+	if _, err := restoreUser(adm, host); err != nil {
+		t.Fatal(err)
+	}
+}

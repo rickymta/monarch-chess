@@ -113,6 +113,9 @@ func (s *Service) CreateRoom(ctx context.Context, req *connect.Request[monarchv1
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	if u.DeletedAt.Valid { // deleted after authentication
+		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	}
 	if u.CurrentGameID.Valid {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
 	}
@@ -213,6 +216,9 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	if u.DeletedAt.Valid {
+		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	}
 	if u.CurrentGameID.Valid {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgHasActiveGame)
 	}
@@ -223,6 +229,9 @@ func (s *Service) JoinRoom(ctx context.Context, req *connect.Request[monarchv1.J
 	creator, err := q.GetUserByID(ctx, g.CreatorID)
 	if err != nil {
 		return nil, s.internal(err)
+	}
+	if creator.DeletedAt.Valid { // the room of a deleted account is gone
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgRoomNotFound)
 	}
 	p := store.StartRoomGameParams{
 		ID: g.ID, WhiteID: g.WhiteID, BlackID: g.BlackID,

@@ -12,7 +12,7 @@ import (
 )
 
 const countAdmins = `-- name: CountAdmins :one
-SELECT count(*) FROM users WHERE role = 'admin'
+SELECT count(*) FROM users WHERE role = 'admin' AND deleted_at IS NULL
 `
 
 func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
