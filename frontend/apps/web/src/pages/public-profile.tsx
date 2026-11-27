@@ -13,14 +13,15 @@ import { ReportDialog } from "@/report/report-dialog";
 
 export function PublicProfilePage({ id }: { id: string }) {
   const q = useQuery(AccountService.method.getPublicProfile, { userId: id });
-  const { me, isLoading: meLoading } = useMe();
+  const { me, isLoading: meLoading, isGuest } = useMe();
   const navigate = useNavigate();
   const here = useLocation({ select: (l) => l.href });
   const [reporting, setReporting] = useState(false);
   if (q.error) return <Card role="alert">{errorMessage(q.error)}</Card>;
   const profile = q.data?.profile;
   if (!profile) return <p className="text-muted-foreground">Đang tải…</p>;
-  const canReport = !meLoading && me?.user?.id !== id && !!profile.user;
+  // Hidden until we know whether the viewer is signed in (a failed GetMe is neither).
+  const canReport = !meLoading && (!!me || isGuest) && me?.user?.id !== id && !!profile.user;
   const report = () =>
     me ? setReporting(true) : void navigate({ to: "/dang-nhap", search: { next: here } });
   return (

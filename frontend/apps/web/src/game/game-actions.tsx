@@ -107,7 +107,12 @@ export function GameActions({ game, myColor }: { game: Game; myColor: Color }) {
           >
             Xác nhận đầu hàng
           </Button>
-          <Button variant="outline" className="flex-1" onClick={() => setConfirmResign(false)}>
+          <Button
+            variant="outline"
+            className="flex-1"
+            data-autofocus
+            onClick={() => setConfirmResign(false)}
+          >
             Tiếp tục chơi
           </Button>
         </div>

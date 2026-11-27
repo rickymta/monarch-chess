@@ -125,11 +125,28 @@ it("guest report button redirects to login", async () => {
 
 it("game page: only a seated player sees one report button, on the opponent bar", async () => {
   setup({ path: "/van/g1" });
-  expect(await screen.findAllByRole("button", { name: "Báo cáo" })).toHaveLength(1);
+  const bar = (await screen.findByText("Bình")).closest("div.flex") as HTMLElement;
+  expect(
+    within(bar.parentElement as HTMLElement).getByRole("button", { name: "Báo cáo" }),
+  ).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Báo cáo" })).toHaveLength(1);
 });
 
 it("game page: a spectator has no report button", async () => {
   setup({ path: "/van/g1", meId: "u3" });
   await screen.findByText("Bình");
   expect(screen.queryByRole("button", { name: "Báo cáo" })).not.toBeInTheDocument();
+});
+
+it("logged-in user reports from the public profile with an empty game id", async () => {
+  const { reportPlayer } = setup();
+  const dialog = await openDialog();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Lăng mạ, xúc phạm" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Gửi báo cáo" }));
+  await waitFor(() =>
+    expect(reportPlayer).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "u2", gameId: "", reason: ReportReason.ABUSE }),
+      expect.anything(),
+    ),
+  );
 });

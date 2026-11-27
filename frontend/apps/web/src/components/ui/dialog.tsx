@@ -5,9 +5,13 @@ type Props = { open: boolean; title: string; onClose: () => void; children: Reac
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Open dialogs, oldest first: only the topmost one handles Tab, Escape and focus. */
+const stack: symbol[] = [];
+
 /**
- * Minimal modal: backdrop click and Escape close it. Focus moves into the box on open,
- * Tab / Shift+Tab cycle inside it, and focus returns to the opener on close.
+ * Minimal modal: backdrop click and Escape close it. Focus moves into the box on open
+ * (to `[data-autofocus]` when present, else the first control), Tab / Shift+Tab cycle inside it,
+ * and focus returns to the opener on close. With stacked dialogs only the top one reacts.
  */
 export function Dialog({ open, title, onClose, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -18,14 +22,23 @@ export function Dialog({ open, title, onClose, children }: Props) {
   });
   useEffect(() => {
     if (!open) return;
+    const token = Symbol("dialog");
+    stack.push(token);
+    const isTop = () => stack[stack.length - 1] === token;
     const opener = document.activeElement as HTMLElement | null;
     const focusables = () =>
       Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    // Focus the first control; fall back to the box itself when it has none.
-    (focusables()[0] ?? box.current)?.focus();
+    (
+      box.current?.querySelector<HTMLElement>("[data-autofocus]") ??
+      focusables()[0] ??
+      box.current
+    )?.focus();
+    let backwards = false;
     const onKey = (e: KeyboardEvent) => {
+      if (!isTop()) return;
       if (e.key === "Escape") return onCloseRef.current();
       if (e.key !== "Tab") return;
+      backwards = e.shiftKey;
       const items = focusables();
       const first = items[0];
       const last = items[items.length - 1];
@@ -42,10 +55,19 @@ export function Dialog({ open, title, onClose, children }: Props) {
         first.focus();
       }
     };
+    // Safety net for the browser's own tab order (a radio group is one stop, not many).
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isTop() || !box.current || box.current.contains(e.target as Node)) return;
+      const items = focusables();
+      (backwards ? items[items.length - 1] : items[0])?.focus();
+    };
     window.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
     return () => {
       window.removeEventListener("keydown", onKey);
-      opener?.focus?.();
+      document.removeEventListener("focusin", onFocusIn);
+      stack.splice(stack.indexOf(token), 1);
+      if (opener?.isConnected) opener.focus();
     };
   }, [open]);
   if (!open) return null;

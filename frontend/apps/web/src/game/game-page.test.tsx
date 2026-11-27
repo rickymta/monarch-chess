@@ -615,3 +615,9 @@ it("a failing GetMe is not refetched without end and the page does not flicker",
   expect(getMe.mock.calls.length).toBeLessThanOrEqual(2);
   expect(screen.getByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
 });
+
+it("resign confirmation focuses the least destructive button", async () => {
+  setup(liveGame());
+  fireEvent.click(await screen.findByRole("button", { name: "Đầu hàng" }));
+  expect(await screen.findByRole("button", { name: "Tiếp tục chơi" })).toHaveFocus();
+});
