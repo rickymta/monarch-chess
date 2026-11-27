@@ -572,7 +572,8 @@ func TestSmokeAdmin(t *testing.T) {
 		t.Fatalf("GetDashboard: %v", err)
 	}
 	evAdm := openEvents(t, ctx, hc, adm)
-	waitEvent(t, evAdm, 10*time.Second, "AdminStats event", func(e *monarchv1.ServerEvent) bool { return e.GetAdminStats() != nil })
+	// a stale leader lock (15 s TTL) can delay the first tick after a restart
+	waitEvent(t, evAdm, 20*time.Second, "AdminStats event", func(e *monarchv1.ServerEvent) bool { return e.GetAdminStats() != nil })
 
 	// Two fresh accounts play fool's mate (black wins, 10 points).
 	a := newAccount(t, ctx, hc, "AdA")

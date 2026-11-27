@@ -268,7 +268,8 @@ func TestMigration00007(t *testing.T) {
 	}
 	present := func() bool {
 		return count(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('admin_audit_log','bans')`) == 2 &&
-			count(`SELECT count(*) FROM information_schema.columns WHERE (table_name = 'rating_changes' AND column_name = 'annulled_at') OR (table_name = 'reports' AND column_name = 'note')`) == 2
+			count(`SELECT count(*) FROM information_schema.columns WHERE (table_name = 'rating_changes' AND column_name = 'annulled_at') OR (table_name = 'reports' AND column_name = 'note')`) == 2 &&
+			count(`SELECT count(*) FROM pg_indexes WHERE indexname IN ('games_created_idx','reports_target_created_idx','users_created_idx','progression_outbox_created_idx')`) == 4
 	}
 	if !present() {
 		t.Fatal("00007 objects missing after Up")
@@ -277,7 +278,8 @@ func TestMigration00007(t *testing.T) {
 		t.Fatalf("down to 6: %v", err)
 	}
 	if count(`SELECT count(*) FROM information_schema.tables WHERE table_name IN ('admin_audit_log','bans')`) != 0 ||
-		count(`SELECT count(*) FROM information_schema.columns WHERE column_name IN ('annulled_at','note') AND table_name IN ('rating_changes','reports')`) != 0 {
+		count(`SELECT count(*) FROM information_schema.columns WHERE column_name IN ('annulled_at','note') AND table_name IN ('rating_changes','reports')`) != 0 ||
+		count(`SELECT count(*) FROM pg_indexes WHERE indexname IN ('games_created_idx','reports_target_created_idx','users_created_idx','progression_outbox_created_idx')`) != 0 {
 		t.Fatal("00007 objects remain after Down")
 	}
 	if _, err := p.Up(ctx); err != nil {

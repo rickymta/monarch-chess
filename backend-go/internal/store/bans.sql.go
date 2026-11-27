@@ -54,7 +54,7 @@ func (q *Queries) InsertBan(ctx context.Context, arg InsertBanParams) error {
 
 const liftOpenBans = `-- name: LiftOpenBans :execrows
 UPDATE bans SET lifted_at = $1, lifted_by = $2, lift_reason = $3
-WHERE user_id = $4 AND lifted_at IS NULL
+WHERE user_id = $4 AND lifted_at IS NULL AND until > $1
 `
 
 type LiftOpenBansParams struct {

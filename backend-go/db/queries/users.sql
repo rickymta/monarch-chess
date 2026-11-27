@@ -18,7 +18,7 @@ RETURNING *;
 UPDATE users SET password_hash = @password_hash, updated_at = now() WHERE id = @id;
 
 -- name: MarkEmailVerified :exec
-UPDATE users SET email_verified_at = @at, updated_at = now() WHERE id = @id;
+UPDATE users SET email_verified_at = @at, updated_at = @at WHERE id = @id;
 
 -- name: SetUserRole :exec
 UPDATE users SET role = @role, updated_at = @now WHERE id = @id;

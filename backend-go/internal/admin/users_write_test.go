@@ -591,3 +591,37 @@ func TestUserWriteAuthz(t *testing.T) {
 		}
 	}
 }
+
+func TestUnbanKeepsExpiredBanUnlifted(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	clock := testenv.NewClock(time.Now().UTC().Truncate(time.Second))
+	env := testenv.New(t)
+	api := testenv.StartAPI(t, env, testenv.WithClock(clock.Now))
+	mod := api.NewPlayer(t, "Mod")
+	mod.SetRole(t, "moderator")
+	victim := api.NewPlayer(t, "Victim")
+	ctx := context.Background()
+	banFor := func(d time.Duration) {
+		t.Helper()
+		if _, err := mod.Staff.User.BanUser(ctx, connect.NewRequest(&monarchv1.BanUserRequest{
+			UserId: victim.ID.String(), Reason: "spam", Until: timestamppb.New(clock.Now().Add(d))})); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	banFor(time.Hour)
+	clock.Advance(2 * time.Hour) // first ban expires on its own
+	banFor(time.Hour)
+	if _, err := mod.Staff.User.UnbanUser(ctx, connect.NewRequest(&monarchv1.UnbanUserRequest{
+		UserId: victim.ID.String(), Reason: "appeal"})); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM bans WHERE user_id = $1 AND lifted_at IS NOT NULL`, victim.ID); n != 1 {
+		t.Fatalf("lifted bans = %d, want 1 (only the active one)", n)
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM bans WHERE user_id = $1 AND lifted_at IS NULL`, victim.ID); n != 1 {
+		t.Fatalf("expired ban must stay unlifted, open bans = %d", n)
+	}
+}

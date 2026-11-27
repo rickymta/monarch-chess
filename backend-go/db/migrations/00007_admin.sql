@@ -12,7 +12,7 @@ CREATE TABLE admin_audit_log (
     created_at timestamptz NOT NULL
 );
 
-CREATE INDEX admin_audit_log_created_idx ON admin_audit_log (created_at DESC, id);
+CREATE INDEX admin_audit_log_created_idx ON admin_audit_log (created_at DESC, id DESC);
 CREATE INDEX admin_audit_log_actor_idx ON admin_audit_log (actor_id, created_at DESC);
 CREATE INDEX admin_audit_log_target_idx ON admin_audit_log (target_type, target_id, created_at DESC);
 CREATE INDEX admin_audit_log_action_idx ON admin_audit_log (action, created_at DESC);
@@ -50,10 +50,19 @@ CREATE INDEX bans_user_created_idx ON bans (user_id, created_at DESC);
 
 ALTER TABLE rating_changes ADD COLUMN annulled_at timestamptz;
 
+CREATE INDEX games_created_idx ON games (created_at DESC, id DESC);
+CREATE INDEX reports_target_created_idx ON reports (target_id, created_at DESC);
+CREATE INDEX users_created_idx ON users (created_at DESC, id DESC);
+CREATE INDEX progression_outbox_created_idx ON progression_outbox (created_at DESC);
+
 ALTER TABLE reports ADD COLUMN note text NOT NULL DEFAULT '' CHECK (char_length(note) <= 1000);
 
 -- +goose Down
 ALTER TABLE reports DROP COLUMN note;
+DROP INDEX progression_outbox_created_idx;
+DROP INDEX users_created_idx;
+DROP INDEX reports_target_created_idx;
+DROP INDEX games_created_idx;
 ALTER TABLE rating_changes DROP COLUMN annulled_at;
 DROP TABLE bans;
 DROP TRIGGER admin_audit_log_no_truncate ON admin_audit_log;

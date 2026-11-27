@@ -170,7 +170,7 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, ids []pgtype.UUID) ([]User
 }
 
 const markEmailVerified = `-- name: MarkEmailVerified :exec
-UPDATE users SET email_verified_at = $1, updated_at = now() WHERE id = $2
+UPDATE users SET email_verified_at = $1, updated_at = $1 WHERE id = $2
 `
 
 type MarkEmailVerifiedParams struct {
