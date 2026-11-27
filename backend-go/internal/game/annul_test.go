@@ -442,3 +442,38 @@ func TestDeletedPlayerNameMasked(t *testing.T) {
 		t.Fatal("live player must keep their name")
 	}
 }
+
+// Staff keep seeing the real name of a soft-deleted player in game views.
+func TestStaffSeesDeletedPlayerName(t *testing.T) {
+	api, _ := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	w, b, id := startGame(t, api, tc(180, 0), false)
+	foolsMate(t, w, b, id)
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE users SET deleted_at = now() WHERE id = $1`, w.ID); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	got, err := mod.Staff.Game.GetGame(ctx, connect.NewRequest(&monarchv1.AdminGameServiceGetGameRequest{GameId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := got.Msg.Game.White.DisplayName; n == account.DeletedName || n == "" {
+		t.Fatalf("GetGame white = %q, want the real name", n)
+	}
+	list := listGames(t, mod, &monarchv1.ListGamesRequest{UserId: w.ID.String()})
+	if len(list.Games) != 1 || list.Games[0].White.DisplayName == account.DeletedName {
+		t.Fatalf("ListGames = %v", list.Games)
+	}
+	g, err := annulGame(mod, id, "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.White.DisplayName == account.DeletedName {
+		t.Fatal("AnnulGame response masked the name")
+	}
+	// Players still see the placeholder.
+	pg, err := b.Game.GetGame(ctx, connect.NewRequest(&monarchv1.GetGameRequest{GameId: id}))
+	if err != nil || pg.Msg.Game.White.DisplayName != account.DeletedName {
+		t.Fatalf("player view = %v %v", pg, err)
+	}
+}

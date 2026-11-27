@@ -87,6 +87,16 @@ func ts(t pgtype.Timestamptz) *timestamppb.Timestamp {
 // toProto converts a game row. The room code is only revealed to a player of
 // the game while it is still waiting; everyone else gets an empty code.
 func toProto(g store.Game, white, black *store.User, moves []store.GameMove, viewer uuid.UUID) *monarchv1.Game {
+	return toProtoAs(account.Summary, g, white, black, moves, viewer)
+}
+
+// toStaffProto is toProto for the admin console: soft-deleted players keep
+// their real names.
+func toStaffProto(g store.Game, white, black *store.User, moves []store.GameMove, viewer uuid.UUID) *monarchv1.Game {
+	return toProtoAs(account.FullSummary, g, white, black, moves, viewer)
+}
+
+func toProtoAs(sum func(store.User) *monarchv1.UserSummary, g store.Game, white, black *store.User, moves []store.GameMove, viewer uuid.UUID) *monarchv1.Game {
 	out := &monarchv1.Game{
 		Id:            uuid.UUID(g.ID.Bytes).String(),
 		TimeControl:   &monarchv1.TimeControl{InitialSeconds: uint32(g.InitialSeconds), IncrementSeconds: uint32(g.IncrementSeconds)},
@@ -111,10 +121,10 @@ func toProto(g store.Game, white, black *store.User, moves []store.GameMove, vie
 		},
 	}
 	if white != nil {
-		out.White = account.Summary(*white)
+		out.White = sum(*white)
 	}
 	if black != nil {
-		out.Black = account.Summary(*black)
+		out.Black = sum(*black)
 	}
 	if g.Category.Valid {
 		out.Category = rating.Category(g.Category.String).Proto()

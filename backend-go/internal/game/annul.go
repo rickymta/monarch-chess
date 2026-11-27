@@ -180,7 +180,7 @@ func (s *Service) Annul(ctx context.Context, id uuid.UUID, reason string) (*mona
 			s.d.Log.Error("publish PointsChanged", "err", err, "user", r.user)
 		}
 	}
-	out := toProto(ann, white, black, nil, uuid.Nil)
+	out := toStaffProto(ann, white, black, nil, uuid.Nil)
 	out.Code = ann.Code.String
 	return out, nil
 }
