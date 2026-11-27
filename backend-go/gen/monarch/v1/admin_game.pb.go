@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -514,7 +515,7 @@ var File_monarch_v1_admin_game_proto protoreflect.FileDescriptor
 const file_monarch_v1_admin_game_proto_rawDesc = "" +
 	"\n" +
 	"\x1bmonarch/v1/admin_game.proto\x12\n" +
-	"monarch.v1\x1a\x17monarch/v1/common.proto\"\xa7\x01\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17monarch/v1/common.proto\"\xa7\x01\n" +
 	"\x10ListGamesRequest\x12+\n" +
 	"\x04page\x18\x01 \x01(\v2\x17.monarch.v1.PageRequestR\x04page\x12.\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x16.monarch.v1.GameStatusR\x06status\x12\x17\n" +
@@ -523,22 +524,22 @@ const file_monarch_v1_admin_game_proto_rawDesc = "" +
 	"rated_only\x18\x04 \x01(\bR\tratedOnly\"e\n" +
 	"\x11ListGamesResponse\x12&\n" +
 	"\x05games\x18\x01 \x03(\v2\x10.monarch.v1.GameR\x05games\x12(\n" +
-	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"9\n" +
-	"\x1eAdminGameServiceGetGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"G\n" +
+	"\x04page\x18\x02 \x01(\v2\x14.monarch.v1.PageInfoR\x04page\"C\n" +
+	"\x1eAdminGameServiceGetGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"G\n" +
 	"\x1fAdminGameServiceGetGameResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"+\n" +
-	"\x10ExportPgnRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\"%\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"5\n" +
+	"\x10ExportPgnRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\"%\n" +
 	"\x11ExportPgnResponse\x12\x10\n" +
-	"\x03pgn\x18\x01 \x01(\tR\x03pgn\"C\n" +
-	"\x10AbortGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
+	"\x03pgn\x18\x01 \x01(\tR\x03pgn\"M\n" +
+	"\x10AbortGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"9\n" +
 	"\x11AbortGameResponse\x12$\n" +
-	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"C\n" +
-	"\x10AnnulGameRequest\x12\x17\n" +
-	"\agame_id\x18\x01 \x01(\tR\x06gameId\x12\x16\n" +
+	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game\"M\n" +
+	"\x10AnnulGameRequest\x12!\n" +
+	"\agame_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06gameId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"9\n" +
 	"\x11AnnulGameResponse\x12$\n" +
 	"\x04game\x18\x01 \x01(\v2\x10.monarch.v1.GameR\x04game2\x9e\x03\n" +

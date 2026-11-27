@@ -67,6 +67,7 @@ type Game struct {
 	UpdatedAt        pgtype.Timestamptz
 	StartedAt        pgtype.Timestamptz
 	EndedAt          pgtype.Timestamptz
+	Source           string
 }
 
 type GameMove struct {

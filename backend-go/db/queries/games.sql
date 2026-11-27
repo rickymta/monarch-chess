@@ -17,10 +17,10 @@ RETURNING *;
 SELECT * FROM games WHERE id = @id;
 
 -- name: LockGameByCode :one
-SELECT * FROM games WHERE code = @code FOR UPDATE;
+SELECT * FROM games WHERE code = @code FOR NO KEY UPDATE;
 
 -- name: LockUserRow :one
-SELECT * FROM users WHERE id = @id FOR UPDATE;
+SELECT * FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetUserCurrentGame :exec
 UPDATE users SET current_game_id = sqlc.narg('game_id') WHERE id = @id;
@@ -61,7 +61,7 @@ WHERE (white_id = @user_id OR black_id = @user_id)
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status')::text);
 
 -- name: LockGameByID :one
-SELECT * FROM games WHERE id = @id FOR UPDATE;
+SELECT * FROM games WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListExpiredGameIDs :many
 SELECT id FROM games
@@ -77,7 +77,7 @@ ORDER BY id;
 -- name: LockExpiredGame :one
 SELECT * FROM games
 WHERE id = @id AND status IN ('waiting', 'active') AND deadline_at <= @now
-FOR UPDATE SKIP LOCKED;
+FOR NO KEY UPDATE SKIP LOCKED;
 
 -- name: InsertGameMove :exec
 INSERT INTO game_moves (game_id, ply, uci, san, clock_ms, created_at)

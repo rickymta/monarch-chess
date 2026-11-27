@@ -34,6 +34,10 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 		return nil, s.internal(err)
 	}
 	now := s.d.Now()
+	mover, err := s.seatOf(ctx, id, me)
+	if err != nil {
+		return nil, err
+	}
 
 	tx, err := s.d.Pool.Begin(ctx)
 	if err != nil {
@@ -54,15 +58,6 @@ func (s *Service) MakeMove(ctx context.Context, req *connect.Request[monarchv1.M
 	}
 	if g.Status != "active" {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
-	}
-	var mover chessrules.Color
-	switch me {
-	case uuidOf(g.WhiteID):
-		mover = chessrules.White
-	case uuidOf(g.BlackID):
-		mover = chessrules.Black
-	default:
-		return nil, apperr.New(connect.CodePermissionDenied, apperr.MsgNotAPlayer)
 	}
 	moves, err := q.ListGameMoves(ctx, g.ID)
 	if err != nil {

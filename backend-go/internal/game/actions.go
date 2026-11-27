@@ -23,8 +23,8 @@ type actionTx struct {
 	q      *store.Queries
 	g      store.Game
 	me     uuid.UUID
-	side   chessrules.Color // valid only when seated
-	seated bool             // false when the caller is not a player
+	side   chessrules.Color
+	seated bool // always true: begin refuses non-players
 }
 
 // begin parses the game id, opens a transaction and locks the game row. The
@@ -33,6 +33,10 @@ func (s *Service) begin(ctx context.Context, gameID string, me uuid.UUID) (*acti
 	id, err := uuid.Parse(gameID)
 	if err != nil {
 		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	side, err := s.seatOf(ctx, id, me)
+	if err != nil {
+		return nil, err
 	}
 	tx, err := s.d.Pool.Begin(ctx)
 	if err != nil {
@@ -48,14 +52,28 @@ func (s *Service) begin(ctx context.Context, gameID string, me uuid.UUID) (*acti
 		_ = tx.Rollback(ctx)
 		return nil, s.internal(err)
 	}
-	a := &actionTx{tx: tx, q: q, g: g, me: me}
+	return &actionTx{tx: tx, q: q, g: g, me: me, side: side, seated: true}, nil
+}
+
+// seatOf resolves the caller's colour from an unlocked read, so a non-player
+// is refused before any row lock is taken (and can never trigger an expiry
+// ending). A seat never changes once a game has started; a waiting room is
+// joined through JoinRoom, not through this path.
+func (s *Service) seatOf(ctx context.Context, id, me uuid.UUID) (chessrules.Color, error) {
+	g, err := s.d.Queries.GetGameByID(ctx, pg(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	if err != nil {
+		return 0, s.internal(err)
+	}
 	switch me {
 	case uuidOf(g.WhiteID):
-		a.side, a.seated = chessrules.White, true
+		return chessrules.White, nil
 	case uuidOf(g.BlackID):
-		a.side, a.seated = chessrules.Black, true
+		return chessrules.Black, nil
 	}
-	return a, nil
+	return 0, apperr.New(connect.CodePermissionDenied, apperr.MsgNotAPlayer)
 }
 
 // checkExpired ends the game when its deadline has passed; see rejectIfExpired.

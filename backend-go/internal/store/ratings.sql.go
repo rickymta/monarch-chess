@@ -87,7 +87,7 @@ func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Ra
 }
 
 const lockRating = `-- name: LockRating :one
-SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1 AND category = $2 FOR UPDATE
+SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1 AND category = $2 FOR NO KEY UPDATE
 `
 
 type LockRatingParams struct {

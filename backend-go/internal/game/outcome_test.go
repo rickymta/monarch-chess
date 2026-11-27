@@ -23,3 +23,12 @@ func TestLossOutcome(t *testing.T) {
 		}
 	}
 }
+
+func TestResignAlwaysLoss(t *testing.T) {
+	if got := resignOutcome(chessrules.White); got.Result != "0-1" {
+		t.Errorf("white resigns = %q, want 0-1", got.Result)
+	}
+	if got := resignOutcome(chessrules.Black); got.Result != "1-0" {
+		t.Errorf("black resigns = %q, want 1-0", got.Result)
+	}
+}

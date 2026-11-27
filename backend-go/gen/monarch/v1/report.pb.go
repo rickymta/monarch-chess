@@ -7,6 +7,7 @@
 package monarchv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -354,7 +355,7 @@ var File_monarch_v1_report_proto protoreflect.FileDescriptor
 const file_monarch_v1_report_proto_rawDesc = "" +
 	"\n" +
 	"\x17monarch/v1/report.proto\x12\n" +
-	"monarch.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x8b\x03\n" +
+	"monarch.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17monarch/v1/common.proto\"\x8b\x03\n" +
 	"\x06Report\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\breporter\x18\x02 \x01(\v2\x17.monarch.v1.UserSummaryR\breporter\x12/\n" +
@@ -366,12 +367,13 @@ const file_monarch_v1_report_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"handled_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\thandledAt\"\x93\x01\n" +
-	"\x13ReportPlayerRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
-	"\agame_id\x18\x02 \x01(\tR\x06gameId\x120\n" +
-	"\x06reason\x18\x03 \x01(\x0e2\x18.monarch.v1.ReportReasonR\x06reason\x12\x18\n" +
-	"\adetails\x18\x04 \x01(\tR\adetails\"3\n" +
+	"handled_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\thandledAt\"\xc0\x01\n" +
+	"\x13ReportPlayerRequest\x12!\n" +
+	"\auser_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12$\n" +
+	"\agame_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x06gameId\x12<\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\x18.monarch.v1.ReportReasonB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x12\"\n" +
+	"\adetails\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\adetails\"3\n" +
 	"\x14ReportPlayerResponse\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\tR\breportId*\x97\x01\n" +
 	"\fReportReason\x12\x1d\n" +

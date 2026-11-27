@@ -222,7 +222,7 @@ func (q *Queries) GetSeasonForShare(ctx context.Context, id string) (Season, err
 }
 
 const getSeasonForUpdate = `-- name: GetSeasonForUpdate :one
-SELECT id, starts_at, ends_at, status, closed_at FROM seasons WHERE id = $1 FOR UPDATE
+SELECT id, starts_at, ends_at, status, closed_at FROM seasons WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) GetSeasonForUpdate(ctx context.Context, id string) (Season, error) {
@@ -565,7 +565,7 @@ func (q *Queries) ListSeasonRanksForUser(ctx context.Context, arg ListSeasonRank
 const lockPendingFinishOutbox = `-- name: LockPendingFinishOutbox :one
 SELECT game_id FROM progression_outbox
 WHERE game_id = $1 AND kind = 'finish' AND processed_at IS NULL
-FOR UPDATE SKIP LOCKED
+FOR NO KEY UPDATE SKIP LOCKED
 `
 
 func (q *Queries) LockPendingFinishOutbox(ctx context.Context, gameID pgtype.UUID) (pgtype.UUID, error) {
@@ -578,7 +578,7 @@ func (q *Queries) LockPendingFinishOutbox(ctx context.Context, gameID pgtype.UUI
 const lockProgressionOutbox = `-- name: LockProgressionOutbox :one
 SELECT game_id, kind, created_at, processed_at, attempts, next_attempt_at, last_error FROM progression_outbox
 WHERE game_id = $1 AND kind = $2 AND processed_at IS NULL AND attempts < 10 AND next_attempt_at <= $3
-FOR UPDATE SKIP LOCKED
+FOR NO KEY UPDATE SKIP LOCKED
 `
 
 type LockProgressionOutboxParams struct {
@@ -605,7 +605,7 @@ func (q *Queries) LockProgressionOutbox(ctx context.Context, arg LockProgression
 const lockSeasonRank = `-- name: LockSeasonRank :one
 SELECT season_id, user_id, category, points, peak_points, start_points, games, updated_at FROM season_ranks
 WHERE season_id = $1 AND user_id = $2 AND category = $3
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockSeasonRankParams struct {
@@ -634,7 +634,7 @@ const lockSeasonUsers = `-- name: LockSeasonUsers :many
 SELECT id, banned_until FROM users
 WHERE id IN (SELECT user_id FROM season_ranks WHERE season_id = $1)
 ORDER BY id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockSeasonUsersRow struct {

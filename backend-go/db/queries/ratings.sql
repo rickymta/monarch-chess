@@ -7,7 +7,7 @@ VALUES (@user_id, @category, 1200, 0, @now)
 ON CONFLICT (user_id, category) DO NOTHING;
 
 -- name: LockRating :one
-SELECT * FROM ratings WHERE user_id = @user_id AND category = @category FOR UPDATE;
+SELECT * FROM ratings WHERE user_id = @user_id AND category = @category FOR NO KEY UPDATE;
 
 -- name: UpdateRating :exec
 UPDATE ratings SET rating = @rating, games = games + 1, updated_at = @now

@@ -191,7 +191,7 @@ const notReadyDelay = 5 * time.Second
 
 // rankSeason returns the season a game's rank counts in, or "" when the game
 // does not count (closed or long-gone season). It takes FOR SHARE on the
-// seasons row so a concurrent rollover (FOR UPDATE) cannot close the season
+// seasons row so a concurrent rollover (FOR NO KEY UPDATE) cannot close the season
 // under us. Lock order: outbox, users asc, seasons, season_ranks asc.
 func (w *Worker) rankSeason(ctx context.Context, q *store.Queries, g store.Game, now time.Time) (string, error) {
 	ended := now
