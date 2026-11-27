@@ -220,12 +220,13 @@ Trong suốt thời gian phát triển, không merge branch này vào `main` và
 - Mỗi thể thức một Elo riêng (bullet, blitz, rapid), khởi điểm 1200.
 - Hệ số K: 40 khi chưa đủ 30 ván, 20 cho đến khi đạt 2400, 10 từ 2400 trở lên.
 - Ván rated bị huỷ hoặc annul thì không tính. Annul một ván đã tính thì hoàn lại đúng phần thay đổi đã ghi trong `rating_changes`.
-- Bảng xếp hạng: top 100 mỗi thể thức, chỉ tính người có ≥ 10 ván và hoạt động trong 30 ngày gần nhất, cache trên Redis 60 giây.
+- Ngoại lệ: nếu admin đã reset Elo thể thức của ván sau khi ván kết thúc (`ratings.reset_at > games.ended_at`), annul không hoàn Elo cho người đó. Audit annul ghi người đó vào `rating_not_reverted` *(chủ dự án chốt 2026-11-27)*.
+- Bảng xếp hạng: top 100 mỗi thể thức, chỉ tính người có ≥ 10 ván và hoạt động trong 30 ngày gần nhất, cache trên Redis 60 giây. Tài khoản đã xoá không hiện.
 
 ### 8.8 Điểm và cửa hàng
 - **Sổ điểm append-only:** bảng `point_transactions` gồm `user, delta, reason, ref, created_by, created_at`. Số dư được cache trên `users.points` và cập nhật trong cùng transaction.
 - **Kiếm điểm:** thắng ván **online với người thật** được 10 điểm (admin chỉnh được). Ván với máy không tính. Mặc định cả ván casual lẫn rated đều được điểm, giống hiện tại.
-- **Chống farm:** giới hạn số điểm từ ván thắng mỗi ngày (mặc định 100, chỉnh được). Ván kết thúc dưới 10 nước theo kiểu đầu hàng hoặc bỏ ván thì không được điểm.
+- **Chống farm:** giới hạn số điểm từ ván thắng mỗi ngày (mặc định 100, chỉnh được). Ván kết thúc dưới 10 nước theo kiểu đầu hàng hoặc bỏ ván thì không được điểm. Điểm của ván đã bị annul không tính vào giới hạn này, cũng không tính vào biểu đồ "điểm phát ra" của admin *(chủ dự án chốt 2026-11-27)*.
 - **Danh mục chuyển vào DB** (`catalog_items`) và seed sẵn 8 vật phẩm hiện có. Admin sửa được tên, giá, bật/tắt, thứ tự. Thêm bộ quân mới vẫn cần code và deploy, vì model 3D nằm trong `chess-ui`.
 - **Mua hàng:** transaction khoá dòng của user, kiểm tra số dư, ghi `purchases` và một `point_transactions` âm. Mỗi vật phẩm chỉ mua một lần.
 
@@ -239,7 +240,7 @@ Trong suốt thời gian phát triển, không merge branch này vào `main` và
 ### 8.10 Dữ liệu (PostgreSQL)
 Các bảng chính:
 
-- **Tài khoản:** `users` (email, password_hash, display_name, role, points, loadout, email_verified_at, banned_until, ban_reason, created_at), `auth_identities` (Google), `sessions`, `email_tokens`.
+- **Tài khoản:** `users` (email, password_hash, display_name, role, points, loadout, email_verified_at, banned_until, ban_reason, created_at, deleted_at), `auth_identities` (Google), `sessions`, `email_tokens`.
 - **Ván đấu:** `games` (id, code, white_id, black_id, time_control, rated, status, result, termination, fen, white_ms, black_ms, turn_started_at, deadline_at, version, timestamps), `game_moves` (game_id, ply, uci, san, clock_ms, created_at).
 - **Elo:** `ratings` (user, category, rating, games, updated_at), `rating_changes`.
 - **Kinh tế:** `catalog_items`, `purchases`, `point_transactions`.
@@ -256,7 +257,7 @@ Một SPA riêng (`apps/admin`), phục vụ tại `/admin`, gọi các `Admin*S
 | Dashboard | Người đang online, ván đang chơi, độ dài hàng đợi; biểu đồ đăng ký, ván/ngày, điểm phát ra và tiêu đi | ✓ | ✓ |
 | Người dùng | Tìm, lọc, xem hồ sơ (Elo, ván, điểm, giao dịch, phiên, lịch sử đăng nhập, báo cáo) | ✓ | ✓ |
 | | Khoá tạm hoặc vĩnh viễn (bắt buộc ghi lý do), mở khoá, đăng xuất mọi phiên | ✓ | ✓ |
-| | Cộng/trừ điểm, reset Elo, xác minh email thủ công, đổi vai trò | | ✓ |
+| | Cộng/trừ điểm, reset Elo, xác minh email thủ công, đổi vai trò, xoá mềm và khôi phục tài khoản | | ✓ |
 | Ván đấu | Danh sách, bộ lọc, xem lại nước đi, xuất PGN, theo dõi ván live | ✓ | ✓ |
 | | Huỷ ván đang chơi, annul ván đã xong (hoàn Elo và điểm) | ✓ | ✓ |
 | Báo cáo | Hàng đợi báo cáo; đánh dấu đã xử lý hoặc bỏ qua; mở nhanh ván liên quan | ✓ | ✓ |
@@ -265,6 +266,18 @@ Một SPA riêng (`apps/admin`), phục vụ tại `/admin`, gọi các `Admin*S
 | Audit log | Xem và lọc toàn bộ thao tác admin | | ✓ |
 
 **Chế độ bảo trì:** chặn tạo ván mới và vào hàng đợi, các ván đang chơi vẫn tiếp tục. Khi bật, thông báo được phát qua topic `system`.
+
+**Xoá tài khoản** *(chủ dự án chốt 2026-11-27)*: chỉ xoá mềm (`users.deleted_at`), vì FK tới `users` và audit log append-only không cho xoá cứng. RPC `DeleteUser`/`RestoreUser` bắt buộc lý do, ghi audit `user.delete`/`user.restore`, theo quy tắc như khoá (không với chính mình, chỉ với vai trò thấp hơn).
+
+- Khi xoá: thu hồi mọi phiên, đóng WebSocket, gỡ khỏi hàng đợi. Ván đang chơi không bị huỷ.
+- Tài khoản đã xoá không đăng nhập được (trả như sai thông tin), quên mật khẩu không gửi mail (im lặng), realtime coi như bị khoá.
+- Phía người chơi: ẩn khỏi bảng xếp hạng, hồ sơ công khai trả `NotFound`, báo cáo coi như người không tồn tại. Trong ván cũ, tên hiện "Tài khoản đã xoá", avatar `pawn`, id giữ nguyên.
+- Admin vẫn tìm và xem được (bộ lọc `deleted_only`). Khôi phục không mở lại phiên cũ.
+- Người chơi tự xoá tài khoản chưa làm.
+
+**`RetryOutbox`** (outbox tiến trình): chỉ áp cho dòng đã lỗi. Dòng chưa lỗi trả `FailedPrecondition`, không đổi dòng, không ghi audit.
+
+Admin được thao tác trên tài khoản của chính mình với cộng/trừ điểm, reset Elo, xác minh email (vẫn ghi audit). Quy tắc "không với chính mình" chỉ áp cho khoá, mở khoá, đăng xuất mọi phiên, đổi vai trò, xoá và khôi phục.
 
 Admin đầu tiên được tạo bằng lệnh `api admin create --email …` chạy trong container, hoặc bằng biến môi trường `BOOTSTRAP_ADMIN_EMAIL` ở lần khởi động đầu.
 
