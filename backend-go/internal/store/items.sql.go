@@ -28,6 +28,7 @@ type AdminCatalogSalesRow struct {
 	PointsSpent int64
 }
 
+// Kind order must match ListEnabledCatalogItems in shop.sql.
 func (q *Queries) AdminCatalogSales(ctx context.Context) ([]AdminCatalogSalesRow, error) {
 	rows, err := q.db.Query(ctx, adminCatalogSales)
 	if err != nil {
@@ -58,6 +59,7 @@ SELECT id, kind, name, price, sort_order, enabled, is_default, reward_only FROM 
 ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id
 `
 
+// Kind order (3D pieces, 2D pieces, boards) must match ListEnabledCatalogItems in shop.sql.
 func (q *Queries) AdminListCatalogItems(ctx context.Context) ([]CatalogItem, error) {
 	rows, err := q.db.Query(ctx, adminListCatalogItems)
 	if err != nil {

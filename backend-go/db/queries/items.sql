@@ -36,6 +36,7 @@ UPDATE users SET
 WHERE id = @id;
 
 -- name: AdminListCatalogItems :many
+-- Kind order (3D pieces, 2D pieces, boards) must match ListEnabledCatalogItems in shop.sql.
 SELECT * FROM catalog_items
 ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id;
 
@@ -48,6 +49,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: AdminCatalogSales :many
+-- Kind order must match ListEnabledCatalogItems in shop.sql.
 SELECT c.id AS item_id, c.name,
        count(g.id)::bigint AS purchases,
        COALESCE(sum(g.price), 0)::bigint AS points_spent

@@ -3,6 +3,7 @@ package shop
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -57,6 +58,10 @@ func stateOf(it store.CatalogItem) itemState {
 func (a *AdminCatalogService) UpdateItem(ctx context.Context, req *connect.Request[monarchv1.UpdateItemRequest]) (*connect.Response[monarchv1.UpdateItemResponse], error) {
 	m := req.Msg
 	d := a.s.d
+	name := strings.TrimSpace(m.Name)
+	if name == "" {
+		return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgInvalidInput)
+	}
 	tx, err := d.Pool.Begin(ctx)
 	if err != nil {
 		return nil, a.s.internal(err)
@@ -74,8 +79,13 @@ func (a *AdminCatalogService) UpdateItem(ctx context.Context, req *connect.Reque
 	if before.IsDefault && !m.Enabled {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgDefaultItemRequired)
 	}
+	want := itemState{Name: name, Price: int32(m.Price), Enabled: m.Enabled, SortOrder: m.SortOrder}
+	if want == stateOf(before) {
+		// Nothing changes: succeed without writing or auditing.
+		return connect.NewResponse(&monarchv1.UpdateItemResponse{Item: toProto(before, false)}), nil
+	}
 	after, err := q.AdminUpdateCatalogItem(ctx, store.AdminUpdateCatalogItemParams{
-		ID: m.ItemId, Name: m.Name, Price: int32(m.Price), Enabled: m.Enabled, SortOrder: m.SortOrder,
+		ID: m.ItemId, Name: name, Price: want.Price, Enabled: want.Enabled, SortOrder: want.SortOrder,
 	})
 	if err != nil {
 		return nil, a.s.internal(err)

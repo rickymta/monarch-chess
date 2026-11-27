@@ -73,15 +73,67 @@ func TestAdminCatalog(t *testing.T) {
 		if res.Msg.Item.Price != item.Price+7 || res.Msg.Item.Name != "Renamed" {
 			t.Fatalf("response = %v", res.Msg.Item)
 		}
+		found := false
 		for _, it := range catalog(t, buyer1) {
-			if it.Id == item.Id && (it.Price != item.Price+7 || it.Name != "Renamed") {
-				t.Fatalf("player sees %v", it)
+			if it.Id == item.Id {
+				found = true
+				if it.Price != item.Price+7 || it.Name != "Renamed" {
+					t.Fatalf("player sees %v", it)
+				}
 			}
+		}
+		if !found {
+			t.Fatal("updated item missing from player catalog")
 		}
 		var n int
 		if err := a.Env.Pool.QueryRow(ctx, `SELECT count(*) FROM admin_audit_log WHERE action='catalog.update' AND target_type='catalog_item' AND target_id=$1 AND actor_id=$2 AND before ? 'sort_order' AND after ? 'enabled'`, item.Id, admin.ID).Scan(&n); err != nil || n != 1 {
 			t.Fatalf("audit rows = %d (%v)", n, err)
 		}
+	})
+
+	t.Run("no-op update writes no audit", func(t *testing.T) {
+		auditCount := func() int {
+			var n int
+			if err := a.Env.Pool.QueryRow(ctx, `SELECT count(*) FROM admin_audit_log WHERE action='catalog.update' AND target_id=$1`, item.Id).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		before := auditCount()
+		// name differs only by surrounding whitespace: trimmed, so a no-op
+		res, err := admin.Staff.Catalog.UpdateItem(ctx, connect.NewRequest(&monarchv1.UpdateItemRequest{
+			ItemId: item.Id, Name: "  Renamed ", Price: item.Price + 7, Enabled: true, SortOrder: item.SortOrder,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Msg.Item.Name != "Renamed" || res.Msg.Item.Price != item.Price+7 {
+			t.Fatalf("response = %v", res.Msg.Item)
+		}
+		if got := auditCount(); got != before || got != 1 {
+			t.Fatalf("audit rows = %d, want %d (and 1)", got, before)
+		}
+	})
+
+	t.Run("validation", func(t *testing.T) {
+		long := make([]byte, 65)
+		for i := range long {
+			long[i] = 'a'
+		}
+		for name, r := range map[string]*monarchv1.UpdateItemRequest{
+			"price too high": {ItemId: item.Id, Name: "x", Price: 1000001},
+			"sort too high":  {ItemId: item.Id, Name: "x", SortOrder: 10001},
+			"empty name":     {ItemId: item.Id, Name: ""},
+			"long name":      {ItemId: item.Id, Name: string(long)},
+			"blank name":     {ItemId: item.Id, Name: "   "},
+		} {
+			_, err := admin.Staff.Catalog.UpdateItem(ctx, connect.NewRequest(r))
+			if connect.CodeOf(err) != connect.CodeInvalidArgument {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		_, err := admin.Staff.Catalog.UpdateItem(ctx, connect.NewRequest(&monarchv1.UpdateItemRequest{ItemId: item.Id, Name: "   "}))
+		wantCode(t, err, connect.CodeInvalidArgument, apperr.MsgInvalidInput)
 	})
 
 	t.Run("unknown item", func(t *testing.T) {
@@ -112,6 +164,13 @@ func TestAdminCatalog(t *testing.T) {
 			if _, err := b.Shop.Buy(ctx, connect.NewRequest(&monarchv1.BuyRequest{ItemId: item.Id})); err != nil {
 				t.Fatal(err)
 			}
+		}
+		// a revoked purchase still counts; a reward grant never does
+		if _, err := a.Env.Pool.Exec(ctx, `UPDATE item_grants SET revoked_at = now() WHERE user_id = $1 AND item_id = $2 AND source = 'purchase'`, buyer1.ID, item.Id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Env.Pool.Exec(ctx, `INSERT INTO item_grants (id, user_id, item_id, source, ref, price, granted_at) VALUES (gen_random_uuid(), $1, $2, 'reward', 'test', 0, now())`, admin.ID, item.Id); err != nil {
+			t.Fatal(err)
 		}
 		res, err := admin.Staff.Catalog.GetSalesStats(ctx, connect.NewRequest(&monarchv1.GetSalesStatsRequest{}))
 		if err != nil {
