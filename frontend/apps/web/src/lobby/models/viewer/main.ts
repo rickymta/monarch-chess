@@ -2,6 +2,7 @@
  * Dev-only character viewer (`/model-viewer.html`, not part of the production build). Query:
  * - `body=nam|nu`, `outfit=<id>`, `top`, `bottom`, `hair`, `skin` (hex without #), `style=<hair>`;
  * - `grid=outfits` (4 outfits × 2 bodies) or `grid=npc` (the five staff NPCs side by side);
+ * - `model=<id>` (e.g. `npc-le-tan`): an imported NPC model file, `clip=<name>` plays an embedded clip;
  * - `npc=<role>` (le-tan|trong-tai|binh-luan|ban-hang|tho-may): one staff NPC with its props;
  * - `tx`/`ty` aim the camera (metres) for close-ups;
  * - `axes=1` draws the rig part anchors' axes (NPC modes), `talk=1` makes NPCs talk;
@@ -39,6 +40,7 @@ const hex = (k: string, d: string) => (q.get(k) ? `#${q.get(k)}` : d);
 interface Slot {
   look?: AvatarLook;
   npc?: NpcRole;
+  model?: string;
   label: string;
   hair?: HairStyle;
 }
@@ -51,6 +53,8 @@ const base: AvatarLook = {
 let slots: Slot[];
 if (q.get("grid") === "npc") {
   slots = NPC_ROLES.map((npc) => ({ npc, label: npc }));
+} else if (q.get("model")) {
+  slots = [{ model: q.get("model")!, label: "" }];
 } else if (q.get("npc")) {
   slots = [{ npc: q.get("npc") as NpcRole, label: "" }];
 } else if (q.get("grid") === "outfits") {
@@ -146,6 +150,9 @@ const chars: Actor[] = slots.map((s, i) => {
       update: (dt) => npc.update(dt, { player: { x: 99, z: 99 }, inZone: false }),
       character: npc.character,
     };
+  } else if (s.model) {
+    const c = createCharacter(DEFAULT_LOOK, { quality: "high", lod, model: s.model });
+    a = { root: c.root, ready: c.ready, update: (dt) => c.update(dt, speed, pose), character: c };
   } else {
     const c = createCharacter(s.look as AvatarLook, { quality: "high", lod, hair: s.hair });
     a = { root: c.root, ready: c.ready, update: (dt) => c.update(dt, speed, pose), character: c };

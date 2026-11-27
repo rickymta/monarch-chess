@@ -9,7 +9,8 @@
     "env": "node src/env/index.ts",
     "validate": "node src/validate-cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "import": "node src/import/index.ts"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

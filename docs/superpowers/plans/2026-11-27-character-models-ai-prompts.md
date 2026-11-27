@@ -34,16 +34,23 @@ Negative chung:
 
 ## 3. Nhận file vào dự án
 
-1. Lưu GLB tải về ngoài repo, ví dụ `~/Downloads/le-tan.glb`.
+1. Lưu GLB tải về ngoài repo, ví dụ `~/Downloads/le-tan.glb`. Cần đã build `anims.glb` (`node src/build/index.ts`). File không được nén Draco (xuất lại không Draco nếu bị báo lỗi).
 2. Chạy:
    ```bash
    cd frontend/tools/models
-   node src/import/index.ts ~/Downloads/le-tan.glb --id npc-le-tan --body nu
+   node src/import/index.ts ~/Downloads/le-tan.glb --id npc-le-tan --body nu            # --height 1.71 mặc định theo --body (nam 1.76, nu 1.71)
    ```
-   Lệnh này: đổi tên bone theo bảng Mixamo/Meshy/Tripo → chuẩn UE (`src/import/bone-map.ts`), xoay cho mặt nhìn +Z, scale chiều cao, đổi tên material thành `M_Npc`, giảm texture 1024/512, tạo LOD1, nén meshopt, kiểm budget (validator), ghi `apps/web/public/models/characters/npc-le-tan.glb` + `.lod1.glb`, cập nhật `manifest.json`. Báo lỗi rõ nếu thiếu bone bắt buộc.
-3. Xem thử: dev server web, mở `/model-viewer.html?npc=npc-le-tan&clip=talk`.
+   Tuỳ chọn: `--height <m>`, `--out <thư mục>`, `--anims <anims.glb>`. Lệnh làm lần lượt:
+   - Đọc skin duy nhất của file, đổi tên bone sang chuẩn UE (`src/import/bone-map.ts`): bảng từ điển Mixamo (có/không tiền tố `mixamorig:`, `mixamorig1:`) và cách đặt tên của Meshy (`Spine01`, `Spine02`, `neck`); nếu vẫn thiếu thì đoán theo từ khoá trong tên + L/R trong tên (hoặc dấu của x) + quan hệ cha-con (chuỗi tay đi ngược từ bàn tay, chân từ bàn chân, cột sống là đường từ hông tới cổ). Thiếu bone bắt buộc thì dừng và liệt kê tên bone thiếu cùng danh sách bone của file. Tự thêm bone `root` nếu file không có.
+   - Chuẩn hoá: dựng thẳng (nếu Z-up), xoay quanh Y để mặt nhìn +Z (hướng từ mũi bàn chân so với cổ chân; nếu tên L/R trái với hình học thì đổi nhãn `_l`/`_r` theo hình học: trái = +X), scale đúng chiều cao theo bound của mesh ở bind pose, chân chạm y = 0, giữa hai bàn chân ở x = z = 0. Gộp mọi mesh thành một node `Npc` (mỗi material một primitive), đổi tên material thành `M_Npc` (hoặc `M_Npc_<n>` nếu nhiều material, runtime không cần sửa), bỏ thuộc tính thừa (tangent, UV2, màu đỉnh), tối đa 4 ảnh hưởng/đỉnh, bỏ bone không dùng (tối đa 65 bone).
+   - Texture về lũy thừa 2, WebP 1024 (LOD0) / 512 (LOD1); LOD1 rút gọn tam giác (≤ 12 500; LOD0 chỉ rút gọn khi > 28 000); nén meshopt.
+   - Bake 10 clip chuẩn từ `anims.glb` lên skeleton đã nhập, retarget theo rest pose trong không gian thế giới (`src/import/retarget.ts`), nhúng vào cả hai file (runtime dùng thẳng clip nhúng, không retarget lại). Cần cả hai rig ở T-pose; nếu phát hiện A-pose (tay lệch > 15° so với rig chuẩn) lệnh in cảnh báo.
+   - Kiểm bằng `validateNpcDocument` (bone bắt buộc, một mesh `Npc`, đủ clip, budget LOD) rồi mới ghi `apps/web/public/models/characters/npc-le-tan.glb` + `.lod1.glb` và cập nhật `manifest.json` (giữ entry cũ). Lỗi validate thì không ghi gì.
+3. Xem thử: dev server web, mở `/model-viewer.html?model=npc-le-tan&clip=talk` (thêm `lod=1`, `view=front|back|side`).
 4. Bật cho NPC: thêm `model: "npc-le-tan"` vào preset của vai đó (sau khi nhánh NPC đã merge, preset nằm ở `src/lobby/models/npc-presets.ts`).
 5. Ghi nguồn (dịch vụ, ngày tạo, điều khoản thương mại của gói tài khoản) vào `apps/web/public/models/CREDITS.md`. Kiểm tra điều khoản của gói đang dùng có cho phép dùng thương mại không (gói miễn phí của một số dịch vụ yêu cầu ghi công hoặc không cho thương mại).
+
+Giới hạn đã biết: chưa thử với file Tripo/Meshy thật (chỉ thử bằng GLB giả lập từ Mixamo-naming); cần bone ngón chân (`ToeBase`/`Toes`) và 3 bone cột sống; không hỗ trợ Draco, nhiều skin, hay mesh không skin.
 
 ## 4. Soát chất lượng trước khi commit
 

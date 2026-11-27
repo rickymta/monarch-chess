@@ -365,7 +365,7 @@ export function validateCharacterDocument(doc: Document, opts: CharacterOpts): I
  * Quantization stores its dequantization transform in the inverse bind matrices, so plain node
  * bounds would be wrong for skinned meshes.
  */
-function skinnedBounds(node: Node): { min: number[]; max: number[] } {
+export function skinnedBounds(node: Node): { min: number[]; max: number[] } {
   const skin = node.getSkin()!;
   const joints = skin.listJoints();
   const ibmAcc = skin.getInverseBindMatrices();
@@ -592,6 +592,159 @@ export function validateManifest(manifest: unknown, files: Record<string, Uint8A
   return issues;
 }
 
+/** Imported NPC models (`npc-<id>.glb`, `import/index.ts`): one skinned `Npc` mesh + embedded clips. */
+export const NPC_HEIGHT_RANGE = [1.5, 1.95] as const;
+const NPC_MATERIAL_RE = /^M_Npc(_\d+)?$/;
+
+export function validateNpcDocument(doc: Document, opts: CharacterOpts): Issue[] {
+  const file = opts.name;
+  const issues: Issue[] = [];
+  const err = (message: string) => issues.push({ file, level: "error", message });
+  const budget = opts.lod === 1 ? BUDGET.lod1 : BUDGET.lod0;
+  const root = doc.getRoot();
+
+  const used = new Set(root.listExtensionsUsed().map((e) => e.extensionName));
+  for (const ext of REQUIRED_EXTENSIONS) {
+    if (!used.has(ext)) err(`missing required extension ${ext}`);
+  }
+
+  const skins = root.listSkins();
+  if (skins.length !== 1) err(`expected exactly 1 skin, found ${skins.length}`);
+  const joints = skins[0]?.listJoints() ?? [];
+  const jointNames = new Set(joints.map((j) => j.getName()));
+  if (joints.length > BUDGET.maxJoints) {
+    err(`${joints.length} joints exceeds the limit of ${BUDGET.maxJoints}`);
+  }
+  if (skins[0]) {
+    for (const bone of REQUIRED_BONES) {
+      if (!jointNames.has(bone)) err(`missing required bone "${bone}"`);
+    }
+  }
+
+  const nodes = meshNodes(doc);
+  if (nodes.length !== 1 || nodes[0]!.getName() !== "Npc") {
+    err(
+      `expected exactly one mesh node named "Npc", found [${nodes.map((n) => `"${n.getName()}"`).join(", ")}]`,
+    );
+  }
+  const npc = nodes.find((n) => n.getName() === "Npc") ?? nodes[0];
+  if (npc) {
+    if (!npc.getSkin()) err(`mesh node "${npc.getName()}" is not skinned`);
+    for (const prim of npc.getMesh()!.listPrimitives()) {
+      if (!prim.getAttribute("JOINTS_0") || !prim.getAttribute("WEIGHTS_0")) {
+        err("Npc has a primitive without JOINTS_0/WEIGHTS_0");
+      }
+      if (prim.getAttribute("JOINTS_1") || prim.getAttribute("WEIGHTS_1")) {
+        err(`Npc uses more than ${BUDGET.maxInfluences} influences (JOINTS_1)`);
+      }
+      const w = prim.getAttribute("WEIGHTS_0");
+      if (w) {
+        const e = [0, 0, 0, 0];
+        let bad = 0;
+        for (let i = 0, c = w.getCount(); i < c; i++) {
+          w.getElement(i, e);
+          const sum = e[0]! + e[1]! + e[2]! + e[3]!;
+          if (!(sum >= 0.99 && sum <= 1.01)) bad++;
+        }
+        if (bad > 0) err(`Npc: ${bad} vertices with WEIGHTS_0 sum outside 0.99..1.01`);
+      }
+    }
+    const tris = nodeTris(npc);
+    if (tris > budget.visibleTris) err(`Npc has ${tris} triangles, max ${budget.visibleTris}`);
+  }
+
+  const materials = root.listMaterials();
+  if (materials.length > BUDGET.maxVisibleMaterials) {
+    err(`${materials.length} materials, max ${BUDGET.maxVisibleMaterials}`);
+  }
+  for (const m of materials) {
+    if (!NPC_MATERIAL_RE.test(m.getName())) {
+      err(`invalid material name "${m.getName()}" (expected M_Npc or M_Npc_<n>)`);
+    }
+  }
+
+  const textures = root.listTextures();
+  if (textures.length > BUDGET.maxTextures) {
+    err(`${textures.length} textures exceeds the limit of ${BUDGET.maxTextures}`);
+  }
+  if (textures.length > 0 && !used.has("EXT_texture_webp")) {
+    err("textures present but EXT_texture_webp is not used");
+  }
+  for (const t of textures) {
+    const label = t.getName() || t.getURI() || "(unnamed texture)";
+    if (t.getMimeType() !== "image/webp") {
+      err(`texture "${label}" is ${t.getMimeType() || "unknown type"}, must be image/webp`);
+    }
+    const size = t.getSize();
+    if (!size) {
+      err(`texture "${label}" size cannot be read`);
+      continue;
+    }
+    const [w, h] = size;
+    if (w > budget.maxTexture || h > budget.maxTexture) {
+      err(`texture "${label}" is ${w}x${h}, max ${budget.maxTexture}`);
+    }
+    if (!isPow2(w) || !isPow2(h)) err(`texture "${label}" is ${w}x${h}, not power of two`);
+  }
+
+  if (opts.bytes > budget.bytes) err(`file is ${opts.bytes} bytes, max ${budget.bytes}`);
+
+  // Embedded clips: every standard clip, bone targets only, rotations + pelvis translation.
+  const anims = root.listAnimations();
+  const clipNames = new Set(anims.map((a) => a.getName()));
+  for (const clip of CLIP_NAMES) {
+    if (!clipNames.has(clip)) err(`missing embedded clip "${clip}"`);
+  }
+  for (const anim of anims) {
+    const clip = anim.getName();
+    let duration = 0;
+    for (const ch of anim.listChannels()) {
+      const targetName = ch.getTargetNode()?.getName() ?? "(none)";
+      const p = ch.getTargetPath();
+      if (!jointNames.has(targetName)) {
+        err(`clip "${clip}": channel targets "${targetName}", which is not a skeleton bone`);
+      }
+      if (p === "translation" && targetName !== "pelvis") {
+        err(`clip "${clip}": translation channel on "${targetName}" (only pelvis allowed)`);
+      } else if (p !== "rotation" && p !== "translation") {
+        err(`clip "${clip}": ${p ?? "unknown"} channel on "${targetName}" is not allowed`);
+      }
+      const input = ch.getSampler()?.getInput();
+      if (input) duration = Math.max(duration, accessorMaxScalar(input));
+    }
+    if (!(duration > 0)) err(`clip "${clip}" has zero duration`);
+    else if (duration > MAX_CLIP_SECONDS) {
+      err(`clip "${clip}" lasts ${duration.toFixed(2)} s, max ${MAX_CLIP_SECONDS}`);
+    }
+  }
+
+  // Size and facing in the bind pose.
+  if (npc?.getSkin()) {
+    const b = skinnedBounds(npc);
+    const height = b.max[1]! - b.min[1]!;
+    const [lo, hi] = NPC_HEIGHT_RANGE;
+    if (!Number.isFinite(height) || height < lo || height > hi) {
+      err(`Npc height ${height.toFixed(3)} is outside [${lo}, ${hi}]`);
+    }
+    if (!Number.isFinite(b.min[1]!) || Math.abs(b.min[1]!) > 0.03) {
+      err(`Npc min y ${b.min[1]!.toFixed(3)} is not within 0.03 of 0`);
+    }
+    const world = (name: string) => joints.find((j) => j.getName() === name)?.getWorldTranslation();
+    const footL = world("foot_l");
+    const ballL = world("ball_l");
+    const thighL = world("thigh_l");
+    const thighR = world("thigh_r");
+    if (footL && ballL && ballL[2]! - footL[2]! <= 0) {
+      err("Npc does not face +Z (ball_l is not in front of foot_l)");
+    }
+    if (thighL && thighR && thighL[0]! <= thighR[0]!) {
+      err("Npc left side is not +X (thigh_l.x <= thigh_r.x)");
+    }
+  }
+  return issues;
+}
+
+const NPC_FILE_RE = /^npc-[a-z0-9-]+(\.lod1)?\.glb$/;
 const CHARACTER_FILE_RE = /^char-(nam|nu)(\.lod1)?\.glb$/;
 const EXPECTED_FILES = [
   "char-nam.glb",
@@ -628,7 +781,8 @@ export async function validateModelDir(dir: string): Promise<Issue[]> {
   let animsDoc: Document | null = null;
   for (const [name, bytes] of Object.entries(files)) {
     const cm = CHARACTER_FILE_RE.exec(name);
-    if (!cm && name !== "anims.glb") {
+    const nm = NPC_FILE_RE.exec(name);
+    if (!cm && !nm && name !== "anims.glb") {
       issues.push({ file: name, level: "warn", message: "unrecognised .glb, not validated" });
       continue;
     }
@@ -640,8 +794,12 @@ export async function validateModelDir(dir: string): Promise<Issue[]> {
       continue;
     }
     if (cm) charDocs.set(name, doc);
-    else animsDoc = doc;
-    if (cm) {
+    else if (!nm) animsDoc = doc;
+    if (nm) {
+      issues.push(
+        ...validateNpcDocument(doc, { lod: nm[1] ? 1 : 0, bytes: bytes.byteLength, name }),
+      );
+    } else if (cm) {
       issues.push(
         ...validateCharacterDocument(doc, { lod: cm[2] ? 1 : 0, bytes: bytes.byteLength, name }),
       );
