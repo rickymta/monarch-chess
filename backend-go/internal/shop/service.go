@@ -165,6 +165,14 @@ func commitDetached(ctx context.Context, tx pgx.Tx) error {
 	return tx.Commit(ctx)
 }
 
+// PointTransactionProto maps a ledger row to its API form.
+func PointTransactionProto(r store.PointTransaction) *monarchv1.PointTransaction {
+	return &monarchv1.PointTransaction{
+		Id: uuid.UUID(r.ID.Bytes).String(), Delta: r.Delta, Reason: r.Reason, Ref: r.Ref,
+		CreatedAt: timestamppb.New(r.CreatedAt.Time),
+	}
+}
+
 // GetPointHistory pages the caller's ledger, newest first.
 func (s *Service) GetPointHistory(ctx context.Context, req *connect.Request[monarchv1.GetPointHistoryRequest]) (*connect.Response[monarchv1.GetPointHistoryResponse], error) {
 	p, ok := principal.From(ctx)
@@ -197,10 +205,7 @@ func (s *Service) GetPointHistory(ctx context.Context, req *connect.Request[mona
 	}
 	out := make([]*monarchv1.PointTransaction, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, &monarchv1.PointTransaction{
-			Id: uuid.UUID(r.ID.Bytes).String(), Delta: r.Delta, Reason: r.Reason, Ref: r.Ref,
-			CreatedAt: timestamppb.New(r.CreatedAt.Time),
-		})
+		out = append(out, PointTransactionProto(r))
 	}
 	return connect.NewResponse(&monarchv1.GetPointHistoryResponse{
 		Transactions: out, Balance: u.Points,

@@ -95,8 +95,7 @@ func TestAdminAuthz(t *testing.T) {
 	}
 
 	p.SetRole(t, "moderator")
-	// Authorized, but the handler is not implemented yet.
-	if err := listUsers(p.Staff.User); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if err := listUsers(p.Staff.User); err != nil {
 		t.Errorf("moderator ListUsers: %v", err)
 	}
 	_, err = p.Staff.Audit.ListAuditLog(ctx, connect.NewRequest(&monarchv1.ListAuditLogRequest{}))
