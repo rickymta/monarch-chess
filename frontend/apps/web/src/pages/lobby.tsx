@@ -158,6 +158,7 @@ function JoinCard() {
   const [code, setCode] = useState("");
   const join = useMutation(GameService.method.joinRoom, {
     onSuccess: (res) => {
+      void refetchMe();
       if (res.game) void navigate({ to: "/van/$id", params: { id: res.game.id } });
     },
     onError: () => void refetchMe(),

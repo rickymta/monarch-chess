@@ -110,45 +110,50 @@ export function CollectionPage() {
             <p role="alert" className="text-sm text-destructive">
               {errorMessage(catalog.error)}
             </p>
+          ) : catalog.isPending ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              Đang tải bộ sưu tập
+            </p>
           ) : null}
-          {KIND_TABS.map((t) => {
-            const list = itemsOfKind(owned, t.kind);
-            const field = FIELD[t.kind]!;
-            return (
-              <section key={t.kind} aria-label={t.label}>
-                <h2 className="mb-2 font-heading text-base text-primary">{t.label}</h2>
-                {list.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào.</p>
-                ) : (
-                  <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                    {list.map((i) => {
-                      const active = loadout?.[field] === i.id;
-                      return (
-                        <li key={i.id}>
-                          <button
-                            type="button"
-                            aria-pressed={active}
-                            disabled={save.isPending}
-                            onClick={() => choose(i)}
-                            className={cn(
-                              "flex w-full flex-col gap-2 rounded-lg border-2 bg-card p-3 text-left disabled:opacity-60",
-                              active ? "border-primary" : "border-border hover:border-primary/50",
-                            )}
-                          >
-                            <ItemPreview item={i} />
-                            <span className="truncate text-sm font-semibold">{i.name}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {active ? "Đang dùng" : "Chọn"}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
+          {catalog.isSuccess &&
+            KIND_TABS.map((t) => {
+              const list = itemsOfKind(owned, t.kind);
+              const field = FIELD[t.kind]!;
+              return (
+                <section key={t.kind} aria-label={t.label}>
+                  <h2 className="mb-2 font-heading text-base text-primary">{t.label}</h2>
+                  {list.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Chưa có vật phẩm nào.</p>
+                  ) : (
+                    <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                      {list.map((i) => {
+                        const active = loadout?.[field] === i.id;
+                        return (
+                          <li key={i.id}>
+                            <button
+                              type="button"
+                              aria-pressed={active}
+                              disabled={save.isPending}
+                              onClick={() => choose(i)}
+                              className={cn(
+                                "flex w-full flex-col gap-2 rounded-lg border-2 bg-card p-3 text-left disabled:opacity-60",
+                                active ? "border-primary" : "border-border hover:border-primary/50",
+                              )}
+                            >
+                              <ItemPreview item={i} />
+                              <span className="truncate text-sm font-semibold">{i.name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {active ? "Đang dùng" : "Chọn"}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
         </div>
       </div>
     </div>

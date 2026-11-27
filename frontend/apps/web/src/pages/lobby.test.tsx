@@ -9,7 +9,7 @@ import {
   RealtimeService,
   UserSummarySchema,
 } from "@monarch/api";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
@@ -64,7 +64,7 @@ it("creates a rated 3+2 room as white and opens the game page", async () => {
   );
 });
 
-it("locks the rated switch for unverified users and for unlimited games", async () => {
+it("RF5 locks the rated switch for unverified users and for unlimited games", async () => {
   renderApp("/", transportWith(makeMe(false)));
   const sw = await screen.findByRole("switch", { name: "Tính Elo" });
   expect(sw).toBeDisabled();
@@ -81,7 +81,7 @@ it("turns rating off and locks it when choosing unlimited", async () => {
   expect(sw).toBeDisabled();
 });
 
-it("shows the server message when joining a room is denied", async () => {
+it("RF5 shows the server message when joining a room is denied", async () => {
   const joinRoom = vi.fn(() => {
     throw new ConnectError("Bạn cần xác minh email để chơi ván tính Elo.", Code.PermissionDenied);
   });
@@ -146,4 +146,46 @@ it("lobby join card with an unfinished game links back to it", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
   expect(await screen.findByText(/Bạn đang có một ván chưa kết thúc\./)).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "Quay lại ván" }).length).toBeGreaterThan(0);
+});
+
+it("a new invite code on the same join page joins that room too", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Không tìm thấy phòng hoặc phòng đã bắt đầu.", Code.NotFound);
+  });
+  const { router } = renderApp("/phong/AAA", transportWith(makeMe(true), { joinRoom }));
+  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(1));
+  await act(() => router.navigate({ to: "/phong/$code", params: { code: "BBB" } }));
+  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(2));
+  expect(joinRoom).toHaveBeenLastCalledWith(
+    expect.objectContaining({ code: "BBB" }),
+    expect.anything(),
+  );
+});
+
+it("refreshes me after joining a room from the lobby", async () => {
+  const getMe = vi.fn(() => ({ me: makeMe(true) }));
+  // No game in the reply keeps us on the lobby, so only the join itself can refetch me.
+  const joinRoom = vi.fn(() => ({}));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, { joinRoom } as never);
+  });
+  renderApp("/", transport);
+  fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
+  await new Promise((r) => setTimeout(r, 20));
+  const before = getMe.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
+  await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(getMe.mock.calls.length).toBeGreaterThan(before));
+});
+
+it("RF5 shows the Vietnamese fallback when a rated room is refused without a message", async () => {
+  const createRoom = vi.fn(() => {
+    throw new ConnectError("", Code.PermissionDenied);
+  });
+  renderApp("/", transportWith(makeMe(true), { createRoom }));
+  fireEvent.click(await screen.findByRole("switch", { name: "Tính Elo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tạo phòng" }));
+  expect(await screen.findByText("Bạn không có quyền làm việc này")).toBeInTheDocument();
 });

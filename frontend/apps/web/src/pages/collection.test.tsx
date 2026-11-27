@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { createRouterTransport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import {
   AccountService,
   CatalogItemSchema,
@@ -99,4 +99,34 @@ it("lists owned items, marks the current one and changes only the clicked field"
   );
   expect(await screen.findByText("Đã đổi bộ đang dùng")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Bộ Gỗ/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("shows a loading line, not the empty text, while the catalog loads", async () => {
+  renderApp(
+    "/bo-suu-tap",
+    createRouterTransport(({ service }) => {
+      service(AccountService, { getMe: () => ({ me }) } as never);
+      service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+      service(ShopService, { listCatalog: () => new Promise(() => {}) } as never);
+    }),
+  );
+  expect(await screen.findByText("Đang tải bộ sưu tập")).toBeInTheDocument();
+  expect(screen.queryByText("Chưa có vật phẩm nào.")).toBeNull();
+});
+
+it("shows only the error, not the empty text, when the catalog fails", async () => {
+  renderApp(
+    "/bo-suu-tap",
+    createRouterTransport(({ service }) => {
+      service(AccountService, { getMe: () => ({ me }) } as never);
+      service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+      service(ShopService, {
+        listCatalog: () => {
+          throw new ConnectError("Lỗi máy chủ", Code.InvalidArgument);
+        },
+      } as never);
+    }),
+  );
+  expect(await screen.findByText("Lỗi máy chủ")).toBeInTheDocument();
+  expect(screen.queryByText("Chưa có vật phẩm nào.")).toBeNull();
 });

@@ -1,20 +1,37 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation } from "@connectrpc/connect-query";
 import { AuthService } from "@monarch/api";
 import { Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AuthShell, Field } from "./shell";
+import { errorMessage } from "@/lib/errors";
+import { AuthShell, Field, FormError } from "./shell";
+
+/** Failures that say nothing about the email (server busy, network down): worth showing. */
+const TRANSIENT = [
+  Code.Unavailable,
+  Code.ResourceExhausted,
+  Code.DeadlineExceeded,
+  Code.Internal,
+  Code.Unknown,
+];
+const isTransient = (err: unknown) =>
+  !(err instanceof ConnectError) || TRANSIENT.includes(err.code);
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  // Always report the same outcome so the form never reveals which emails exist.
+  const [failure, setFailure] = useState<unknown>();
+  // Success and "no such email" look the same so the form never reveals which emails exist;
+  // only a request that never got a real answer is reported as an error.
   const request = useMutation(AuthService.method.requestPasswordReset, {
-    onSettled: () => setSent(true),
+    onSuccess: () => setSent(true),
+    onError: (err) => (isTransient(err) ? setFailure(err) : setSent(true)),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setFailure(undefined);
     request.mutate({ email: email.trim() });
   };
   return (
@@ -32,6 +49,7 @@ export function ForgotPasswordPage() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </Field>
+          <FormError text={failure ? errorMessage(failure) : undefined} />
           <Button type="submit" className="w-full" disabled={request.isPending}>
             Gửi hướng dẫn
           </Button>

@@ -112,6 +112,40 @@ it("always shows the neutral message after a password reset request", async () =
   ).toBeInTheDocument();
 });
 
+it("shows the error instead of the neutral message when the reset request cannot be sent", async () => {
+  const requestPasswordReset = vi.fn(() => {
+    throw new ConnectError("", Code.ResourceExhausted);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AuthService, { requestPasswordReset });
+    service(AccountService, { getMe: guest });
+  });
+  renderApp("/quen-mat-khau", transport);
+  await userEvent.type(await screen.findByLabelText("Email"), "a@b.vn");
+  await userEvent.click(screen.getByRole("button", { name: "Gửi hướng dẫn" }));
+  expect(await screen.findByText("Thao tác quá nhanh, thử lại sau")).toBeInTheDocument();
+  expect(screen.queryByText("Nếu email tồn tại, bạn sẽ nhận được thư hướng dẫn")).toBeNull();
+  expect(screen.getByRole("button", { name: "Gửi hướng dẫn" })).toBeInTheDocument();
+});
+
+it("keeps the neutral message when the email is unknown", async () => {
+  const transport = createRouterTransport(({ service }) => {
+    service(AuthService, {
+      requestPasswordReset: () => {
+        throw new ConnectError("Không tìm thấy email", Code.NotFound);
+      },
+    });
+    service(AccountService, { getMe: guest });
+  });
+  renderApp("/quen-mat-khau", transport);
+  await userEvent.type(await screen.findByLabelText("Email"), "a@b.vn");
+  await userEvent.click(screen.getByRole("button", { name: "Gửi hướng dẫn" }));
+  expect(
+    await screen.findByText("Nếu email tồn tại, bạn sẽ nhận được thư hướng dẫn"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Không tìm thấy email")).toBeNull();
+});
+
 it("resets the password with the token", async () => {
   const resetPassword = vi.fn(() => ({}));
   const transport = createRouterTransport(({ service }) => {

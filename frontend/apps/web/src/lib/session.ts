@@ -17,6 +17,18 @@ export function isUnauthenticated(err: unknown): boolean {
   return err instanceof ConnectError && err.code === Code.Unauthenticated;
 }
 
+const PERMANENT = [
+  Code.Unauthenticated,
+  Code.PermissionDenied,
+  Code.NotFound,
+  Code.InvalidArgument,
+];
+
+/** Errors a retry cannot fix. */
+export function isPermanentError(err: unknown): boolean {
+  return err instanceof ConnectError && PERMANENT.includes(err.code);
+}
+
 /**
  * Forgets the signed-in player: every player-specific query goes, `getMe` is reset so its
  * observers (header, realtime provider) see a guest, and the post-game store is cleared.
@@ -34,7 +46,7 @@ export function signOut(queryClient: QueryClient, transport: Transport): void {
 /**
  * The app's query client. Any query or mutation failing with Unauthenticated calls
  * `onAuthLost`, except a guest's `getMe` (it fails by design when nobody is signed in).
- * Unauthenticated is never retried.
+ * Permanent errors (Unauthenticated among them) are never retried.
  */
 export function createAppQueryClient(onAuthLost: () => void): QueryClient {
   return new QueryClient({
@@ -53,7 +65,7 @@ export function createAppQueryClient(onAuthLost: () => void): QueryClient {
       },
     }),
     defaultOptions: {
-      queries: { retry: (count, err) => !isUnauthenticated(err) && count < 3 },
+      queries: { retry: (count, err) => !isPermanentError(err) && count < 3 },
     },
   });
 }

@@ -77,6 +77,11 @@ function GameRoute() {
   return <GamePage key={id} id={id} />;
 }
 
+function JoinRoomRoute() {
+  const { code } = useParams({ strict: false }) as { code: string };
+  return <JoinRoomPage key={code} code={code} />;
+}
+
 function PublicProfileRoute() {
   const { id } = useParams({ strict: false }) as { id: string };
   return <PublicProfilePage key={id} id={id} />;
@@ -92,7 +97,7 @@ const routeTree = rootRoute.addChildren([
     route(layoutRoute, "/cua-hang", ShopPage),
     authedRoute.addChildren([
       route(authedRoute, "/", LobbyPage),
-      route(authedRoute, "/phong/$code", JoinRoomPage),
+      route(authedRoute, "/phong/$code", JoinRoomRoute),
       route(authedRoute, "/van/$id", GameRoute),
       route(authedRoute, "/lich-su", HistoryPage),
       route(authedRoute, "/ho-so", ProfilePage),

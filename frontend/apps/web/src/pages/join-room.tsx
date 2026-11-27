@@ -1,15 +1,14 @@
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { GameService } from "@monarch/api";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { useRefetchMe } from "@/lib/auth";
 import { errorMessage, MSG_OWN_ROOM } from "@/lib/errors";
 
-/** `/phong/$code`: joins the room once, then lands on the game. */
-export function JoinRoomPage() {
-  const { code } = useParams({ strict: false }) as { code: string };
+/** `/phong/$code`: joins the room once, then lands on the game. Keyed by code in the router. */
+export function JoinRoomPage({ code }: { code: string }) {
   const navigate = useNavigate();
   const transport = useTransport();
   const refetchMe = useRefetchMe();
@@ -25,6 +24,8 @@ export function JoinRoomPage() {
     void (async () => {
       try {
         const res = await createClient(GameService, transport).joinRoom({ code });
+        // The player now has an active game; keep `me` in step.
+        void refetchMe();
         if (res.game) await toGame(res.game.id);
       } catch (err) {
         if (err instanceof ConnectError && err.code === Code.FailedPrecondition) {

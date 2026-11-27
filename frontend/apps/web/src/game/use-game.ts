@@ -1,5 +1,4 @@
 import { create } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import {
   GameService,
@@ -87,22 +86,11 @@ export function useGameCache(id: string) {
   return { setGame, invalidate };
 }
 
-const PERMANENT = [
-  Code.NotFound,
-  Code.PermissionDenied,
-  Code.InvalidArgument,
-  Code.Unauthenticated,
-];
-const isPermanent = (err: unknown) => err instanceof ConnectError && PERMANENT.includes(err.code);
-
 export function useGame(id: string) {
   const toast = useToast();
   const { setGame, invalidate } = useGameCache(id);
-  const query = useQuery(
-    GameService.method.getGame,
-    { gameId: id },
-    { retry: (count, err) => !isPermanent(err) && count < 3 },
-  );
+  // Retries follow the app default: permanent errors (not found, denied, signed out) are final.
+  const query = useQuery(GameService.method.getGame, { gameId: id });
   const game = query.data?.game;
   const [pending, setPending] = useState<{ uci: string; ply: number }>();
   // A late response for an older move must not clear a newer optimistic move.
