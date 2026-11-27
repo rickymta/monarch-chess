@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  Color,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
@@ -20,6 +21,8 @@ import {
   COLUMN_SPOTS,
   RUNNER_COLOR,
   RUNNER_WIDTH,
+  lanternSpots,
+  runnerPlan,
   SIDES,
   STATUE,
   STATUE_BLOCK_RADIUS,
@@ -30,11 +33,10 @@ import {
   floorTiles,
   hiddenSides,
   perimeterLayout,
-  runnerBetween,
   type Side,
 } from "../hall/layout";
 import { PAD_HEIGHT } from "../hall/props";
-import { doorSpot } from "../scenes/door";
+import { doorSpot, type DoorSpot } from "../scenes/door";
 import { HALL, type LobbyZone } from "../zones";
 import { type EnvAssets, type Placement, disposeInstances } from "./env-assets";
 import {
@@ -172,6 +174,44 @@ function inlayGeometry(): BufferGeometry {
   return whiteVertexColors(merged);
 }
 
+/** Flat runner carpets (5 mm, no visible thickness) with thin gold edge lines, one mesh per material. */
+function runnerGeometries(
+  runners: readonly { x: number; z: number; yaw: number; length: number }[],
+) {
+  const velvet: BufferGeometry[] = [];
+  const gold: BufferGeometry[] = [];
+  const box = (
+    w: number,
+    h: number,
+    l: number,
+    r: (typeof runners)[number],
+    off: number,
+    y: number,
+    uvScale: number,
+  ) => {
+    const g = new BoxGeometry(w, h, l);
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, uv.getX(i) * w * uvScale, uv.getY(i) * l * uvScale);
+    g.setAttribute("uv1", uv.clone());
+    g.translate(off, y + h / 2, 0);
+    g.rotateY(r.yaw);
+    g.translate(r.x, 0, r.z);
+    return g;
+  };
+  for (const r of runners) {
+    velvet.push(box(RUNNER_WIDTH, 0.005, r.length, r, 0, 0.003, 0.5));
+    for (const s of [-1, 1]) {
+      gold.push(box(0.05, 0.007, r.length, r, s * (RUNNER_WIDTH / 2 - 0.1), 0.003, 1));
+    }
+  }
+  const out = { velvet: mergeGeometries(velvet), gold: mergeGeometries(gold) };
+  [...velvet, ...gold].forEach((g) => g.dispose());
+  whiteVertexColors(out.velvet);
+  whiteVertexColors(out.gold);
+  return out;
+}
+
 function padSlabs(zones: readonly LobbyZone[]): BufferGeometry {
   const parts = zones.map((z) => {
     const g = new BoxGeometry(z.size[0], PAD_HEIGHT, z.size[1]);
@@ -230,7 +270,7 @@ export function buildHallEnv(
   const tiles = floorTiles();
   const size = TILE - TILE_GAP;
   const grout = new Mesh(
-    new PlaneGeometry(HALL.halfWidth * 2 + 1, HALL.halfDepth * 2 + 1),
+    new PlaneGeometry(HALL.halfWidth * 2 + 160, HALL.halfDepth * 2 + 160),
     new MeshStandardMaterial({ color: 0x241d17, roughness: 0.95 }),
   );
   grout.rotation.x = -Math.PI / 2;
@@ -295,56 +335,43 @@ export function buildHallEnv(
 
   // ---- Everything with a placement: zone dressing, runners, decor -------------------------------
   const items: DressItem[] = [];
-  const gates: { group: Group; x: number; z: number }[] = [];
-  zones.forEach((zone, i) => {
+  const gates: { items: DressItem[]; x: number; z: number; hidden: boolean }[] = [];
+  const lanterns: { side: Side; item: DressItem }[] = [];
+  const runnerGates: { door: DoorSpot; arch: boolean }[] = [];
+  zones.forEach((zone) => {
     const d = zoneDressing(zone, quality);
-    items.push(...d.items.filter((it) => !it.gate));
+    items.push(...d.items);
     if (d.gate) {
-      const g = new Group();
-      g.name = `gate-${zone.id}`;
-      root.add(g);
-      disposers.push(
-        instantiateItems(
-          assets,
-          d.items.filter((it) => it.gate),
-          g,
-        ),
-      );
-      gates.push({ group: g, x: d.gate.door.x, z: d.gate.door.z });
-    }
-    obstacles.push(...d.obstacles);
-    // Runner from the statue ring to just in front of the zone's gate.
-    const door = doorSpot(zone);
-    const stop = { x: door.x + Math.sin(door.yaw) * 1.3, z: door.z + Math.cos(door.yaw) * 1.3 };
-    const dir = Math.hypot(stop.x - STATUE.x, stop.z - STATUE.z) || 1;
-    const start = {
-      x: STATUE.x + ((stop.x - STATUE.x) / dir) * 2.0,
-      z: STATUE.z + ((stop.z - STATUE.z) / dir) * 2.0,
-    };
-    const r = runnerBetween(start, stop);
-    if (r.length > 1) {
-      items.push({
-        piece: "Kit_Carpet",
-        at: {
-          x: r.x,
-          y: 0.006 + 0.002 * i,
-          z: r.z,
-          yaw: r.yaw,
-          scale: [RUNNER_WIDTH, 1, r.length],
-        },
-        tint: RUNNER_COLOR,
+      gates.push({
+        items: d.items.filter((it) => it.gate),
+        x: d.gate.door.x,
+        z: d.gate.door.z,
+        hidden: false,
       });
     }
+    obstacles.push(...d.obstacles);
+    const door = doorSpot(zone);
+    runnerGates.push({ door, arch: !!d.gate });
   });
+  const runners = runnerPlan(runnerGates);
+  const velvet = assets.material("M_Velvet").clone();
+  velvet.color.multiply(new Color(RUNNER_COLOR));
+  materials.push(velvet);
+  const rg = runnerGeometries(runners);
+  geometries.push(rg.velvet, rg.gold);
+  add(new Mesh(rg.velvet, velvet)).receiveShadow = high;
+  add(new Mesh(rg.gold, assets.material("M_Gold")));
+
   const decor = decorLayout();
   for (const it of decor.items) {
-    if (high || !it.extra)
-      items.push({ piece: it.piece, at: it.at, shadow: it.piece.startsWith("Kit_") });
+    if (high || !it.extra) items.push({ piece: it.piece, at: it.at, shadow: false });
   }
   for (const { extra, ...o } of decor.obstacles) if (high || !extra) obstacles.push(o);
   if (high) {
-    for (const x of [-9, 9]) {
-      items.push({ piece: "Prop_Chandelier", at: { x, y: 7.4, z: 0, scale: 1.6 } });
+    for (const l of lanternSpots()) {
+      const it: DressItem = { piece: "Prop_Lantern_Wall", at: l.at };
+      items.push(it);
+      lanterns.push({ side: l.side, item: it });
     }
   }
   const inst = instantiateItems(assets, items, root);
@@ -364,13 +391,15 @@ export function buildHallEnv(
       if (key !== shown) {
         shown = key;
         for (const r of runs) r(h);
+        for (const l of lanterns) inst.setVisible(l.item, !h.has(l.side));
         changed = true;
       }
       for (const g of gates) {
         const near =
           Math.hypot(camera.position.x - g.x, camera.position.z - g.z) < GATE_HIDE_DISTANCE;
-        if (g.group.visible === near) {
-          g.group.visible = !near;
+        if (g.hidden !== near) {
+          g.hidden = near;
+          for (const it of g.items) inst.setVisible(it, !near);
           changed = true;
         }
       }

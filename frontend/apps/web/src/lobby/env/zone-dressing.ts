@@ -1,7 +1,7 @@
 import {
   Color,
   type Group,
-  type Material,
+  type InstancedMesh,
   type Mesh,
   MeshBasicMaterial,
   type MeshStandardMaterial,
@@ -177,7 +177,7 @@ const PROPS: Record<ZoneProp, (zone: LobbyZone, f: Frame) => void> = {
   },
   podium(zone, f) {
     for (const s of PODIUM_STEPS) {
-      f.put(`Kit_PodiumStep${s.rank}`, s.x, PODIUM_Z, { shadow: true });
+      f.put(`Kit_PodiumStep${s.rank}`, s.x, PODIUM_Z);
       f.block(s.x, PODIUM_Z, 0.75);
     }
     f.put("Kit_ScreenFrame", 0, -3.05, {
@@ -287,56 +287,66 @@ export function zoneDressing(zone: LobbyZone, quality: Quality = "high"): ZoneDr
 
 // ---- Instantiation ----------------------------------------------------------------------------
 
-/** Library materials a tint applies to. */
-const TINTABLE = new Set(["M_Velvet", "MP_Banner"]);
+export interface Instantiated {
+  dispose(): void;
+  /** Shows or hides one item: batched items collapse their instance, special ones their object. */
+  setVisible(item: DressItem, visible: boolean): void;
+}
 
 /**
  * Builds scene objects for `items`: plain items are batched into one InstancedMesh set per piece
- * (and per tint / shadow flag); items with a `special` look are cloned one by one. Everything the
- * result owns (cloned materials, canvas textures, instance buffers) is freed by `dispose`.
+ * (zone tints go in the per-instance colour, so zones share one draw), items with a `special`
+ * look are cloned one by one. Everything the result owns (cloned materials, canvas textures,
+ * instance buffers) is freed by `dispose`.
  */
 export function instantiateItems(
   assets: EnvAssets,
   items: readonly DressItem[],
   into: Group,
-): { dispose(): void } {
+): Instantiated {
   const disposers: (() => void)[] = [];
-  const tintClones = new Map<string, Material>();
-  const tintOf = (m: Material, tint: number): Material => {
-    const key = `${m.uuid}:${tint}`;
-    let c = tintClones.get(key);
-    if (!c) {
-      c = m.clone();
-      (c as MeshStandardMaterial).color
-        .copy((m as MeshStandardMaterial).color)
-        .multiply(new Color(tint));
-      tintClones.set(key, c);
-      disposers.push(() => c?.dispose());
-    }
-    return c;
-  };
-  const applyTint = (obj: Object3D, tint: number) =>
-    obj.traverse((o) => {
-      const m = o as Mesh;
-      if (m.isMesh && !Array.isArray(m.material) && TINTABLE.has(m.material.name)) {
-        m.material = tintOf(m.material, tint);
-      }
-    });
-
-  const batches = new Map<
-    string,
-    { piece: string; tint?: number; shadow: boolean; at: Placement[] }
+  const handles = new Map<
+    DressItem,
+    { ims: InstancedMesh[]; index: number; base: Float32Array[] }
   >();
+  const objects = new Map<DressItem, Object3D>();
+
+  const batches = new Map<string, { piece: string; shadow: boolean; items: DressItem[] }>();
   for (const it of items) {
     if (it.special) continue;
-    const key = `${it.piece}|${it.tint ?? ""}|${it.shadow ? 1 : 0}`;
+    const key = `${it.piece}|${it.shadow ? 1 : 0}`;
     let b = batches.get(key);
-    if (!b) batches.set(key, (b = { piece: it.piece, tint: it.tint, shadow: !!it.shadow, at: [] }));
-    b.at.push(it.at);
+    if (!b) batches.set(key, (b = { piece: it.piece, shadow: !!it.shadow, items: [] }));
+    b.items.push(it);
   }
+  const white = new Color(1, 1, 1);
   for (const b of batches.values()) {
-    const g = assets.instances(b.piece, b.at, { shadows: b.shadow });
-    if (b.tint !== undefined) applyTint(g, b.tint);
+    const g = assets.instances(
+      b.piece,
+      b.items.map((i) => i.at),
+      { shadows: b.shadow },
+    );
+    const ims: InstancedMesh[] = [];
+    g.traverse((o) => {
+      if ((o as InstancedMesh).isInstancedMesh) ims.push(o as InstancedMesh);
+    });
+    const tinted = b.items.some((i) => i.tint !== undefined);
+    for (const im of ims) {
+      if (tinted) {
+        b.items.forEach((it, i) =>
+          im.setColorAt(i, it.tint === undefined ? white : new Color(it.tint)),
+        );
+      }
+    }
+    b.items.forEach((it, index) => {
+      handles.set(it, {
+        ims,
+        index,
+        base: ims.map(
+          (im) => im.instanceMatrix.array.slice(index * 16, index * 16 + 16) as Float32Array,
+        ),
+      });
+    });
     into.add(g);
     disposers.push(() => disposeInstances(g));
   }
@@ -395,7 +405,26 @@ export function instantiateItems(
     }
     if (tex) disposers.push(tex.dispose);
     into.add(obj);
+    objects.set(it, obj);
     disposers.push(() => obj.removeFromParent());
   }
-  return { dispose: () => disposers.splice(0).forEach((d) => d()) };
+  return {
+    dispose: () => disposers.splice(0).forEach((d) => d()),
+    setVisible(item, visible) {
+      const o = objects.get(item);
+      if (o) o.visible = visible;
+      const h = handles.get(item);
+      if (!h) return;
+      h.ims.forEach((im, k) => {
+        const arr = im.instanceMatrix.array as Float32Array;
+        const at = h.index * 16;
+        if (visible) arr.set(h.base[k] as Float32Array, at);
+        else {
+          arr.fill(0, at, at + 16);
+          arr[at + 15] = 1;
+        }
+        im.instanceMatrix.needsUpdate = true;
+      });
+    },
+  };
 }

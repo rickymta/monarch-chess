@@ -201,15 +201,25 @@ export function decorLayout(): {
   return { items, obstacles };
 }
 
-/** Pale, thin runner carpets from the statue to the zone gates (positions are carpet centres). */
 export const RUNNER_COLOR = 0x6a2c3e;
-export const RUNNER_WIDTH = 1.9;
+export const RUNNER_WIDTH = 1.6;
+/** Runners start this far beyond the outer edge of the statue's gold ring. */
+export const RUNNER_START = STATUE_RING_RADIUS + 0.09 + 0.25;
 
-/** A straight runner between two points: centre, yaw along the run, and length. */
+export interface RunnerSpec {
+  /** Centre. */
+  x: number;
+  z: number;
+  /** Heading of the run (the length axis points along (sin yaw, cos yaw)). */
+  yaw: number;
+  length: number;
+}
+
+/** A straight runner between two points: centre, heading and length. */
 export function runnerBetween(
   from: { x: number; z: number },
   to: { x: number; z: number },
-): { x: number; z: number; yaw: number; length: number } {
+): RunnerSpec {
   const dx = to.x - from.x;
   const dz = to.z - from.z;
   return {
@@ -218,4 +228,86 @@ export function runnerBetween(
     yaw: Math.atan2(dx, dz),
     length: Math.hypot(dx, dz),
   };
+}
+
+/**
+ * Runner carpets from the statue's ring to each gate. `stops` are where each run ends (in front
+ * of a gate arch, or at an open zone's door). Runs that would be too short outside the ring are
+ * dropped, and a run starts farther out when a neighbour leaves too little room, so runners never
+ * overlap each other or the ring.
+ */
+export function runnerPlan(
+  gates: readonly { door: { x: number; z: number; yaw: number }; arch: boolean }[],
+): RunnerSpec[] {
+  const nrm = (g: (typeof gates)[number], k: number) => ({
+    x: g.door.x + Math.sin(g.door.yaw) * k,
+    z: g.door.z + Math.cos(g.door.yaw) * k,
+  });
+  const stops = gates.map((g) => (g.arch ? nrm(g, 1.2) : nrm(g, 0)));
+  const polar = stops.map((s) => ({
+    ang: Math.atan2(s.x - STATUE.x, s.z - STATUE.z),
+    dist: Math.hypot(s.x - STATUE.x, s.z - STATUE.z),
+  }));
+  const alive = polar.map(() => true);
+  const starts: number[] = polar.map(() => RUNNER_START);
+  for (let pass = 0; pass < 3; pass++) {
+    polar.forEach((p, i) => {
+      let start = RUNNER_START;
+      polar.forEach((q, j) => {
+        if (i === j || !alive[j]) return;
+        const d = Math.abs(Math.atan2(Math.sin(p.ang - q.ang), Math.cos(p.ang - q.ang)));
+        if (d < 1e-3) return;
+        start = Math.max(start, (RUNNER_WIDTH + 0.15) / (2 * Math.sin(Math.min(d, Math.PI) / 2)));
+      });
+      starts[i] = start;
+      alive[i] = p.dist - start >= 1.5 && start < RUNNER_START + 0.5;
+    });
+  }
+  const out: RunnerSpec[] = [];
+  const mats: RunnerSpec[] = [];
+  gates.forEach((g, i) => {
+    const p = polar[i];
+    if (!p) return;
+    if (alive[i]) {
+      const k = starts[i] ?? RUNNER_START;
+      out.push(
+        runnerBetween(
+          { x: STATUE.x + Math.sin(p.ang) * k, z: STATUE.z + Math.cos(p.ang) * k },
+          stops[i] as { x: number; z: number },
+        ),
+      );
+      return;
+    }
+    // Too close to its neighbours to reach the ring: a mat in front of the gate, square to it.
+    const end = nrm(g, g.arch ? 0.5 : 0);
+    const start = nrm(g, g.arch ? 3.1 : 2.6);
+    if (Math.hypot(start.x - STATUE.x, start.z - STATUE.z) >= RUNNER_START + 1) {
+      mats.push(runnerBetween(start, end));
+    }
+  });
+  return [...out, ...mats];
+}
+
+/** Wall lanterns: on a few pilasters of each side, on their hall-facing face (high quality). */
+export function lanternSpots(): { side: Side; at: Placement }[] {
+  const out: { side: Side; at: Placement }[] = [];
+  for (const side of perimeterLayout()) {
+    const joints = side.pilasters.slice(0, -2);
+    for (const k of [Math.floor(joints.length / 4) + 1, Math.floor((joints.length * 3) / 4)]) {
+      const p = joints[k];
+      if (!p) continue;
+      const yaw = p.yaw ?? 0;
+      out.push({
+        side: side.side,
+        at: {
+          x: p.x + Math.sin(yaw) * 0.125,
+          y: 2.5,
+          z: p.z + Math.cos(yaw) * 0.125,
+          yaw,
+          scale: 0.8,
+        },
+      });
+    }
+  }
+  return out;
 }
