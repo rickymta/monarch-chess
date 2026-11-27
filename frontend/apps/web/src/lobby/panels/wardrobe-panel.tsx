@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { useToast } from "@/components/toast";
 import { chip } from "@/game/preset-grid";
 import { useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -30,15 +30,11 @@ const SWATCHES: { key: ColorKey; label: string; options: readonly string[] }[] =
 export function WardrobePanel() {
   const { me } = useMe();
   const [look, setLook] = useAvatarLook(me?.user?.id ?? "");
-  const [saved, setSaved] = useState<{ n: number; text: string } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  /** Applies a change and announces it; the counter makes repeated saves re-announce. */
+  const toast = useToast();
+  /** Applies a change and announces it as a toast; the stable id makes rapid saves replace one toast. */
   const change = (next: AvatarLook, what: string) => {
     setLook(next);
-    setSaved((s) => ({ n: (s?.n ?? 0) + 1, text: `Đã lưu: ${what}` }));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSaved(null), 2000);
+    toast.success(`Đã lưu: ${what}`, { id: "wardrobe-saved" });
   };
   return (
     <Card className="space-y-4">
@@ -101,9 +97,6 @@ export function WardrobePanel() {
           </div>
         </div>
       ))}
-      <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
-        {saved ? <span key={saved.n}>{saved.text}</span> : ""}
-      </p>
     </Card>
   );
 }

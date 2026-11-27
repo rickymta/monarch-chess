@@ -49,9 +49,9 @@ function EditCard({ me }: { me: Me }) {
           create(GetMeResponseSchema, { me: res.me }),
         );
       }
-      toast.show("Đã lưu hồ sơ", "success");
+      toast.success("Đã lưu hồ sơ");
     },
-    onError: (e) => toast.show(errorMessage(e), "error"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const valid = name.trim().length > 0;
   return (
@@ -173,7 +173,7 @@ function SessionsCard() {
   const q = useQuery(AuthService.method.listSessions, {});
   const revoke = useMutation(AuthService.method.revokeSession, {
     onSuccess: () => void q.refetch(),
-    onError: (e) => toast.show(errorMessage(e), "error"),
+    onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Card>

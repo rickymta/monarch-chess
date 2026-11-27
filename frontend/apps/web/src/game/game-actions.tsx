@@ -15,7 +15,7 @@ import { useGameCache, useNow } from "./use-game";
 function useGameMutations(game: Game) {
   const toast = useToast();
   const { setGame, invalidate } = useGameCache(game.id);
-  const onError = (e: unknown) => toast.show(errorMessage(e), "error");
+  const onError = (e: unknown) => toast.error(errorMessage(e));
   const gameId = game.id;
   const resign = useMutation(GameService.method.resign, {
     onSuccess: (r) => setGame(r.game),
@@ -133,7 +133,7 @@ export function WaitingPanel({ game, myColor }: { game: Game; myColor: Color }) 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
-      toast.show("Đã chép link mời", "success");
+      toast.success("Đã chép link mời");
     } catch {
       setShownLink(link);
     }

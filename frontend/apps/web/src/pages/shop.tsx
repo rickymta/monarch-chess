@@ -190,11 +190,11 @@ export function ShopPage() {
       const free = res.item?.price === 0n;
       setPending(undefined);
       invalidateAll();
-      toast.show(`${free ? "Đã nhận" : "Đã mua"} ${res.item?.name ?? ""}`.trim(), "success");
+      toast.success(`${free ? "Đã nhận" : "Đã mua"} ${res.item?.name ?? ""}`.trim());
     },
     onError: (e) => {
       setPending(undefined);
-      toast.show(errorMessage(e), "error");
+      toast.error(errorMessage(e));
     },
   });
 
