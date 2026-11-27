@@ -836,3 +836,149 @@ func TestShutdownRacingNewConnections(t *testing.T) {
 		srv.Close()
 	}
 }
+
+func TestPresenceRefreshExtendsScore(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, func(o *realtime.HubOptions) {
+		o.PresenceTTL = 2 * time.Second
+		o.PresenceRefresh = 200 * time.Millisecond
+	})
+	user := uuid.New()
+	c := b.connect(t, env, user)
+	readEvent(t, c)
+	time.Sleep(time.Second)
+	ctx := context.Background()
+	score, ok, err := b.hub.PresenceScore(ctx, user)
+	if err != nil || !ok {
+		t.Fatalf("PresenceScore = %v, %v, %v", score, ok, err)
+	}
+	now, err := env.Redis.Time(ctx).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lo, hi := now.Add(1500*time.Millisecond), now.Add(2200*time.Millisecond)
+	if score.Before(lo) || score.After(hi) {
+		t.Fatalf("score = %v, want within [%v, %v]", score, lo, hi)
+	}
+}
+
+func TestRegisterNotBlockedBySlowPresence(t *testing.T) {
+	env := testenv.New(t)
+	b := newInstance(t, env, nil)
+	u1 := uuid.New()
+	u2 := uuid.New()
+	for u2[15]&15 == u1[15]&15 {
+		u2 = uuid.New()
+	}
+	release := realtime.HoldPresenceStripe(b.hub, u1)
+	released := false
+	defer func() {
+		if !released {
+			release()
+		}
+	}()
+
+	first := make(chan *monarchv1.ServerEvent, 1)
+	c1 := func() *websocket.Conn {
+		tk, _, err := b.tickets.Issue(context.Background(), u1, uuid.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, _, err := b.dial(t, tk, "")
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		return c
+	}()
+	go func() {
+		_, data, err := c1.Read(context.Background())
+		if err != nil {
+			return
+		}
+		var ev monarchv1.ServerEvent
+		if protojson.Unmarshal(data, &ev) == nil {
+			first <- &ev
+		}
+	}()
+
+	start := time.Now()
+	c2 := b.connect(t, env, u2)
+	readEvent(t, c2)
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("user on another stripe took %v to get hello", d)
+	}
+	select {
+	case <-first:
+		t.Fatal("hello delivered while the user's stripe was held")
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	released = true
+	select {
+	case ev := <-first:
+		if ev.GetHello() == nil {
+			t.Fatalf("first event = %v, want hello", ev)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("hello not delivered after release")
+	}
+}
+
+// blockingTopics blocks the topic lookup until release is closed.
+type blockingTopics struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b blockingTopics) UserTopics(context.Context, uuid.UUID) ([]string, error) {
+	close(b.entered)
+	<-b.release
+	return []string{realtime.GameTopic(uuid.New())}, nil
+}
+
+func TestShutdownCloseCode(t *testing.T) {
+	env := testenv.New(t)
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	bt := blockingTopics{entered: make(chan struct{}), release: make(chan struct{})}
+	hub := realtime.NewHub(realtime.HubOptions{
+		Redis: env.Redis, Tickets: realtime.NewTickets(env.Redis, 0), Users: &fakeUsers{}, Topics: bt,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = hub.Run(ctx) }()
+	srv := httptest.NewServer(hub)
+	defer srv.Close()
+	tk, _, _ := hub.Tickets().Issue(context.Background(), uuid.New(), uuid.New())
+	dctx, dcancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer dcancel()
+	c, _, err := websocket.Dial(dctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws?ticket="+tk, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	closed := make(chan error, 1)
+	go func() { _, _, err := c.Read(dctx); closed <- err }()
+	<-bt.entered // connection is registered and stuck in the topic lookup
+	cancel()
+	eventually(t, 3*time.Second, "hub closing", func() bool {
+		resp, err := http.Get(srv.URL + "/ws")
+		if err != nil {
+			return false
+		}
+		resp.Body.Close()
+		return resp.StatusCode == http.StatusServiceUnavailable
+	})
+	close(bt.release) // addConnTopics now runs against a closing hub
+	select {
+	case err = <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("connection not closed")
+	}
+	if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+		t.Fatalf("close status = %d (%v), want 1001", got, err)
+	}
+	<-done
+}

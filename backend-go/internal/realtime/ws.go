@@ -149,6 +149,10 @@ func (h *Hub) serve(reqCtx context.Context, ws *websocket.Conn, userID, sessionI
 			return
 		}
 		more, err := h.addConnTopics(ctx, c, extra)
+		if errors.Is(err, errShuttingDown) {
+			_ = ws.Close(websocket.StatusGoingAway, "server shutting down")
+			return
+		}
 		if err != nil {
 			h.o.Log.Error("realtime: subscribe user topics", "err", err)
 			_ = ws.Close(websocket.StatusInternalError, "internal error")

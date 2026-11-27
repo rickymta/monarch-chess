@@ -17,6 +17,10 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 )
 
+// presenceStripes is the number of presence mutexes; a user maps to one by
+// the low bits of the last byte of its id.
+const presenceStripes = 16
+
 // HubOptions configures a Hub. Zero values take the defaults in brackets.
 type HubOptions struct {
 	Redis           *redis.Client
@@ -28,6 +32,7 @@ type HubOptions struct {
 	PingInterval    time.Duration // [20s]
 	PresenceTTL     time.Duration // [15s]
 	PresenceRefresh time.Duration // [5s]
+	PresenceTimeout time.Duration // per presence write [2s]
 	Log             *slog.Logger
 }
 
@@ -46,8 +51,8 @@ type Hub struct {
 	ps   *redis.PubSub
 	done chan struct{} // closed when Run returns
 
-	presMu  sync.Mutex // serialises presence writes; always taken before mu
-	subMu   sync.Mutex // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
+	presMu  [presenceStripes]sync.Mutex // serialise presence writes per user stripe; always taken before mu
+	subMu   sync.Mutex                  // orders SUBSCRIBE/UNSUBSCRIBE with the bookkeeping below
 	mu      sync.Mutex
 	closing bool // set by Run under mu; no registration after this
 	topic   map[string]*topicState
@@ -71,6 +76,9 @@ func NewHub(o HubOptions) *Hub {
 	}
 	if o.PresenceRefresh <= 0 {
 		o.PresenceRefresh = 5 * time.Second
+	}
+	if o.PresenceTimeout <= 0 {
+		o.PresenceTimeout = 2 * time.Second
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()
@@ -412,18 +420,22 @@ func (h *Hub) unregister(c *conn) {
 	}
 	h.subMu.Unlock()
 	if last {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		h.syncPresence(ctx, c.userID)
+		h.syncPresence(context.Background(), c.userID)
 	}
 }
 
 // syncPresence makes this instance's presence member match whether the user
 // still has connections here. The check happens under presMu right before the
 // write, so concurrent register/unregister calls cannot leave a stale state.
+// Only users on the same stripe contend, and the script call is bounded by
+// PresenceTimeout regardless of ctx, so a hung Redis delays a stripe by at
+// most that long.
 func (h *Hub) syncPresence(ctx context.Context, id uuid.UUID) {
-	h.presMu.Lock()
-	defer h.presMu.Unlock()
+	m := &h.presMu[id[15]&(presenceStripes-1)]
+	m.Lock()
+	defer m.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.o.PresenceTimeout)
+	defer cancel()
 	h.mu.Lock()
 	connected := len(h.users[id]) > 0
 	h.mu.Unlock()
@@ -464,3 +476,16 @@ var errShuttingDown = errors.New("realtime: hub shutting down")
 
 // Tickets returns the ticket store the hub redeems from.
 func (h *Hub) Tickets() *Tickets { return h.o.Tickets }
+
+// PresenceScore returns the expiry score (Redis clock) of this hub's presence
+// member for the user, and whether the member exists. Intended for tests.
+func (h *Hub) PresenceScore(ctx context.Context, userID uuid.UUID) (time.Time, bool, error) {
+	score, err := h.o.Redis.ZScore(ctx, presenceKey(userID), h.id).Result()
+	if errors.Is(err, redis.Nil) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(int64(score)), true, nil
+}
