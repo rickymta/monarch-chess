@@ -8,7 +8,11 @@ import {
   decorLayout,
   fixtureObstacles,
   floorTiles,
+  decorLayout as decor,
+  hiddenMask,
   hiddenSides,
+  segmentDistance,
+  SIDE_BIT,
   perimeterLayout,
   runnerBetween,
 } from "./layout";
@@ -99,5 +103,38 @@ describe("runnerBetween", () => {
     const r = runnerBetween({ x: 0, z: 0 }, { x: 0, z: 10 });
     expect(r).toMatchObject({ x: 0, z: 5, yaw: 0, length: 10 });
     expect(runnerBetween({ x: 0, z: 0 }, { x: 4, z: 0 }).yaw).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe("hiddenMask", () => {
+  it("is the bitmask of hiddenSides", () => {
+    expect(hiddenMask(3, 2)).toBe(0);
+    expect(hiddenMask(25, 25)).toBe(SIDE_BIT.east | SIDE_BIT.south);
+    expect(hiddenMask(-25, -25)).toBe(SIDE_BIT.west | SIDE_BIT.north);
+  });
+});
+
+describe("segmentDistance", () => {
+  it("measures to the nearest point of the segment", () => {
+    const a = { x: 0, z: 0 };
+    const b = { x: 10, z: 0 };
+    expect(segmentDistance(a, b, { x: 5, z: 3 })).toBeCloseTo(3);
+    expect(segmentDistance(a, b, { x: 13, z: 4 })).toBeCloseTo(5);
+    expect(segmentDistance(a, a, { x: 3, z: 4 })).toBeCloseTo(5);
+  });
+});
+
+describe("decorLayout with ground to avoid", () => {
+  it("drops items and blockers on a pad or at a gateway, for any zone list", () => {
+    const all = decor();
+    const first = all.items[0]!;
+    const avoid = [
+      { kind: "rect" as const, x: first.at.x, z: first.at.z, hw: 0.5, hd: 0.5 },
+      { kind: "circle" as const, x: 17.7, z: 13.7, r: 1 },
+    ];
+    const some = decor(avoid);
+    expect(some.items.length).toBeLessThan(all.items.length);
+    expect(some.items.some((i) => i.at.x === first.at.x && i.at.z === first.at.z)).toBe(false);
+    expect(some.obstacles.every((o) => Math.hypot(o.x - 17.7, o.z - 13.7) >= 1)).toBe(true);
   });
 });

@@ -62,8 +62,8 @@ export interface Podium {
   setFigures(figures: readonly PodiumFigure[]): void;
   update(dt: number): void;
   /**
-   * Index (into the array last given to `setFigures`) of the figure the ray reaches first among
-   * everything in `scene`, or -1 when something else is nearer. Shadow blobs never count.
+   * Index (into the array last given to `setFigures`) of the figure the ray hits, or -1 when
+   * scenery listed in `scene.userData.occluders` is nearer. Shadow blobs never count.
    */
   pick(raycaster: Raycaster, scene: Object3D): number;
   /** World point above figure `i`'s head, or undefined. */
@@ -163,13 +163,17 @@ export function createPodium(zone: LobbyZone, quality: "low" | "high"): Podium {
     pick(raycaster, scene) {
       const roots = [...standing.values()].map((s) => s.character.root);
       if (roots.length === 0) return -1;
-      for (const hit of raycaster.intersectObject(scene, true)) {
+      // Only the figures are tested, plus the scenery that registered as an occluder: raycasting
+      // the whole hall (thousands of instances) on every hover would be far too heavy.
+      for (const hit of raycaster.intersectObjects(roots, true)) {
         let hidden = false;
         for (let o: Object3D | null = hit.object; o; o = o.parent) {
           if (!o.visible || o.userData.noPick) hidden = true;
         }
         if (hidden) continue;
-        // The first real surface decides: a figure, or something in front of it.
+        const occluders = (scene.userData.occluders as Object3D[] | undefined) ?? [];
+        const front = occluders.length ? raycaster.intersectObjects(occluders, true)[0] : undefined;
+        if (front && front.distance < hit.distance) return -1;
         for (const s of standing.values()) {
           for (let o: Object3D | null = hit.object; o; o = o.parent) {
             if (o === s.character.root) return order.indexOf(s.figure);

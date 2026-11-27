@@ -83,9 +83,11 @@ it("picks the nearest figure and is not fooled by shadows or things in front", a
   const wall = new Mesh(new BoxGeometry(2, 4, 0.2), new MeshBasicMaterial());
   wall.position.set(spot.x, spot.y + 1.2, spot.z + 4);
   scene.add(wall);
+  scene.userData.occluders = [wall];
   wall.updateMatrixWorld(true);
   expect(p.pick(ray(), scene)).toBe(-1);
   scene.remove(wall);
+  scene.userData.occluders = [];
 
   // Aiming at the ground beside the feet only meets the blob shadow: no pick.
   const low = new PerspectiveCamera(45, 1, 0.1, 100);

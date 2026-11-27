@@ -76,12 +76,16 @@ function floorTexture(): CanvasTexture {
 }
 
 export function buildLegacyHall(
-  scene: Scene,
+  parent: Scene,
   zones: readonly LobbyZone[],
   high: boolean,
   { geo, mat, tex }: LegacyTrack,
 ): LegacyHall {
   const obstacles: Obstacle[] = [];
+  // Everything sits in one group, so an upgrade to the kit can remove the fallback in one go.
+  const scene = new Group();
+  scene.name = "hall-legacy";
+  parent.add(scene);
   const floorTex = floorTexture();
   tex(floorTex);
   const floor = new Mesh(
@@ -213,5 +217,12 @@ export function buildLegacyHall(
   scene.add(plinth, plinthTop);
   obstacles.push({ x: STATUE.x, z: STATUE.z, r: STATUE_BLOCK_RADIUS });
 
-  return { obstacles, dispose: () => props.forEach((p) => p.dispose()), statueY: 0.78 };
+  return {
+    obstacles,
+    dispose: () => {
+      props.forEach((p) => p.dispose());
+      scene.removeFromParent();
+    },
+    statueY: 0.78,
+  };
 }

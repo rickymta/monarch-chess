@@ -41,7 +41,7 @@ Giữ nguyên: dữ liệu khu `LOBBY_ZONES` (`zones.ts`: id, tên, màu, icon, 
 
 | Hạng mục | Desktop (`high`) | Mobile (`low`) |
 |---|---|---|
-| Tam giác hiển thị cả cảnh sảnh (kể cả nhân vật) | ≤ 450 000 | ≤ 180 000 |
+| Tam giác hiển thị cả cảnh sảnh (kể cả nhân vật) | ≤ 480 000 | ≤ 180 000 |
 | Draw call / khung (không tính bóng) | ≤ 200 | ≤ 130 |
 | Bóng | directional 2048, frustum theo người chơi | tắt |
 | Texture môi trường | ≤ 16 texture 1024² (WebP) | 512² |

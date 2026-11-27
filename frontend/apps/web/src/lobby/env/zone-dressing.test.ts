@@ -8,36 +8,63 @@ import { ARCH, gateway, zoneDressing } from "./zone-dressing";
 const ZONES: readonly LobbyZone[] = LOBBY_ZONES;
 const PROPS: ZoneProp[] = ["tables", "portals", "podium", "screens", "kiosk", "wardrobe"];
 
-/** Zone configs a future entry might use: other kinds, spots and sizes (pads stay >= 8 x 5). */
+/**
+ * Zone configs a future entry might use: every prop kind on north, south and east/west facing
+ * pads, at the smallest size each prop is laid out for and at much smaller ones.
+ */
+const SPOTS: { center: readonly [number, number]; size: readonly [number, number] }[] = [
+  { center: [-12, -7], size: [9, 7] },
+  { center: [12, 7], size: [7, 5] },
+  { center: [0, 10], size: [8, 5] },
+  { center: [-14.5, 0], size: [6, 9] },
+  { center: [14.5, 1], size: [5.5, 8] },
+];
 const SYNTHETIC: LobbyZone[] = PROPS.flatMap((prop, i) =>
-  (
-    [
-      [-12, -7],
-      [12, 7],
-      [0, 10],
-    ] as const
-  ).map((center, j) => ({
+  SPOTS.map((spot, j) => ({
     ...(ZONES[0] as LobbyZone),
     id: `x${i}${j}`,
     prop,
-    center,
-    size: [prop === "wardrobe" ? 8 : 9, prop === "wardrobe" ? 5 : 7] as const,
-    scene: j === 2 ? ("open" as const) : ("interior" as const),
+    center: spot.center,
+    size: spot.size,
+    scene: j % 2 === 0 ? ("interior" as const) : ("open" as const),
   })),
 );
 
+/** Pad rectangle in world axes, shrunk by `margin`. */
 const inPad = (zone: LobbyZone, x: number, z: number, margin = 0) =>
   Math.abs(x - zone.center[0]) <= zone.size[0] / 2 - margin &&
   Math.abs(z - zone.center[1]) <= zone.size[1] / 2 - margin;
 
+const DAIS = new Set(["Kit_DaisEdge", "Kit_DaisCorner", "Kit_Carpet"]);
+
 describe.each([...ZONES, ...SYNTHETIC])("zoneDressing $id ($prop)", (zone) => {
   const d = zoneDressing(zone);
+  const isPier = (o: { x: number; z: number }) =>
+    d.gate !== undefined &&
+    !inPad(zone, o.x, o.z) &&
+    Math.hypot(o.x - d.gate.door.x, o.z - d.gate.door.z) < 2;
   const props = d.items.filter((i) => i.piece !== "Kit_Arch" && i.piece !== "Kit_SignFrame");
   const banners = props.filter((i) => i.piece === "Prop_Banner_1_Cloth");
 
-  it("keeps the dais and every prop within the pad", () => {
-    for (const it of props.filter((i) => !banners.includes(i))) {
-      expect(inPad(zone, it.at.x, it.at.z), `${it.piece} ${it.at.x},${it.at.z}`).toBe(true);
+  it("keeps every prop and blocker within the pad, however small or turned", () => {
+    for (const it of props.filter((i) => !banners.includes(i) && !DAIS.has(i.piece))) {
+      expect(inPad(zone, it.at.x, it.at.z, 0.15), `${it.piece} ${it.at.x},${it.at.z}`).toBe(true);
+    }
+    for (const o of d.obstacles.filter((o) => !isPier(o))) {
+      expect(inPad(zone, o.x, o.z, 0.15), `blocker ${o.x},${o.z}`).toBe(true);
+    }
+  });
+
+  it("keeps the dais edges on the pad's rim, level with the pad", () => {
+    for (const it of d.items.filter(
+      (i) =>
+        i.piece === "Kit_DaisEdge" &&
+        !Array.isArray(i.at.scale) === false &&
+        (i.at.scale as number[])[1] === 1,
+    )) {
+      expect(inPad(zone, it.at.x, it.at.z, 0.1), "edge inside").toBe(true);
+      expect(inPad(zone, it.at.x, it.at.z, 0.4), "edge on the rim").toBe(false);
+      expect(it.at.y).toBeCloseTo(0);
     }
   });
 
@@ -54,11 +81,14 @@ describe.each([...ZONES, ...SYNTHETIC])("zoneDressing $id ($prop)", (zone) => {
     expect(resolveObstacles(c.x, c.z, 0.45, d.obstacles)).toEqual(c);
   });
 
-  it("puts props on the pad's back half (local -z)", () => {
-    const yaw = padYaw(zone);
+  it("puts the podium steps on the pad's back half and faces them at the hall", () => {
     for (const it of props.filter((i) => i.piece.startsWith("Kit_Podium"))) {
-      const dz = it.at.z - zone.center[1];
-      expect(Math.sign(dz)).toBe(Math.cos(yaw) < 0 ? 1 : -1);
+      const a = padYaw(zone);
+      // Local -z is the back: the step stands behind the pad centre, seen from the front.
+      const front = { x: Math.sin(a), z: Math.cos(a) };
+      const behind = (it.at.x - zone.center[0]) * front.x + (it.at.z - zone.center[1]) * front.z;
+      expect(behind).toBeLessThan(0);
+      expect(it.at.yaw).toBeCloseTo(a);
     }
   });
 
@@ -103,6 +133,28 @@ describe("real zones", () => {
         expect(Math.hypot(at.x - o.x, at.z - o.z), z.id).toBeGreaterThanOrEqual(o.r + 0.45);
       }
     }
+  });
+
+  it("drops the blockers of dropped props on low quality (no invisible walls)", () => {
+    for (const z of [...ZONES, ...SYNTHETIC]) {
+      const hi = zoneDressing(z, "high");
+      const lo = zoneDressing(z, "low");
+      const kept = new Set(
+        lo.items.map((i) => `${i.piece}@${i.at.x.toFixed(3)},${i.at.z.toFixed(3)}`),
+      );
+      for (const it of hi.items.filter((i) => i.extra && !i.gate)) {
+        expect(kept.has(`${it.piece}@${it.at.x.toFixed(3)},${it.at.z.toFixed(3)}`)).toBe(false);
+        for (const o of lo.obstacles) {
+          // A dropped prop's circle sits on its own spot; nothing of the low set may.
+          expect(Math.hypot(o.x - it.at.x, o.z - it.at.z), z.id + it.piece).toBeGreaterThan(0.01);
+        }
+      }
+      expect(lo.obstacles.length).toBeLessThanOrEqual(hi.obstacles.length);
+    }
+    const tables = ZONES.find((z) => z.prop === "tables") as LobbyZone;
+    expect(zoneDressing(tables, "low").obstacles.length).toBeLessThan(
+      zoneDressing(tables, "high").obstacles.length,
+    );
   });
 
   it("drops the extra props on low quality but keeps the architecture", () => {

@@ -12,6 +12,7 @@ import {
   Uint32BufferAttribute,
   type Camera,
   type InstancedMesh,
+  type Object3D,
   type Material,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -23,7 +24,6 @@ import {
   RUNNER_WIDTH,
   lanternSpots,
   runnerPlan,
-  SIDES,
   STATUE,
   STATUE_BLOCK_RADIUS,
   STATUE_RING_RADIUS,
@@ -31,7 +31,10 @@ import {
   TILE_GAP,
   decorLayout,
   floorTiles,
-  hiddenSides,
+  hiddenMask,
+  segmentDistance,
+  SIDE_BIT,
+  type Avoid,
   perimeterLayout,
   type Side,
 } from "../hall/layout";
@@ -40,7 +43,7 @@ import { doorSpot, type DoorSpot } from "../scenes/door";
 import { HALL, type LobbyZone } from "../zones";
 import { type EnvAssets, type Placement, disposeInstances } from "./env-assets";
 import {
-  GATE_HIDE_DISTANCE,
+  gateBlocksView,
   type DressItem,
   type Quality,
   instantiateItems,
@@ -59,8 +62,15 @@ export interface HallEnv {
   obstacles: Obstacle[];
   /** Height of the statue pedestal's top: where the statue stands. */
   statueY: number;
-  /** Hides the wall runs the camera is behind. Returns true when anything changed. */
-  update(camera: Camera): boolean;
+  /**
+   * Hides what would block the view: wall runs the camera is behind, gateways and columns between
+   * the camera and the player. Returns true when anything changed.
+   */
+  update(camera: Camera, player?: { x: number; z: number }): boolean;
+  /** Whether a zone's gateway (arch, sign) is currently shown. */
+  gateVisible(zoneId: string): boolean;
+  /** Solid scenery that hides figures behind it (for picking). */
+  occluders: Object3D[];
   dispose(): void;
 }
 
@@ -164,7 +174,7 @@ function inlayGeometry(): BufferGeometry {
     g.rotateX(-Math.PI / 2);
     g.translate(STATUE.x, 0, STATUE.z);
     // Extrude gives uv + normal; drop to the shared attribute set.
-    const ng = g.toNonIndexed();
+    const ng = g.index ? g.toNonIndexed() : g;
     ng.deleteAttribute("uv");
     parts.push(ng);
   }
@@ -224,23 +234,26 @@ function padSlabs(zones: readonly LobbyZone[]): BufferGeometry {
   return whiteVertexColors(merged);
 }
 
+/** A range of instances (`start`, `n`) hidden together when its `bit` is set in the mask. */
+type CollapseRange = readonly [bit: number, start: number, n: number];
+
 /**
- * Lets groups of instances (by index range per side) be hidden at no extra draw: hidden modules
- * get a collapsed matrix, shown ones their original.
+ * Lets ranges of instances be hidden at no extra draw: hidden modules get a collapsed matrix,
+ * shown ones their original. The returned function takes a bitmask of hidden ranges.
  */
-function collapsible(group: Group, ranges: ReadonlyMap<Side, [number, number]>) {
+function collapsible(group: Group, ranges: readonly CollapseRange[]) {
   const ims: { im: InstancedMesh; base: Float32Array }[] = [];
   group.traverse((o) => {
     const im = o as InstancedMesh;
     if (im.isInstancedMesh) ims.push({ im, base: im.instanceMatrix.array.slice() as Float32Array });
   });
-  return (hidden: ReadonlySet<Side>) => {
+  return (hidden: number) => {
     for (const { im, base } of ims) {
       const arr = im.instanceMatrix.array as Float32Array;
-      for (const [side, [start, n]] of ranges) {
+      for (const [bit, start, n] of ranges) {
         const from = start * 16;
         const to = (start + n) * 16;
-        if (hidden.has(side)) {
+        if (hidden & bit) {
           for (let i = from; i < to; i += 16) {
             arr.fill(0, i, i + 16);
             arr[i + 15] = 1;
@@ -256,6 +269,8 @@ export function buildHallEnv(
   assets: EnvAssets,
   zones: readonly LobbyZone[],
   quality: Quality,
+  /** Called when a sign repaints later (font loaded): draw again. */
+  onChange?: () => void,
 ): HallEnv {
   const high = quality === "high";
   const root = new Group();
@@ -279,6 +294,11 @@ export function buildHallEnv(
   geometries.push(grout.geometry);
   materials.push(grout.material as Material);
   add(grout);
+  // The granite is near black in the kit; lift it to a warm brown-grey so the chessboard contrast
+  // reads as a stone floor (colour above 1 brightens the texture).
+  const granite = assets.material("M_Granite").clone();
+  granite.color.setRGB(2.3, 2.1, 1.85);
+  materials.push(granite);
   (["M_Marble", "M_Granite"] as const).forEach((name, parity) => {
     const g = tileGeometry(
       tiles.filter((t) => t.parity === parity),
@@ -286,7 +306,7 @@ export function buildHallEnv(
       1234 + parity,
     );
     geometries.push(g);
-    const m = add(new Mesh(g, assets.material(name)));
+    const m = add(new Mesh(g, parity === 1 ? granite : assets.material(name)));
     m.receiveShadow = high;
   });
   const inlay = inlayGeometry();
@@ -303,11 +323,11 @@ export function buildHallEnv(
   const wallAt: Placement[] = [];
   const pilAt: Placement[] = [];
   const balAt: Placement[] = [];
-  const wallRange = new Map<Side, [number, number]>();
-  const pilRange = new Map<Side, [number, number]>();
+  const wallRange: CollapseRange[] = [];
+  const pilRange: CollapseRange[] = [];
   for (const p of perimeterLayout()) {
-    wallRange.set(p.side, [wallAt.length, p.walls.length]);
-    pilRange.set(p.side, [pilAt.length, p.pilasters.length]);
+    wallRange.push([SIDE_BIT[p.side], wallAt.length, p.walls.length]);
+    pilRange.push([SIDE_BIT[p.side], pilAt.length, p.pilasters.length]);
     wallAt.push(...p.walls);
     pilAt.push(...p.pilasters);
     balAt.push(...p.balustrades);
@@ -329,13 +349,15 @@ export function buildHallEnv(
   );
   const ped = assets.instances("Kit_Pedestal", [{ x: STATUE.x, z: STATUE.z }], { shadows: high });
   root.add(cols, ped);
+  const colRanges: CollapseRange[] = COLUMN_SPOTS.map((_, i) => [1 << i, i, 1]);
+  const colRun = collapsible(cols, colRanges);
   disposers.push({ dispose: () => (disposeInstances(cols), disposeInstances(ped)) });
   for (const [x, z] of COLUMN_SPOTS) obstacles.push({ x, z, r: COLUMN_RADIUS });
   obstacles.push({ x: STATUE.x, z: STATUE.z, r: STATUE_BLOCK_RADIUS });
 
   // ---- Everything with a placement: zone dressing, runners, decor -------------------------------
   const items: DressItem[] = [];
-  const gates: { items: DressItem[]; x: number; z: number; hidden: boolean }[] = [];
+  const gates: { zoneId: string; items: DressItem[]; x: number; z: number; hidden: boolean }[] = [];
   const lanterns: { side: Side; item: DressItem }[] = [];
   const runnerGates: { door: DoorSpot; arch: boolean }[] = [];
   zones.forEach((zone) => {
@@ -343,6 +365,7 @@ export function buildHallEnv(
     items.push(...d.items);
     if (d.gate) {
       gates.push({
+        zoneId: zone.id,
         items: d.items.filter((it) => it.gate),
         x: d.gate.door.x,
         z: d.gate.door.z,
@@ -362,9 +385,24 @@ export function buildHallEnv(
   add(new Mesh(rg.velvet, velvet)).receiveShadow = high;
   add(new Mesh(rg.gold, assets.material("M_Gold")));
 
-  const decor = decorLayout();
+  // Decor keeps off every pad (with a margin) and every gateway, whatever the zone list is.
+  const avoid: Avoid[] = zones.flatMap((z) => {
+    const door = doorSpot(z);
+    return [
+      {
+        kind: "rect" as const,
+        x: z.center[0],
+        z: z.center[1],
+        hw: z.size[0] / 2 + 1,
+        hd: z.size[1] / 2 + 1,
+      },
+      { kind: "circle" as const, x: door.x, z: door.z, r: 2.8 },
+    ];
+  });
+  const decor = decorLayout(avoid);
   for (const it of decor.items) {
-    if (high || !it.extra) items.push({ piece: it.piece, at: it.at, shadow: false });
+    if (high || !it.extra)
+      items.push({ piece: it.piece, at: it.at, shadow: it.piece === "Prop_Bench" });
   }
   for (const { extra, ...o } of decor.obstacles) if (high || !extra) obstacles.push(o);
   if (high) {
@@ -374,34 +412,55 @@ export function buildHallEnv(
       lanterns.push({ side: l.side, item: it });
     }
   }
-  const inst = instantiateItems(assets, items, root);
+  const inst = instantiateItems(assets, items, root, onChange);
   disposers.push(inst);
 
-  root.traverse((o) => (o.frustumCulled = true));
-
-  let shown = "";
+  let shownSides = 0;
+  let colMask = 0;
+  const gateById = new Map<string, (typeof gates)[number]>();
+  zones.forEach((z, i) => {
+    const g = gates.find((x) => x.zoneId === z.id);
+    if (g) gateById.set(z.id, g);
+    void i;
+  });
+  const camXZ = { x: 0, z: 0 };
   return {
     root,
     obstacles,
     statueY: 0.75,
-    update(camera) {
-      const h = hiddenSides(camera.position.x, camera.position.z);
+    occluders: [cols, ped],
+    gateVisible: (id) => gateById.get(id)?.hidden === false,
+    update(camera, player) {
+      camXZ.x = camera.position.x;
+      camXZ.z = camera.position.z;
       let changed = false;
-      const key = SIDES.filter((x) => h.has(x)).join();
-      if (key !== shown) {
-        shown = key;
-        for (const r of runs) r(h);
-        for (const l of lanterns) inst.setVisible(l.item, !h.has(l.side));
+      const sides = hiddenMask(camXZ.x, camXZ.z);
+      if (sides !== shownSides) {
+        shownSides = sides;
+        for (const r of runs) r(sides);
+        for (const l of lanterns) inst.setVisible(l.item, (sides & SIDE_BIT[l.side]) === 0);
         changed = true;
       }
       for (const g of gates) {
-        const near =
-          Math.hypot(camera.position.x - g.x, camera.position.z - g.z) < GATE_HIDE_DISTANCE;
-        if (g.hidden !== near) {
-          g.hidden = near;
-          for (const it of g.items) inst.setVisible(it, !near);
+        const hide = gateBlocksView(camXZ, player, g);
+        if (g.hidden !== hide) {
+          g.hidden = hide;
+          for (const it of g.items) inst.setVisible(it, !hide);
           changed = true;
         }
+      }
+      let cm = 0;
+      COLUMN_SPOTS.forEach(([x, z], i) => {
+        const p = { x, z };
+        const near =
+          Math.hypot(camXZ.x - x, camXZ.z - z) < 2 ||
+          (player !== undefined && segmentDistance(camXZ, player, p) < 0.8);
+        if (near) cm |= 1 << i;
+      });
+      if (cm !== colMask) {
+        colMask = cm;
+        colRun(cm);
+        changed = true;
       }
       return changed;
     },

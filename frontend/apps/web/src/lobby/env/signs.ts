@@ -8,7 +8,9 @@ import { CanvasTexture, SRGBColorSpace } from "three";
 
 export const SIGN_SIZE = { w: 1024, h: 300 } as const;
 export const BOARD_SIZE = { w: 1024, h: 576 } as const;
-const SERIF = "'Playfair Display', Georgia, 'Times New Roman', serif";
+/** The app's heading face (index.html loads it; `--mk-font-heading` in the UI tokens). */
+const HEADING_FAMILY = "Cinzel";
+const SERIF = `${HEADING_FAMILY}, Georgia, 'Times New Roman', serif`;
 const GOLD = "#e8c872";
 
 /** Minimal 2D-context surface the drawing code uses (a real CanvasRenderingContext2D fits). */
@@ -117,6 +119,7 @@ function panel(
   w: number,
   h: number,
   paint: (ctx: Ctx2D) => void,
+  onChange?: () => void,
   doc: Document = document,
 ): CanvasPanel {
   const canvas = doc.createElement("canvas");
@@ -127,15 +130,47 @@ function panel(
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
-  return { texture, dispose: () => texture.dispose() };
+  let gone = false;
+  // The heading font loads lazily: repaint once it is there (it would be the fallback otherwise).
+  const fonts = doc.fonts;
+  if (ctx && fonts && typeof fonts.load === "function") {
+    void fonts
+      .load(`700 48px ${HEADING_FAMILY}`)
+      .then(() => {
+        if (gone) return;
+        paint(ctx);
+        texture.needsUpdate = true;
+        onChange?.();
+      })
+      .catch(() => undefined);
+  }
+  return {
+    texture,
+    dispose: () => {
+      gone = true;
+      texture.dispose();
+    },
+  };
 }
 
-export function createSignTexture(title: string, color: number): CanvasPanel {
-  return panel(SIGN_SIZE.w, SIGN_SIZE.h, (c) =>
-    drawSign(c, SIGN_SIZE.w, SIGN_SIZE.h, title, color),
+export function createSignTexture(
+  title: string,
+  color: number,
+  onChange?: () => void,
+): CanvasPanel {
+  return panel(
+    SIGN_SIZE.w,
+    SIGN_SIZE.h,
+    (c) => drawSign(c, SIGN_SIZE.w, SIGN_SIZE.h, title, color),
+    onChange,
   );
 }
 
-export function createBoardTexture(title: string): CanvasPanel {
-  return panel(BOARD_SIZE.w, BOARD_SIZE.h, (c) => drawBoard(c, BOARD_SIZE.w, BOARD_SIZE.h, title));
+export function createBoardTexture(title: string, onChange?: () => void): CanvasPanel {
+  return panel(
+    BOARD_SIZE.w,
+    BOARD_SIZE.h,
+    (c) => drawBoard(c, BOARD_SIZE.w, BOARD_SIZE.h, title),
+    onChange,
+  );
 }

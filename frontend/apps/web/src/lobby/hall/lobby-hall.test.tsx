@@ -268,3 +268,10 @@ it("tapping a podium figure opens that player's profile", async () => {
   await act(async () => world.opts!.onPodiumPick!("u2"));
   await waitFor(() => expect(app.router.state.location.pathname).toBe("/nguoi-choi/u2"));
 });
+
+it("keeps the loader until the hall has drawn its first frame", async () => {
+  await mount("/");
+  expect(screen.getByRole("status")).toHaveTextContent("Đang dựng sảnh");
+  await act(async () => world.opts!.onEnvReady!());
+  expect(screen.queryByText(/Đang dựng sảnh/)).toBeNull();
+});

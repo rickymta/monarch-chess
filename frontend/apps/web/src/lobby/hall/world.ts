@@ -26,6 +26,7 @@ import {
   WebGLRenderer,
   type BufferGeometry,
   type Material,
+  type Object3D,
   type Texture,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -56,8 +57,9 @@ import { createSceneSwitch, type InteriorInfo } from "../scenes/scene-switch";
 import { planExit, planWalk } from "../scenes/transition";
 import type { PodiumFigure } from "./podium";
 import { STATUE } from "./layout";
-import { padYaw } from "./props";
+import { PAD_HEIGHT, padYaw } from "./props";
 import { buildLegacyHall, type LegacyHall } from "./legacy-hall";
+import { createEnvLoader } from "./env-state";
 import { buildHallEnv, type HallEnv } from "../env/hall-env";
 import {
   acquireEnvironmentMap,
@@ -96,6 +98,8 @@ export interface HallOptions {
    * are on screen), or back in the hall (null). Also fired when the layout changes (resize).
    */
   onInterior?(info: InteriorInfo | null): void;
+  /** The hall (kit or fallback) is built and its first frame is drawn. */
+  onEnvReady?(): void;
   /** The GPU dropped the WebGL context (the hall stops drawing). */
   onContextLost?(): void;
 }
@@ -219,17 +223,20 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   const portalLight = new PointLight(0x5fd6b8, 14, 12, 1.8);
   portalLight.position.set(0, 4.2, -9);
   scene.add(statueLight, portalLight);
-  /** Warm palace lighting for the kit: IBL carries most of the ambient, one warm key, no portal light. */
-  function applyLighting(kit: boolean) {
-    if (!kit) return;
+  /**
+   * Warm palace lighting for the kit. Until the IBL has loaded the fill lights keep their legacy
+   * strength (the hall must not be dark meanwhile); with it they drop, since IBL carries ambient.
+   */
+  function applyLighting(ibl: boolean) {
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     scene.background = new Color(0x17110d);
     scene.fog = new Fog(0x17110d, 32, 85);
     hemi.color.set(0xfff0dc);
     hemi.groundColor.set(0x2a1f18);
-    hemi.intensity = 0.35;
-    ambient.intensity = 0.08;
+    hemi.intensity = ibl ? 0.35 : 1.0;
+    ambient.color.set(0xb89c80);
+    ambient.intensity = ibl ? 0.08 : 0.3;
     sun.color.set(0xffe2b8);
     sun.intensity = 2.6;
     if (high) sun.shadow.mapSize.set(2048, 2048);
@@ -250,6 +257,10 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   statueHolder.position.set(STATUE.x, 0.78, STATUE.z);
   scene.add(statueHolder);
   let statueResources: PieceResources | undefined;
+  let statueModel: Object3D | undefined;
+  /** Materials made for the kit look of the statue (freed with the hall). */
+  const statueStyle: Material[] = [];
+  let statueStyled = false;
   let disposed = false;
 
   function addObelisk() {
@@ -300,6 +311,8 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
           (o as Mesh).castShadow = high;
         });
         statueHolder.add(inst);
+        statueModel = inst;
+        restyleStatue();
         needsDraw = true;
         kick();
       })
@@ -315,65 +328,97 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   }
 
   // ---- Environment: kit visuals, or the procedural hall when the kit cannot load ----------------
-  // The hall does not draw until one of the two is in place (kit + IBL are ~3 MB; waiting avoids a
-  // visible swap of floor, walls and lighting). If the files are missing or slow (> ENV_TIMEOUT_MS)
-  // the procedural hall is built instead and a late kit is discarded.
-  type EnvState = "pending" | "kit" | "legacy";
-  let envState: EnvState = "pending";
+  // The hall does not draw until one of the two is in place (a swap of floor, walls and lighting
+  // after the first frame would be a visible pop), and `onEnvReady` tells the page when it does.
+  // The IBL (hall.hdr, the biggest file) never blocks that: it is applied when it lands. If the kit
+  // fails or takes over ENV_TIMEOUT_MS, the procedural hall is built; a kit arriving later upgrades
+  // the hall in place.
   let env: HallEnv | undefined;
   let legacy: LegacyHall | undefined;
   let envAssets: EnvAssets | undefined;
-  let envMapAcquired = false;
+  let envDrawn = false;
   scene.visible = false;
   const envReady = () => {
     scene.visible = true;
     needsDraw = true;
     kick();
   };
-  const useLegacy = () => {
-    if (envState !== "pending" || disposed) return;
-    envState = "legacy";
-    legacy = buildLegacyHall(scene, opts.zones, high, {
-      geo,
-      mat,
-      tex: (t) => texs.push(t),
+  /** The catalog king restyled with the kit's marble and gold (its own materials are freed later). */
+  function restyleStatue() {
+    if (statueStyled || !statueModel || !envAssets) return;
+    statueStyled = true;
+    const marble = envAssets.material("M_Marble").clone();
+    const gold = envAssets.material("M_Gold").clone();
+    for (const m of [marble, gold]) {
+      // Catalog meshes carry no colour attribute / second UV set the kit materials expect.
+      m.vertexColors = false;
+      m.aoMap = null;
+      statueStyle.push(m);
+    }
+    const hsl = { h: 0, s: 0, l: 0 };
+    statueModel.traverse((o) => {
+      const mesh = o as Mesh;
+      const m = mesh.material as MeshStandardMaterial | undefined;
+      if (!mesh.isMesh || !m || Array.isArray(m) || !m.color) return;
+      m.color.getHSL(hsl);
+      mesh.material = hsl.s > 0.5 ? gold : marble;
     });
-    obstacles.push(...legacy.obstacles);
-    statueHolder.position.y = legacy.statueY;
-    envReady();
-  };
-  const envTimer = setTimeout(useLegacy, ENV_TIMEOUT_MS);
-  envMapAcquired = true;
-  void Promise.all([
-    loadEnvAssets(opts.quality),
-    acquireEnvironmentMap(renderer, opts.quality).catch(() => undefined),
-  ])
-    .then(([assets, envMap]) => {
-      clearTimeout(envTimer);
-      if (disposed || envState !== "pending") {
-        assets.dispose();
-        return;
-      }
-      try {
-        env = buildHallEnv(assets, opts.zones, opts.quality);
-      } catch {
-        assets.dispose();
-        useLegacy();
-        return;
-      }
-      envAssets = assets;
-      envState = "kit";
-      scene.add(env.root);
-      if (envMap) scene.environment = envMap;
-      applyLighting(true);
-      obstacles.push(...env.obstacles);
-      statueHolder.position.y = env.statueY;
+  }
+  const loader = createEnvLoader<EnvAssets>({
+    load: () => loadEnvAssets(opts.quality),
+    timeoutMs: ENV_TIMEOUT_MS,
+    discard: (assets) => assets.dispose(),
+    onLegacy() {
+      legacy = buildLegacyHall(scene, opts.zones, high, {
+        geo,
+        mat,
+        tex: (t) => texs.push(t),
+      });
+      obstacles.push(...legacy.obstacles);
+      statueHolder.position.y = legacy.statueY;
       envReady();
-    })
-    .catch(() => {
-      clearTimeout(envTimer);
-      useLegacy();
-    });
+    },
+    onKit(assets, upgrade) {
+      const built = buildHallEnv(assets, opts.zones, opts.quality, () => {
+        needsDraw = true;
+        kick();
+      });
+      if (upgrade && legacy) {
+        for (const o of legacy.obstacles) {
+          const i = obstacles.indexOf(o);
+          if (i >= 0) obstacles.splice(i, 1);
+        }
+        legacy.dispose();
+        legacy = undefined;
+      }
+      env = built;
+      envAssets = assets;
+      scene.add(built.root);
+      scene.userData.occluders = built.occluders;
+      if (iblMap) scene.environment = iblMap;
+      applyLighting(iblMap !== undefined);
+      obstacles.push(...built.obstacles);
+      statueHolder.position.y = built.statueY;
+      restyleStatue();
+      envReady();
+    },
+  });
+  let iblMap: Texture | undefined;
+  const envMapAcquired = true;
+  acquireEnvironmentMap(renderer, opts.quality).then(
+    (map) => {
+      if (disposed) return;
+      iblMap = map;
+      // Only the kit is built for image-based light; the fallback keeps its flat look.
+      if (loader.state() === "kit") {
+        scene.environment = map;
+        applyLighting(true);
+      }
+      needsDraw = true;
+      kick();
+    },
+    () => undefined,
+  );
 
   // ---- Character and move marker ------------------------------------------------------------
   // The glTF model streams in after this call; `onReady` redraws once it (or the procedural
@@ -406,6 +451,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
   let markerFade = 0;
   let stuck = 0;
   let speedNow = 0;
+  let padY = 0;
   let zoneId: string | null = null;
   /** A zone to walk to once the hall is showing again (asked for while inside another). */
   let pendingWalk: string | null = null;
@@ -607,6 +653,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       pos.z = door.z;
       facing = door.yaw;
       character.root.rotation.y = door.yaw;
+      padY = 0;
       character.root.position.set(pos.x, 0, pos.z);
       controls.target.set(pos.x, TARGET_HEIGHT, pos.z);
       camera.position.copy(controls.target).add(fly.offset);
@@ -733,10 +780,16 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
     return { x: px, y: py };
   }
 
+  /** Whether the zone's sign (above its door) is inside the view. */
+  function gateSignOnScreen(z: LobbyZone): boolean {
+    const d = doorSpot(z);
+    return project(d.x, 5.2, d.z) !== null;
+  }
+
   function frame(now: number) {
     raf = 0;
     if (disposed || !running) return;
-    if (envState === "pending") {
+    if (loader.state() === "pending") {
       last = now;
       kick();
       return;
@@ -817,9 +870,12 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       } else stuck = 0;
     }
     speedNow = dt > 0 ? moved / dt : 0;
-    character.root.position.set(pos.x, 0, pos.z);
-
     const id = hallBusy ? zoneId : (zoneAt(pos.x, pos.z, opts.zones)?.id ?? null);
+    // The player stands on the pad's surface (the dais edge is level with it): ease up and down.
+    const padGoal = id ? PAD_HEIGHT : 0;
+    padY += (padGoal - padY) * (1 - Math.exp(-16 * dt));
+    if (Math.abs(padGoal - padY) < 0.002) padY = padGoal;
+    character.root.position.set(pos.x, padY, pos.z);
     if (id !== zoneId) {
       zoneId = id;
       opts.onZoneChange(id);
@@ -928,11 +984,20 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       sun.target.position.set(pos.x, 0, pos.z);
       sun.position.set(pos.x + 8, 16, pos.z + 6);
     }
-    env?.update(camera);
+    env?.update(camera, pos);
     renderer.render(scene, camera);
+    if (!envDrawn) {
+      envDrawn = true;
+      opts.onEnvReady?.();
+    }
 
     const zonesOut: Record<string, { x: number; y: number } | null> = {};
-    for (const z of opts.zones) zonesOut[z.id] = project(z.center[0], LABEL_Y, z.center[1]);
+    for (const z of opts.zones) {
+      // A zone with a 3D sign on screen needs no second name tag.
+      const signShown =
+        z.scene === "interior" && env?.gateVisible(z.id) === true && gateSignOnScreen(z);
+      zonesOut[z.id] = signShown ? null : project(z.center[0], LABEL_Y, z.center[1]);
+    }
     const people = actors.overlay((p) => project(p.x, p.y, p.z));
     opts.onOverlay({
       zones: zonesOut,
@@ -956,7 +1021,7 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
         kick();
       },
       get env() {
-        return envState;
+        return loader.state();
       },
     };
   }
@@ -1036,9 +1101,10 @@ export async function mountHall(host: HTMLElement, opts: HallOptions): Promise<H
       motionQuery?.removeEventListener?.("change", onMotionChange);
       sw.dispose();
       actors.dispose();
-      clearTimeout(envTimer);
+      loader.dispose();
       env?.dispose();
       legacy?.dispose();
+      statueStyle.forEach((m) => m.dispose());
       envAssets?.dispose();
       scene.environment = null;
       if (envMapAcquired) releaseEnvironmentMap(renderer);

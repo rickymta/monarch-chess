@@ -76,6 +76,8 @@ export default function LobbyHall({
   };
 
   const [ready, setReady] = useState(false);
+  /** The hall's first frame (kit or fallback) is on screen: until then the stage shows the loader. */
+  const [drawn, setDrawn] = useState(false);
   // Set while the player is inside an interior zone scene (see `scenes/`).
   const [interior, setInterior] = useState<InteriorInfo | null>(null);
   // The zone the character stands in, and the zone (from the URL) it is still walking to.
@@ -148,6 +150,7 @@ export default function LobbyHall({
           } else tag.style.visibility = "hidden";
         }
       },
+      onEnvReady: () => setDrawn(true),
       onContextLost: () => latest.current.onFail(),
     })
       .then((h) => {
@@ -306,7 +309,7 @@ export default function LobbyHall({
 
   return (
     <div ref={hostRef} className="lobby-hall" onKeyDown={onKeyDown}>
-      {!ready ? (
+      {!ready || !drawn ? (
         <div role="status" className="lobby-hall__loading">
           Đang dựng sảnh…
         </div>

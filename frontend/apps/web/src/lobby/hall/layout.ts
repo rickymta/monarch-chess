@@ -113,17 +113,40 @@ export function perimeterLayout(): PerimeterSide[] {
   });
 }
 
+/** Bit of a side in `hiddenMask` (index in `SIDES`). */
+export const SIDE_BIT: Record<Side, number> = { north: 1, south: 2, east: 4, west: 8 };
+
 /**
- * The sides whose tall walls must be hidden so they never block the view: those the camera is
- * beyond, or within `margin` of (right behind the camera, they would fill the screen).
+ * Bitmask (`SIDE_BIT`) of the sides whose tall walls must be hidden so they never block the view:
+ * those the camera is beyond, or within `margin` of (right behind the camera, they would fill the
+ * screen). Allocation free: it runs every frame.
  */
+export function hiddenMask(camX: number, camZ: number, margin = 1.5): number {
+  let m = 0;
+  if (camZ < -(WALL_FRONT.z - margin)) m |= SIDE_BIT.north;
+  if (camZ > WALL_FRONT.z - margin) m |= SIDE_BIT.south;
+  if (camX > WALL_FRONT.x - margin) m |= SIDE_BIT.east;
+  if (camX < -(WALL_FRONT.x - margin)) m |= SIDE_BIT.west;
+  return m;
+}
+
+/** The sides of `hiddenMask` as a set (for tests and tools). */
 export function hiddenSides(camX: number, camZ: number, margin = 1.5): Set<Side> {
-  const out = new Set<Side>();
-  if (camZ < -(WALL_FRONT.z - margin)) out.add("north");
-  if (camZ > WALL_FRONT.z - margin) out.add("south");
-  if (camX > WALL_FRONT.x - margin) out.add("east");
-  if (camX < -(WALL_FRONT.x - margin)) out.add("west");
-  return out;
+  const m = hiddenMask(camX, camZ, margin);
+  return new Set(SIDES.filter((s) => (m & SIDE_BIT[s]) !== 0));
+}
+
+/** Distance from point p to the segment a-b (all in the floor plane). */
+export function segmentDistance(
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+  p: { x: number; z: number },
+): number {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
 }
 
 export const TILE = 2;
@@ -165,7 +188,19 @@ export interface DecorItem {
 }
 
 /** Hall decor that is not tied to a zone: candle stands, corner plants, wall benches. */
-export function decorLayout(): {
+/** Ground a decor item must stay off: a pad (with margin) or a gateway. */
+export type Avoid =
+  | { kind: "rect"; x: number; z: number; hw: number; hd: number }
+  | { kind: "circle"; x: number; z: number; r: number };
+
+const clashes = (avoid: readonly Avoid[], x: number, z: number) =>
+  avoid.some((a) =>
+    a.kind === "rect"
+      ? Math.abs(x - a.x) < a.hw && Math.abs(z - a.z) < a.hd
+      : Math.hypot(x - a.x, z - a.z) < a.r,
+  );
+
+export function decorLayout(avoid: readonly Avoid[] = []): {
   items: DecorItem[];
   obstacles: (Obstacle & { extra?: boolean })[];
 } {
@@ -198,7 +233,10 @@ export function decorLayout(): {
     for (const z of [-6.2, 6.2])
       bench(s * (HALL.halfWidth - 0.7), z, s < 0 ? Math.PI / 2 : -Math.PI / 2);
   }
-  return { items, obstacles };
+  return {
+    items: items.filter((i) => !clashes(avoid, i.at.x, i.at.z)),
+    obstacles: obstacles.filter((o) => !clashes(avoid, o.x, o.z)),
+  };
 }
 
 export const RUNNER_COLOR = 0x6a2c3e;
