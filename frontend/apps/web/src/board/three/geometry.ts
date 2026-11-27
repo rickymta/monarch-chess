@@ -32,14 +32,35 @@ export function worldToSquare(x: number, z: number): Square | undefined {
   return `${FILES.charAt(file)}${rank}` as Square;
 }
 
-/** Scale that fits a model's footprint into a square, and the lift that puts its base on y = 0. */
-export function fitScale(box: { min: Vec3; max: Vec3 }): { scale: number; yOffset: number } {
-  const footprint = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
-  if (!Number.isFinite(footprint) || footprint <= 0 || !Number.isFinite(box.min.y)) {
-    return { scale: 1, yOffset: 0 };
-  }
-  const scale = Math.min(MAX_UPSCALE, MAX_FOOTPRINT / footprint);
-  return { scale, yOffset: -box.min.y * scale };
+export interface Box {
+  min: Vec3;
+  max: Vec3;
+}
+
+function footprint(box: Box): number {
+  const f = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+  return Number.isFinite(f) && f > 0 ? f : 0;
+}
+
+/**
+ * One scale for a whole piece set: the widest node's footprint fits 0.8 of a square, never
+ * enlarged above 1.25. Using one scale keeps the pieces' relative sizes as the designer made them.
+ */
+export function setScale(boxes: readonly Box[]): number {
+  const widest = Math.max(0, ...boxes.map(footprint));
+  return widest > 0 ? Math.min(MAX_UPSCALE, MAX_FOOTPRINT / widest) : 1;
+}
+
+/** Lift that puts a box's base on y = 0 after scaling. */
+export function baseOffset(box: Box, scale: number): number {
+  return Number.isFinite(box.min.y) ? -box.min.y * scale : 0;
+}
+
+/** Scale that fits one model's footprint into a square, and the lift that puts its base on y = 0. */
+export function fitScale(box: Box): { scale: number; yOffset: number } {
+  if (footprint(box) === 0 || !Number.isFinite(box.min.y)) return { scale: 1, yOffset: 0 };
+  const scale = setScale([box]);
+  return { scale, yOffset: baseOffset(box, scale) };
 }
 
 export interface PointerSample {

@@ -1,10 +1,13 @@
 import type { Square } from "chess.js";
 import {
   BoxGeometry,
+  BufferGeometry,
   CanvasTexture,
   CircleGeometry,
   Color,
   DirectionalLight,
+  DoubleSide,
+  Float32BufferAttribute,
   Group,
   HemisphereLight,
   Mesh,
@@ -23,7 +26,6 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  type BufferGeometry,
   type Material,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -32,7 +34,13 @@ import type { PieceCode } from "@/catalog/types";
 import type { BoardTheme } from "@/catalog/types";
 import type { Color as Side } from "../types";
 import { squareToWorld, worldToSquare } from "./geometry";
-import { PieceLayer, type Templates } from "./pieces";
+import { type PieceResources, type PieceSet, PieceLayer } from "./pieces";
+
+interface Mark {
+  geo: BufferGeometry;
+  mat: Material;
+  layer: { y: number; order: number };
+}
 
 /** Scene lighting: warm royal-hall light that suits the gold/maroon tokens. */
 const LIGHTS = {
@@ -50,7 +58,7 @@ const LIGHTS = {
 } as const;
 
 /** Used only when the CSS tokens cannot be read. */
-const FALLBACK = { primary: "#e1be7a", destructive: "#d46a5a" } as const;
+const FALLBACK = { primary: "#e1be7a", destructive: "#d46a5a", background: "#130d0e" } as const;
 
 /** Distance 16.5 at fov 40 keeps the near frame corners in a square viewport. */
 const CAMERA = {
@@ -64,8 +72,42 @@ const CAMERA = {
   flipMs: 450,
 } as const;
 
-/** Highlight heights above the squares, ordered so overlaps stay stable. */
-const LAYER_Y = { last: 0.004, hover: 0.006, selected: 0.008, check: 0.01, target: 0.012 };
+/**
+ * Highlight layers: height above the squares and draw order (all are transparent, drawn after
+ * the board and pieces, depth-tested so pieces still hide what is under them).
+ */
+const LAYER = {
+  last: { y: 0.004, order: 1 },
+  hover: { y: 0.005, order: 1 },
+  selected: { y: 0.006, order: 2 },
+  check: { y: 0.008, order: 3 },
+  outline: { y: 0.01, order: 4 },
+  target: { y: 0.012, order: 5 },
+} as const;
+
+/**
+ * Highlight look. Fills sit under the piece base, so selected / last move / check also get an
+ * edge band outside the widest footprint (0.8); targets get a dark outline so the gold reads on
+ * light and dark squares alike.
+ */
+const MARK = {
+  edgeOuter: 0.98,
+  edgeInner: 0.84,
+  dotRadius: 0.14,
+  dotOutline: 0.035,
+  ringInner: 0.41,
+  ringOuter: 0.48,
+  opacity: {
+    selectedFill: 0.45,
+    selectedEdge: 0.95,
+    lastFill: 0.3,
+    lastEdge: 0.6,
+    checkEdge: 0.95,
+    target: 0.95,
+    outline: 0.75,
+    hover: 0.15,
+  },
+} as const;
 
 export interface Highlights {
   selected?: Square;
@@ -93,14 +135,40 @@ function radialTexture(color: Color): CanvasTexture {
     const hex = color.getHexString();
     const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",");
     const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, `rgba(${rgb},0.95)`);
-    g.addColorStop(0.7, `rgba(${rgb},0)`);
+    g.addColorStop(0, `rgba(${rgb},1)`);
+    g.addColorStop(0.6, `rgba(${rgb},0.7)`);
+    g.addColorStop(1, `rgba(${rgb},0.15)`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
   }
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;
   return tex;
+}
+
+/** A flat square band (outer minus inner) on y = 0: four quads, no triangulator needed. */
+function squareBand(outer: number, inner: number): BufferGeometry {
+  const o = outer / 2;
+  const i = inner / 2;
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ] as const;
+  const pos = [
+    ...corners.flatMap(([x, z]) => [x * o, 0, z * o]),
+    ...corners.flatMap(([x, z]) => [x * i, 0, z * i]),
+  ];
+  const index: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const n = (k + 1) % 4;
+    index.push(k, 4 + n, n, k, 4 + k, 4 + n);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  return g;
 }
 
 function easeInOut(t: number): number {
@@ -125,15 +193,12 @@ export class BoardScene {
   private squareMats: { light: MeshStandardMaterial; dark: MeshStandardMaterial };
   private frameMat: MeshStandardMaterial;
   private trimMat: MeshStandardMaterial;
-  private overlay: {
-    square: PlaneGeometry;
-    dot: CircleGeometry;
-    ring: RingGeometry;
-    selected: MeshBasicMaterial;
-    last: MeshBasicMaterial;
-    target: MeshBasicMaterial;
-    check: MeshBasicMaterial;
-  };
+  private marks: Record<
+    "selectedFill" | "selectedEdge" | "lastFill" | "lastEdge" | "check" | "checkEdge",
+    Mark
+  > &
+    Record<"dot" | "dotOutline" | "ring" | "ringOutline", Mark>;
+  private pieceResources?: PieceResources;
   private disposables: (() => void)[] = [];
   private frameId = 0;
   private flip?: { from: number; to: number; start: number };
@@ -196,27 +261,65 @@ export class BoardScene {
     // Highlight overlays share geometry and materials; meshes are rebuilt per update.
     const primary = cssColor(container, "--color-primary", FALLBACK.primary);
     const destructive = cssColor(container, "--color-destructive", FALLBACK.destructive);
-    const flat = (opacity: number, color: Color) =>
+    const dark = cssColor(container, "--color-background", FALLBACK.background);
+    const flat = (color: Color, opacity: number) =>
       this.trackMat(
-        new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
+        new MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          side: DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -4,
+        }),
       );
     const checkTex = radialTexture(destructive);
-    this.overlay = {
-      square: this.track(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
-      dot: this.track(new CircleGeometry(0.15, 32).rotateX(-Math.PI / 2)),
-      ring: this.track(new RingGeometry(0.38, 0.47, 48).rotateX(-Math.PI / 2)),
-      selected: flat(0.45, primary),
-      last: flat(0.22, primary),
-      target: flat(0.65, primary),
-      check: this.trackMat(
-        new MeshBasicMaterial({ map: checkTex, transparent: true, depthWrite: false }),
-      ),
-    };
     this.disposables.push(() => checkTex.dispose());
+    const checkMat = flat(new Color(1, 1, 1), 1); // white: the texture carries the colour
+    checkMat.map = checkTex;
+    const square = this.track(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+    const edge = this.track(squareBand(MARK.edgeOuter, MARK.edgeInner));
+    const r = MARK.dotRadius;
+    const op = MARK.opacity;
+    this.marks = {
+      selectedFill: { geo: square, mat: flat(primary, op.selectedFill), layer: LAYER.selected },
+      selectedEdge: { geo: edge, mat: flat(primary, op.selectedEdge), layer: LAYER.selected },
+      lastFill: { geo: square, mat: flat(primary, op.lastFill), layer: LAYER.last },
+      lastEdge: { geo: edge, mat: flat(primary, op.lastEdge), layer: LAYER.last },
+      check: { geo: square, mat: checkMat, layer: LAYER.check },
+      checkEdge: { geo: edge, mat: flat(destructive, op.checkEdge), layer: LAYER.check },
+      dot: {
+        geo: this.track(new CircleGeometry(r, 40).rotateX(-Math.PI / 2)),
+        mat: flat(primary, op.target),
+        layer: LAYER.target,
+      },
+      dotOutline: {
+        geo: this.track(new RingGeometry(r - 0.005, r + MARK.dotOutline, 40).rotateX(-Math.PI / 2)),
+        mat: flat(dark, op.outline),
+        layer: LAYER.outline,
+      },
+      ring: {
+        geo: this.track(new RingGeometry(MARK.ringInner, MARK.ringOuter, 56).rotateX(-Math.PI / 2)),
+        mat: flat(primary, op.target),
+        layer: LAYER.target,
+      },
+      ringOutline: {
+        geo: this.track(
+          new RingGeometry(MARK.ringInner - 0.025, MARK.ringOuter + 0.025, 56).rotateX(
+            -Math.PI / 2,
+          ),
+        ),
+        mat: flat(dark, op.outline),
+        layer: LAYER.outline,
+      },
+    };
     this.scene.add(this.highlightGroup);
-    this.hoverMesh = new Mesh(this.overlay.square, flat(0.12, primary));
+    this.hoverMesh = new Mesh(square, flat(primary, op.hover));
     this.hoverMesh.visible = false;
-    this.hoverMesh.position.y = LAYER_Y.hover;
+    this.hoverMesh.position.y = LAYER.hover.y;
+    this.hoverMesh.renderOrder = LAYER.hover.order;
     this.scene.add(this.hoverMesh);
 
     this.pieces = new PieceLayer(!this.reducedMotion);
@@ -270,9 +373,27 @@ export class BoardScene {
     this.requestRender();
   }
 
-  setTemplates(templates: Templates) {
-    this.pieces.setTemplates(templates);
+  /** Takes ownership of a piece set's resources and releases the previous set's. */
+  setTemplates(set: PieceSet) {
+    this.pieces.setTemplates(set.templates);
+    this.releasePieceResources();
+    this.pieceResources = set.resources;
     this.requestRender();
+  }
+
+  /**
+   * Material clones are ours, so they are disposed. Geometry and textures are shared with the
+   * cached GLB: dispose() there only frees this renderer's GPU copies and removes the dispose
+   * listeners three registered on them (which would otherwise keep this renderer alive). Another
+   * renderer still using them simply uploads them again.
+   */
+  private releasePieceResources() {
+    const r = this.pieceResources;
+    if (!r) return;
+    for (const m of r.materials) m.dispose();
+    for (const g of r.geometries) g.dispose();
+    for (const t of r.textures) t.dispose();
+    this.pieceResources = undefined;
   }
 
   setPieces(pieces: ReadonlyMap<Square, PieceCode>) {
@@ -282,18 +403,22 @@ export class BoardScene {
 
   setHighlights(h: Highlights) {
     this.highlightGroup.clear();
-    const o = this.overlay;
-    const put = (sq: Square, geo: BufferGeometry, mat: Material, y: number) => {
-      const m = new Mesh(geo, mat);
+    const k = this.marks;
+    const put = (sq: Square, ...marks: Mark[]) => {
       const { x, z } = squareToWorld(sq);
-      m.position.set(x, y, z);
-      this.highlightGroup.add(m);
+      for (const { geo, mat, layer } of marks) {
+        const m = new Mesh(geo, mat);
+        m.position.set(x, layer.y, z);
+        m.renderOrder = layer.order;
+        this.highlightGroup.add(m);
+      }
     };
-    if (h.lastMove) for (const sq of h.lastMove) put(sq, o.square, o.last, LAYER_Y.last);
-    if (h.selected) put(h.selected, o.square, o.selected, LAYER_Y.selected);
-    if (h.checkSquare) put(h.checkSquare, o.square, o.check, LAYER_Y.check);
+    if (h.lastMove) for (const sq of h.lastMove) put(sq, k.lastFill, k.lastEdge);
+    if (h.selected) put(h.selected, k.selectedFill, k.selectedEdge);
+    if (h.checkSquare) put(h.checkSquare, k.check, k.checkEdge);
     for (const sq of h.legalTargets) {
-      put(sq, h.occupied.has(sq) ? o.ring : o.dot, o.target, LAYER_Y.target);
+      if (h.occupied.has(sq)) put(sq, k.ringOutline, k.ring);
+      else put(sq, k.dotOutline, k.dot);
     }
     this.requestRender();
   }
@@ -302,7 +427,7 @@ export class BoardScene {
     const visible = sq !== undefined;
     if (visible) {
       const { x, z } = squareToWorld(sq);
-      this.hoverMesh.position.set(x, LAYER_Y.hover, z);
+      this.hoverMesh.position.set(x, LAYER.hover.y, z);
     }
     if (visible || this.hoverMesh.visible) {
       this.hoverMesh.visible = visible;
@@ -400,6 +525,7 @@ export class BoardScene {
     this.controls.removeEventListener("change", this.requestRender);
     this.controls.dispose();
     this.pieces.dispose();
+    this.releasePieceResources();
     this.highlightGroup.clear();
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();

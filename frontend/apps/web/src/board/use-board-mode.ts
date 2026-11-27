@@ -14,7 +14,14 @@ export function hasWebGL(): boolean {
     // jsdom has neither WebGL nor a usable canvas; bail out before it logs "not implemented".
     if (typeof window !== "undefined" && typeof window.WebGLRenderingContext !== "undefined") {
       const canvas = document.createElement("canvas");
-      webglCache = !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      webglCache = !!gl;
+      try {
+        // Give the probe context back right away; browsers cap live WebGL contexts.
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      } catch {
+        // Releasing is best effort; the probe result stands.
+      }
     }
   } catch {
     webglCache = false;

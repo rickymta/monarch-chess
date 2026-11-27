@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { isClick, type PointerSample } from "./three/geometry";
-import { BLACK_CODES, buildTemplates, loadModel, WHITE_CODES } from "./three/pieces";
+import { BLACK_CODES, buildTemplates, loadModel, mergeSets, WHITE_CODES } from "./three/pieces";
 import { BoardScene } from "./three/scene";
 import type { BoardViewProps } from "./types";
 
@@ -43,14 +43,26 @@ export default function Board3D(props: BoardViewProps) {
       const { interactive, onSquareClick } = latest.current;
       if (sq && interactive) onSquareClick(sq);
     };
+    // Hover raycasts at most once per animation frame, using the latest pointer position.
+    let hoverAt: { x: number; y: number } | undefined;
+    let hoverFrame = 0;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || e.buttons !== 0 || !latest.current.interactive) {
+        hoverAt = undefined;
         s.setHover(undefined);
         return;
       }
-      s.setHover(s.pick(e.clientX, e.clientY));
+      hoverAt = { x: e.clientX, y: e.clientY };
+      if (hoverFrame) return;
+      hoverFrame = requestAnimationFrame(() => {
+        hoverFrame = 0;
+        if (hoverAt) s.setHover(s.pick(hoverAt.x, hoverAt.y));
+      });
     };
-    const onLeave = () => s.setHover(undefined);
+    const onLeave = () => {
+      hoverAt = undefined;
+      s.setHover(undefined);
+    };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointermove", onMove);
@@ -62,6 +74,7 @@ export default function Board3D(props: BoardViewProps) {
     s.resize(box.clientWidth, box.clientHeight);
     setScene(s);
     return () => {
+      cancelAnimationFrame(hoverFrame);
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
@@ -86,12 +99,13 @@ export default function Board3D(props: BoardViewProps) {
     Promise.all([loadModel(white.url), loadModel(black.url)])
       .then(([w, b]) => {
         if (!alive) return;
-        const templates = {
-          ...buildTemplates(w, white.nodes, WHITE_CODES),
-          ...buildTemplates(b, black.nodes, BLACK_CODES),
-        };
-        if (Object.keys(templates).length === 0) throw new Error("no piece nodes");
-        scene.setTemplates(templates);
+        const set = mergeSets(
+          buildTemplates(w, white.nodes, WHITE_CODES),
+          buildTemplates(b, black.nodes, BLACK_CODES),
+        );
+        // A set missing any piece would leave invisible pieces; treat it as a load failure.
+        if (set.missing.length > 0) throw new Error(`missing piece nodes: ${set.missing.join()}`);
+        scene.setTemplates(set);
         setLoad("ready");
       })
       .catch(() => {
@@ -129,15 +143,14 @@ export default function Board3D(props: BoardViewProps) {
   const failed = load === "error" || manifestError;
   return (
     <div
-      ref={boxRef}
-      role="img"
-      aria-label="Bàn cờ 3D"
       className="relative mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] overflow-hidden rounded-md md:w-[min(100%,max(12rem,calc(100dvh-14rem)))]"
       style={{
         background:
           "radial-gradient(circle at 50% 40%, var(--color-card) 0%, var(--color-background) 75%)",
       }}
     >
+      {/* The canvas goes in here; status messages are siblings so screen readers announce them. */}
+      <div ref={boxRef} role="img" aria-label="Bàn cờ 3D" className="absolute inset-0" />
       {failed ? (
         <p
           role="alert"
@@ -148,7 +161,7 @@ export default function Board3D(props: BoardViewProps) {
       ) : load === "loading" ? (
         <p
           role="status"
-          className="absolute inset-x-0 bottom-3 text-center text-xs text-muted-foreground"
+          className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-xs text-muted-foreground"
         >
           Đang tải quân cờ 3D…
         </p>

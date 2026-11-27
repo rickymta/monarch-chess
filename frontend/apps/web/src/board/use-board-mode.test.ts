@@ -16,10 +16,12 @@ function stubViewport(wide: boolean) {
 }
 
 function stubWebGL() {
+  const loseContext = vi.fn();
   vi.stubGlobal("WebGLRenderingContext", class {});
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-    (() => ({})) as unknown as HTMLCanvasElement["getContext"],
-  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => ({
+    getExtension: (name: string) => (name === "WEBGL_lose_context" ? { loseContext } : null),
+  })) as unknown as HTMLCanvasElement["getContext"]);
+  return { loseContext };
 }
 
 /** Fresh module per test: WebGL detection is cached once per page. */
@@ -43,6 +45,15 @@ describe("useBoardMode", () => {
     const { result } = renderHook(() => useBoardMode());
     expect(result.current.webgl).toBe(true);
     expect(result.current.mode).toBe("3d");
+  });
+
+  it("releases the probe context after detecting WebGL", async () => {
+    stubViewport(true);
+    const { loseContext } = stubWebGL();
+    const useBoardMode = await load();
+    const { result } = renderHook(() => useBoardMode());
+    expect(result.current.webgl).toBe(true);
+    expect(loseContext).toHaveBeenCalledTimes(1);
   });
 
   it("defaults to 2d on a narrow viewport", async () => {

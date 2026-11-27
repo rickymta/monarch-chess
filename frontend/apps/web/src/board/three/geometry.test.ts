@@ -1,7 +1,7 @@
 import type { Square } from "chess.js";
 import { describe, expect, it } from "vitest";
 import type { PieceCode } from "@/catalog/types";
-import { diffPieces, fitScale, isClick, squareToWorld, worldToSquare } from "./geometry";
+import { diffPieces, fitScale, isClick, setScale, squareToWorld, worldToSquare } from "./geometry";
 
 describe("squareToWorld / worldToSquare", () => {
   it("places a1 at the white-side corner and h8 opposite", () => {
@@ -58,6 +58,28 @@ describe("fitScale", () => {
       max: { x: -Infinity, y: -Infinity, z: -Infinity },
     });
     expect(r).toEqual({ scale: 1, yOffset: 0 });
+  });
+});
+
+describe("setScale", () => {
+  const box = (w: number, d: number) => ({
+    min: { x: -w / 2, y: 0, z: -d / 2 },
+    max: { x: w / 2, y: 1, z: d / 2 },
+  });
+  it("fits the widest node of the set into 0.8 of a square", () => {
+    expect(setScale([box(0.4, 0.4), box(1, 0.5), box(0.5, 0.6)])).toBeCloseTo(0.8);
+  });
+  it("never upscales above 1.25", () => {
+    expect(setScale([box(0.3, 0.3), box(0.44, 0.4)])).toBe(1.25);
+  });
+  it("ignores empty boxes and falls back to 1 when nothing is measurable", () => {
+    const empty = {
+      min: { x: Infinity, y: Infinity, z: Infinity },
+      max: { x: -Infinity, y: -Infinity, z: -Infinity },
+    };
+    expect(setScale([empty, box(1.6, 1)])).toBeCloseTo(0.5);
+    expect(setScale([empty])).toBe(1);
+    expect(setScale([])).toBe(1);
   });
 });
 
