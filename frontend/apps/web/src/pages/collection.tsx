@@ -1,3 +1,5 @@
+import { ChevronDown } from "lucide-react";
+import { useRef, useState } from "react";
 import { useQuery } from "@connectrpc/connect-query";
 import { ShopService, type CatalogItem } from "@monarch/api";
 import { useLocalBoardMode } from "@/board/use-board-mode";
@@ -7,11 +9,36 @@ import { LoadoutPreview } from "@/catalog/loadout-preview";
 import { FIELD, useEquip } from "@/catalog/use-equip";
 import { itemsOfKind, KIND_TABS } from "@/catalog/use-catalog";
 import { Card, CardTitle } from "@/components/ui/card";
+import type { Loadout } from "@monarch/api";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/shop/use-media-query";
+import { useWheelGuard, ZoomHint } from "@/shop/wheel-guard";
+
+/** Board preview of the loadout in use; plain wheel scrolls the page, Ctrl/Cmd+wheel zooms. */
+function PreviewPanel({
+  loadout,
+  mode,
+}: {
+  loadout: Loadout;
+  mode: ReturnType<typeof useLocalBoardMode>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { hint } = useWheelGuard(ref);
+  // The guard binds only while the board is 3D; in 2D the wheel is left alone.
+  const is3d = mode.mode === "3d";
+  return (
+    <div ref={is3d ? ref : undefined} className="relative">
+      <LoadoutPreview loadout={loadout} {...mode} />
+      {is3d ? <ZoomHint show={hint} /> : null}
+    </div>
+  );
+}
 
 export function CollectionPage() {
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const [previewOpen, setPreviewOpen] = useState(false);
   const { me } = useMe();
   const catalog = useQuery(ShopService.method.listCatalog, {});
   const loadout = me?.loadout;
@@ -31,10 +58,35 @@ export function CollectionPage() {
     <div className="space-y-4">
       <h1 className="font-heading text-xl text-primary">Bộ sưu tập</h1>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]">
-        <Card className="self-start">
-          <CardTitle>Xem trước</CardTitle>
-          {loadout ? <LoadoutPreview loadout={loadout} {...previewMode} /> : null}
-        </Card>
+        {desktop ? (
+          <Card className="self-start lg:sticky lg:top-20">
+            <CardTitle>Xem trước</CardTitle>
+            {loadout ? <PreviewPanel loadout={loadout} mode={previewMode} /> : null}
+          </Card>
+        ) : loadout ? (
+          <Card className="self-start">
+            <button
+              type="button"
+              aria-expanded={previewOpen}
+              onClick={() => setPreviewOpen((o) => !o)}
+              className="flex w-full items-center justify-between gap-2 text-left font-heading text-base text-primary focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Xem trước bộ đang dùng
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-5 transition-transform motion-reduce:transition-none",
+                  previewOpen && "rotate-180",
+                )}
+              />
+            </button>
+            {previewOpen ? (
+              <div className="mt-3">
+                <PreviewPanel loadout={loadout} mode={previewMode} />
+              </div>
+            ) : null}
+          </Card>
+        ) : null}
         <div className="space-y-5">
           {catalog.isError ? (
             <p role="alert" className="text-sm text-destructive">

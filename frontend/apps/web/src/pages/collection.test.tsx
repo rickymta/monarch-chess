@@ -146,3 +146,40 @@ it("keeps the stored 2D/3D preference when choosing items", async () => {
   expect(screen.getByRole("button", { name: /Quân Gốc/ })).toBeInTheDocument();
   expect(screen.getByText("Bộ Gỗ")).toHaveAttribute("title", "Bộ Gỗ");
 });
+
+it("on mobile the preview is a collapsed toggle that mounts the board only when open", async () => {
+  renderApp(
+    "/bo-suu-tap",
+    createRouterTransport(({ service }) => {
+      service(AccountService, { getMe: () => ({ me }) } as never);
+      service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+      service(ShopService, { listCatalog: () => ({ items }) } as never);
+    }),
+  );
+  const toggle = await screen.findByRole("button", { name: "Xem trước bộ đang dùng" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("grid", { name: "Bàn cờ" })).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(await screen.findByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(screen.queryByRole("grid", { name: "Bàn cờ" })).toBeNull();
+});
+
+it("does not guard the wheel or show the zoom hint while the preview is 2D", async () => {
+  renderApp(
+    "/bo-suu-tap",
+    createRouterTransport(({ service }) => {
+      service(AccountService, { getMe: () => ({ me }) } as never);
+      service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+      service(ShopService, { listCatalog: () => ({ items }) } as never);
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Xem trước bộ đang dùng" }));
+  const grid = await screen.findByRole("grid", { name: "Bàn cờ" });
+  const seen = vi.fn();
+  grid.addEventListener("wheel", seen);
+  fireEvent.wheel(grid, { deltaY: 100 });
+  expect(seen).toHaveBeenCalled();
+  expect(screen.queryByText(/Giữ Ctrl/)).toBeNull();
+});
