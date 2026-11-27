@@ -162,7 +162,7 @@ func (w *Worker) reverse(ctx context.Context, q *store.Queries, gameID pgtype.UU
 		}
 		points := max(0, int(row.Points)-int(c.Delta)) // no tier floor when reversing
 		peak, err := q.MaxLiveRankPoints(ctx, store.MaxLiveRankPointsParams{
-			Fallback: row.StartPoints, SeasonID: c.SeasonID, UserID: c.UserID, Category: c.Category,
+			Fallback: row.StartPoints, Points: int32(points), SeasonID: c.SeasonID, UserID: c.UserID, Category: c.Category,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("peak points: %w", err)

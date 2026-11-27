@@ -662,12 +662,13 @@ func (q *Queries) MarkProgressionProcessed(ctx context.Context, arg MarkProgress
 }
 
 const maxLiveRankPoints = `-- name: MaxLiveRankPoints :one
-SELECT COALESCE(max(points_after), $1::int)::int AS peak FROM rank_changes
-WHERE season_id = $2 AND user_id = $3 AND category = $4 AND annulled_at IS NULL
+SELECT GREATEST($1::int, $2::int, COALESCE(max(points_after), $1::int))::int AS peak FROM rank_changes
+WHERE season_id = $3 AND user_id = $4 AND category = $5 AND annulled_at IS NULL
 `
 
 type MaxLiveRankPointsParams struct {
 	Fallback int32
+	Points   int32
 	SeasonID string
 	UserID   pgtype.UUID
 	Category string
@@ -676,6 +677,7 @@ type MaxLiveRankPointsParams struct {
 func (q *Queries) MaxLiveRankPoints(ctx context.Context, arg MaxLiveRankPointsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, maxLiveRankPoints,
 		arg.Fallback,
+		arg.Points,
 		arg.SeasonID,
 		arg.UserID,
 		arg.Category,
@@ -729,7 +731,7 @@ func (q *Queries) SubUserXP(ctx context.Context, arg SubUserXPParams) (int64, er
 
 const sumUserXPSince = `-- name: SumUserXPSince :one
 SELECT COALESCE(sum(xp), 0)::bigint AS total FROM xp_awards
-WHERE user_id = $1 AND annulled_at IS NULL AND created_at >= $2
+WHERE user_id = $1 AND created_at >= $2
 `
 
 type SumUserXPSinceParams struct {

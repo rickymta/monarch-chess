@@ -30,7 +30,7 @@ FOR UPDATE SKIP LOCKED;
 
 -- name: SumUserXPSince :one
 SELECT COALESCE(sum(xp), 0)::bigint AS total FROM xp_awards
-WHERE user_id = @user_id AND annulled_at IS NULL AND created_at >= @since;
+WHERE user_id = @user_id AND created_at >= @since;
 
 -- name: InsertXPAward :execrows
 INSERT INTO xp_awards (game_id, user_id, xp, created_at)
@@ -127,7 +127,7 @@ SELECT * FROM rank_changes WHERE game_id = @game_id AND annulled_at IS NULL ORDE
 UPDATE rank_changes SET annulled_at = @now WHERE game_id = @game_id AND user_id = @user_id;
 
 -- name: MaxLiveRankPoints :one
-SELECT COALESCE(max(points_after), @fallback::int)::int AS peak FROM rank_changes
+SELECT GREATEST(@fallback::int, @points::int, COALESCE(max(points_after), @fallback::int))::int AS peak FROM rank_changes
 WHERE season_id = @season_id AND user_id = @user_id AND category = @category AND annulled_at IS NULL;
 
 -- name: ReverseSeasonRank :exec

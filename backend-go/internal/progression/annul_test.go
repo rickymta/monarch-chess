@@ -154,7 +154,7 @@ func TestAnnulInClosedSeasonRevokesSeasonReward(t *testing.T) {
 
 	f.annulGame(t, id)
 	f.tick(t)
-	if p, pk, _, g := f.rankRow(t, b); p != 280 || pk != 0 || g != 9 {
+	if p, pk, _, g := f.rankRow(t, b); p != 280 || pk != 280 || g != 9 {
 		t.Fatalf("after: points=%d peak=%d games=%d", p, pk, g)
 	}
 	if n := owned(t, f, b, ma); n != 0 {
@@ -231,5 +231,47 @@ func TestAnnulIdempotent(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM progression_outbox WHERE game_id = $1 AND processed_at IS NULL`, id); n != 0 {
 		t.Fatal("annul row unprocessed")
+	}
+}
+
+func TestAnnulLossKeepsSeasonReward(t *testing.T) {
+	f := start(t)
+	ma, _, _ := f.rewardItems(t)
+	w, b := f.players(t, true)
+	f.seedRankGames(t, w, "blitz", 350, 10)
+	id := playMate(t, w, b, true) // w loses: 350 -> 335, games 11
+	f.tick(t)
+	f.pastNovember()
+	if !f.rollover(t) {
+		t.Fatal("expected rollover")
+	}
+	if n := owned(t, f, w, ma); n != 1 {
+		t.Fatalf("season grant = %d", n)
+	}
+	f.annulGame(t, id)
+	f.tick(t)
+	if p, pk, _, g := f.rankRow(t, w); p != 350 || pk != 350 || g != 10 {
+		t.Fatalf("after: points=%d peak=%d games=%d", p, pk, g)
+	}
+	if n := owned(t, f, w, ma); n != 1 {
+		t.Fatalf("season grant revoked by annulling a loss: %d", n)
+	}
+}
+
+func TestAnnulKeepsDailyXPCapConsumed(t *testing.T) {
+	f := start(t)
+	f.setting(t, "daily_xp_cap", "50")
+	w, b := f.players(t, false)
+	g1 := playMate(t, w, b, false)
+	f.tick(t)
+	f.annulGame(t, g1)
+	f.tick(t)
+	if f.xpOf(t, b) != 0 {
+		t.Fatalf("xp after annul = %d", f.xpOf(t, b))
+	}
+	playMate(t, w, b, false)
+	f.tick(t)
+	if got := f.xpOf(t, b); got != 20 {
+		t.Fatalf("xp = %d, want 20 (annulled XP still counts toward the cap)", got)
 	}
 }
