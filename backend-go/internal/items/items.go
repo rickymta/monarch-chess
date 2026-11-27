@@ -20,6 +20,9 @@ const (
 	KindPieces3D = "pieces3d"
 	KindPieces2D = "pieces2d"
 	KindBoard    = "boards"
+	// KindChatFrame and KindNameplate are the chat cosmetics.
+	KindChatFrame = "chat_frame"
+	KindNameplate = "nameplate"
 )
 
 // KindToProto maps a DB kind to the proto enum (UNSPECIFIED when unknown).
@@ -31,6 +34,10 @@ func KindToProto(kind string) monarchv1.CatalogKind {
 		return monarchv1.CatalogKind_CATALOG_KIND_PIECES_2D
 	case KindBoard:
 		return monarchv1.CatalogKind_CATALOG_KIND_BOARD
+	case KindChatFrame:
+		return monarchv1.CatalogKind_CATALOG_KIND_CHAT_FRAME
+	case KindNameplate:
+		return monarchv1.CatalogKind_CATALOG_KIND_NAMEPLATE
 	}
 	return monarchv1.CatalogKind_CATALOG_KIND_UNSPECIFIED
 }
@@ -44,6 +51,10 @@ func KindFromProto(k monarchv1.CatalogKind) (string, bool) {
 		return KindPieces2D, true
 	case monarchv1.CatalogKind_CATALOG_KIND_BOARD:
 		return KindBoard, true
+	case monarchv1.CatalogKind_CATALOG_KIND_CHAT_FRAME:
+		return KindChatFrame, true
+	case monarchv1.CatalogKind_CATALOG_KIND_NAMEPLATE:
+		return KindNameplate, true
 	}
 	return "", false
 }

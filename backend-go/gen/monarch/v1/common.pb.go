@@ -811,10 +811,14 @@ func (x *AvatarAppearance) GetSkinColor() string {
 }
 
 type Loadout struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Pieces_3D     string                 `protobuf:"bytes,1,opt,name=pieces_3d,json=pieces3d,proto3" json:"pieces_3d,omitempty"`
-	Pieces_2D     string                 `protobuf:"bytes,2,opt,name=pieces_2d,json=pieces2d,proto3" json:"pieces_2d,omitempty"`
-	Board         string                 `protobuf:"bytes,3,opt,name=board,proto3" json:"board,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Pieces_3D string                 `protobuf:"bytes,1,opt,name=pieces_3d,json=pieces3d,proto3" json:"pieces_3d,omitempty"`
+	Pieces_2D string                 `protobuf:"bytes,2,opt,name=pieces_2d,json=pieces2d,proto3" json:"pieces_2d,omitempty"`
+	Board     string                 `protobuf:"bytes,3,opt,name=board,proto3" json:"board,omitempty"`
+	// Chat frame and nameplate (catalog kinds CHAT_FRAME / NAMEPLATE). Empty
+	// means the default; SetLoadout resets an empty slot.
+	ChatFrame     string `protobuf:"bytes,4,opt,name=chat_frame,json=chatFrame,proto3" json:"chat_frame,omitempty"`
+	Nameplate     string `protobuf:"bytes,5,opt,name=nameplate,proto3" json:"nameplate,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -866,6 +870,20 @@ func (x *Loadout) GetPieces_2D() string {
 func (x *Loadout) GetBoard() string {
 	if x != nil {
 		return x.Board
+	}
+	return ""
+}
+
+func (x *Loadout) GetChatFrame() string {
+	if x != nil {
+		return x.ChatFrame
+	}
+	return ""
+}
+
+func (x *Loadout) GetNameplate() string {
+	if x != nil {
+		return x.Nameplate
 	}
 	return ""
 }
@@ -1669,11 +1687,14 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"hair_color\x18\x05 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\thairColor\x124\n" +
 	"\n" +
-	"skin_color\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\tskinColor\"t\n" +
+	"skin_color\x18\x06 \x01(\tB\x15\xbaH\x12r\x102\x0e^#[0-9a-f]{6}$R\tskinColor\"\xc3\x01\n" +
 	"\aLoadout\x12$\n" +
 	"\tpieces_3d\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces3d\x12$\n" +
 	"\tpieces_2d\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\bpieces2d\x12\x1d\n" +
-	"\x05board\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\x05board\"\xc3\x01\n" +
+	"\x05board\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\x05board\x12&\n" +
+	"\n" +
+	"chat_frame\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18@R\tchatFrame\x12%\n" +
+	"\tnameplate\x18\x05 \x01(\tB\a\xbaH\x04r\x02\x18@R\tnameplate\"\xc3\x01\n" +
 	"\vGameLoadout\x12&\n" +
 	"\x0fwhite_pieces_3d\x18\x01 \x01(\tR\rwhitePieces3d\x12&\n" +
 	"\x0fwhite_pieces_2d\x18\x02 \x01(\tR\rwhitePieces2d\x12&\n" +

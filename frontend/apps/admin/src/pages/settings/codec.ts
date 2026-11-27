@@ -121,3 +121,31 @@ export function encodeSeasonRewards(r: SeasonRewards): JsonValue {
   for (const [tier] of SEASON_TIERS) if (r[tier]) out[tier] = r[tier];
   return out;
 }
+
+/** Banned words as one word per line. */
+export function decodeBannedWords(v: JsonValue | undefined): string {
+  return asArray(v)
+    .filter((w): w is string => typeof w === "string")
+    .join("\n");
+}
+
+/** Trims every line, drops blanks and duplicates (first occurrence wins). */
+export function encodeBannedWords(text: string): string[] {
+  const seen = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const w = line.trim();
+    if (w) seen.add(w);
+  }
+  return [...seen];
+}
+
+export const MAX_BANNED_WORDS = 500;
+export const MAX_BANNED_WORD_LENGTH = 40;
+
+/** Mirrors the backend: at most 500 words of 1-40 characters. */
+export function bannedWordsError(words: string[]): string | undefined {
+  if (words.length > MAX_BANNED_WORDS) return `Tối đa ${MAX_BANNED_WORDS} từ cấm.`;
+  if (words.some((w) => [...w].length > MAX_BANNED_WORD_LENGTH))
+    return `Mỗi từ cấm tối đa ${MAX_BANNED_WORD_LENGTH} ký tự.`;
+  return undefined;
+}

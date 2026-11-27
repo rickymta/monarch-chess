@@ -45,6 +45,11 @@ var Procedures = map[string]principal.Role{
 	monarchv1connect.AdminReportServiceResolveReportProcedure: principal.RoleModerator,
 	monarchv1connect.AdminReportServiceDismissReportProcedure: principal.RoleModerator,
 
+	monarchv1connect.AdminChatServiceListChatMessagesProcedure:  principal.RoleModerator,
+	monarchv1connect.AdminChatServiceDeleteChatMessageProcedure: principal.RoleModerator,
+	monarchv1connect.AdminChatServiceMuteUserProcedure:          principal.RoleModerator,
+	monarchv1connect.AdminChatServiceUnmuteUserProcedure:        principal.RoleModerator,
+
 	monarchv1connect.AdminCatalogServiceListItemsProcedure:     principal.RoleAdmin,
 	monarchv1connect.AdminCatalogServiceUpdateItemProcedure:    principal.RoleAdmin,
 	monarchv1connect.AdminCatalogServiceGetSalesStatsProcedure: principal.RoleAdmin,
@@ -58,18 +63,6 @@ var Procedures = map[string]principal.Role{
 
 	monarchv1connect.AdminProgressionServiceListOutboxProcedure:  principal.RoleAdmin,
 	monarchv1connect.AdminProgressionServiceRetryOutboxProcedure: principal.RoleAdmin,
-}
-
-func rank(r principal.Role) int {
-	switch r {
-	case principal.RoleAdmin:
-		return 3
-	case principal.RoleModerator:
-		return 2
-	case principal.RolePlayer:
-		return 1
-	}
-	return 0
 }
 
 // NewInterceptor enforces Procedures on every /monarch.v1.Admin* RPC and
@@ -94,7 +87,7 @@ func (i *interceptor) authorize(ctx context.Context, spec connect.Spec, peer con
 		return ctx, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
 	min, known := Procedures[spec.Procedure]
-	if !known || rank(p.Role) < rank(min) {
+	if !known || principal.Rank(p.Role) < principal.Rank(min) {
 		return ctx, apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)
 	}
 	return audit.WithIP(ctx, ratelimit.ClientIP(peer.Addr, header, i.trusted)), nil

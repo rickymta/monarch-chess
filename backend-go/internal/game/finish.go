@@ -223,6 +223,11 @@ func (s *Service) announceEnd(ctx context.Context, e ended) {
 	if err := s.d.Bus.UnwatchTopic(ctx, realtime.GameTopic(gid)); err != nil {
 		s.d.Log.Error("unwatch game topic", "err", err, "game", gid)
 	}
+	// Spectators stop receiving the game chat too; the players keep it for the
+	// post-game window.
+	if err := s.d.Bus.UnwatchTopicExcept(ctx, realtime.ChatTopic("game:"+gid.String()), uuidOf(g.WhiteID), uuidOf(g.BlackID)); err != nil {
+		s.d.Log.Error("unwatch game chat topic", "err", err, "game", gid)
+	}
 	for _, id := range []uuid.UUID{uuidOf(g.WhiteID), uuidOf(g.BlackID)} {
 		if id == uuid.Nil {
 			continue

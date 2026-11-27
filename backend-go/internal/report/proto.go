@@ -46,6 +46,10 @@ func ReportProto(r store.Report, names map[pgtype.UUID]*monarchv1.UserSummary) *
 		HandledBy: names[r.HandledBy],
 		Note:      r.Note,
 	}
+	if r.ChatMessageID.Valid {
+		out.ChatMessageId = uuid.UUID(r.ChatMessageID.Bytes).String()
+	}
+	out.ChatBody = r.ChatBody.String
 	if r.GameID.Valid {
 		out.GameId = uuid.UUID(r.GameID.Bytes).String()
 	}

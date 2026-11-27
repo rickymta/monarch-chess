@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/errors";
 import { GameTab, MatchmakingTab, PointsTab, ProgressionTab } from "./number-tabs";
+import { ChatTab } from "./chat-tab";
 import { LevelRewardsTab, SeasonRewardsTab } from "./reward-tabs";
 import { SystemTab } from "./system-tab";
 
@@ -17,6 +18,7 @@ const TABS = [
   { value: "progression", label: "Tiến trình" },
   { value: "level", label: "Thưởng level" },
   { value: "season", label: "Thưởng mùa" },
+  { value: "chat", label: "Chat" },
   { value: "system", label: "Hệ thống" },
 ] as const;
 
@@ -41,6 +43,7 @@ export function SettingsPage() {
   else if (tab === "points") body = <PointsTab values={values} />;
   else if (tab === "matchmaking") body = <MatchmakingTab values={values} />;
   else if (tab === "progression") body = <ProgressionTab values={values} />;
+  else if (tab === "chat") body = <ChatTab values={values} />;
   else if (tab === "level") body = <LevelRewardsTab values={values} />;
   else body = <SeasonRewardsTab values={values} />;
 

@@ -1583,3 +1583,36 @@ func TestAdminSocketIsNotPlayerPresence(t *testing.T) {
 		t.Fatal("DisconnectUser did not close the admin socket")
 	}
 }
+
+// Chat channels have their own cap and never take a spectator slot.
+func TestChatWatchCapIsSeparateFromGames(t *testing.T) {
+	env := testenv.New(t)
+	a := newInstance(t, env, nil)
+	c, id := a.connectGuest(t)
+	ctx := context.Background()
+	chats := []string{realtime.ChatTopic("global"), realtime.ChatTopic("game:" + uuid.NewString()), realtime.ChatTopic("game:" + uuid.NewString())}
+	games := make([]string, realtime.MaxWatchedPerConn)
+	for _, tp := range chats {
+		if err := a.bus.WatchConn(ctx, id, uuid.Nil, tp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range games {
+		games[i] = realtime.GameTopic(uuid.New())
+		if err := a.bus.WatchConn(ctx, id, uuid.Nil, games[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tp := range append(append([]string{}, chats[:realtime.MaxChatPerConn]...), games...) {
+		if !publishUntil(t, a.bus, c, tp, "x", 2*time.Second) {
+			t.Fatalf("no event on watched %s", tp)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		_ = a.bus.Publish(ctx, chats[2], pointsEvent("over cap"))
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ev, ok := received(c, 500*time.Millisecond); ok && ev.Topic == chats[2] {
+		t.Fatalf("third chat watch delivered: %v", ev)
+	}
+}

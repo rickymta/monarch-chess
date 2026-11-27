@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useMe } from "@/lib/auth";
 import { useMaintenance } from "@/system/system-status";
+import { LobbyChat } from "./chat/lobby-chat";
 import { ZonePanelFrame } from "./zone-panel-frame";
 import { LOBBY_ZONES, validateLobbySearch, type ZoneId } from "./zones";
 import { loadHall } from "./hall-loader";
@@ -105,7 +106,7 @@ export function LobbyPage() {
   }, [fallback, khu]);
 
   return (
-    <div className="space-y-4">
+    <div className={fallback ? "space-y-4 pb-80" : "space-y-4"}>
       {me?.activeGameId ? (
         <Card className="flex items-center justify-between gap-3 border-primary">
           <span className="font-semibold">Bạn đang có ván dở</span>
@@ -162,6 +163,7 @@ export function LobbyPage() {
           </Suspense>
         </HallBoundary>
       )}
+      <LobbyChat />
     </div>
   );
 }

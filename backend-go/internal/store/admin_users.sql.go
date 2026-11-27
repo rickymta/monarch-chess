@@ -107,7 +107,7 @@ func (q *Queries) AdminListRatingsByUsers(ctx context.Context, ids []pgtype.UUID
 }
 
 const adminListReportsAgainst = `-- name: AdminListReportsAgainst :many
-SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note FROM reports WHERE target_id = $1
+SELECT id, reporter_id, target_id, game_id, reason, details, status, created_at, handled_at, handled_by, note, chat_message_id, chat_body FROM reports WHERE target_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT 20
 `
@@ -133,6 +133,8 @@ func (q *Queries) AdminListReportsAgainst(ctx context.Context, userID pgtype.UUI
 			&i.HandledAt,
 			&i.HandledBy,
 			&i.Note,
+			&i.ChatMessageID,
+			&i.ChatBody,
 		); err != nil {
 			return nil, err
 		}
@@ -217,7 +219,7 @@ func (q *Queries) AdminListUserSessions(ctx context.Context, userID pgtype.UUID)
 }
 
 const adminListUsers = `-- name: AdminListUsers :many
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance FROM users
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at, avatar_appearance, loadout_chat_frame, loadout_nameplate FROM users
 WHERE ($1::uuid IS NULL OR id = $1::uuid)
   AND ($2::text IS NULL
        OR email ILIKE $2::text
@@ -278,6 +280,8 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 			&i.Xp,
 			&i.DeletedAt,
 			&i.AvatarAppearance,
+			&i.LoadoutChatFrame,
+			&i.LoadoutNameplate,
 		); err != nil {
 			return nil, err
 		}

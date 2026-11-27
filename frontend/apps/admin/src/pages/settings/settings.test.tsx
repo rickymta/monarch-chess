@@ -306,3 +306,28 @@ describe("admin settings", () => {
     expect(calls[0]?.banner).toBe("Sự kiện mới");
   });
 });
+
+describe("chat settings tab", () => {
+  it("shows defaults for missing keys and saves cleaned words with retention", async () => {
+    const calls: UpdateSettingsRequest[] = [];
+    renderAdmin("/admin/settings", setup({ onUpdate: (r) => calls.push(r) }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Chat" }));
+    expect(screen.getByLabelText("Giữ chat sảnh (ngày)")).toHaveValue("30");
+    expect(screen.getByLabelText("Giữ chat trong ván (ngày)")).toHaveValue("180");
+    fireEvent.change(screen.getByLabelText(/Từ cấm/), { target: { value: " xấu \n\nxấu\ntệ" } });
+    fireEvent.change(screen.getByLabelText("Giữ chat sảnh (ngày)"), { target: { value: "14" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận lưu" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(valueOf(calls[0]!, "chat_banned_words")).toEqual(["xấu", "tệ"]);
+    expect(valueOf(calls[0]!, "chat_global_retention_days")).toBe(14);
+    expect(valueOf(calls[0]!, "chat_game_retention_days")).toBe(180);
+  });
+
+  it("blocks save for retention below 1", async () => {
+    renderAdmin("/admin/settings", setup());
+    fireEvent.click(await screen.findByRole("tab", { name: "Chat" }));
+    fireEvent.change(screen.getByLabelText("Giữ chat sảnh (ngày)"), { target: { value: "0" } });
+    expect(screen.getByRole("button", { name: "Lưu" })).toBeDisabled();
+  });
+});

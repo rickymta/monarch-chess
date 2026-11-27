@@ -4,6 +4,7 @@ import { hasWebGL } from "@/board/use-board-mode";
 import { pieceModel, useCatalogManifest } from "@/catalog/assets";
 import { useMe } from "@/lib/auth";
 import { useAvatarLook } from "../avatar";
+import { CharacterOverlay } from "../overlays/character-overlay";
 import { ZoneInterior } from "../scenes/zone-interior";
 import type { InteriorInfo } from "../scenes/scene-switch";
 import { ZONE_ICONS } from "../zone-icons";
@@ -339,7 +340,12 @@ export default function LobbyHall({
           );
         })}
         <div ref={nameRef} className="lobby-hall__name" style={{ visibility: "hidden" }}>
-          {playerName}
+          <CharacterOverlay
+            userId={userId}
+            name={playerName}
+            nameplateId={me?.loadout?.nameplate}
+            chatFrameId={me?.loadout?.chatFrame}
+          />
         </div>
         <HallExtras ref={extrasRef} figures={figures} />
       </div>
