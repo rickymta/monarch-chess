@@ -17,8 +17,11 @@ import { Role } from "@/lib/role";
 import { DashboardPage } from "@/pages/dashboard";
 import { GameDetailPage } from "@/pages/games/game-detail";
 import { GamesPage } from "@/pages/games/games-page";
+import { AuditPage } from "@/pages/audit/audit-page";
 import { LoginPage } from "@/pages/login";
 import { PlaceholderPage } from "@/pages/placeholder";
+import { ProgressionPage } from "@/pages/progression/progression-page";
+import { ReportsPage } from "@/pages/reports/reports-page";
 import { UserDetailPage } from "@/pages/users/user-detail";
 import { UsersPage } from "@/pages/users/users-page";
 
@@ -67,11 +70,11 @@ const routeTree = rootRoute.addChildren([
     page("/users/$id", Role.MODERATOR, <UserDetailPage />),
     page("/games", Role.MODERATOR, <GamesPage />),
     page("/games/$id", Role.MODERATOR, <GameDetailPage />),
-    page("/reports", Role.MODERATOR, <PlaceholderPage title="Báo cáo" />),
+    page("/reports", Role.MODERATOR, <ReportsPage />),
     page("/shop", Role.ADMIN, <PlaceholderPage title="Cửa hàng" />),
     page("/settings", Role.ADMIN, <PlaceholderPage title="Cài đặt" />),
-    page("/audit", Role.ADMIN, <PlaceholderPage title="Audit log" />),
-    page("/progression", Role.ADMIN, <PlaceholderPage title="Outbox tiến trình" />),
+    page("/audit", Role.ADMIN, <AuditPage />),
+    page("/progression", Role.ADMIN, <ProgressionPage />),
   ]),
 ]);
 
