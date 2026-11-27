@@ -106,6 +106,19 @@ func (b *Bus) UnwatchTopic(ctx context.Context, topic string) error {
 	return b.control(ctx, ctlMessage{Kind: ctlUnwatchTopic, Topic: topic})
 }
 
+// UnwatchTopicExcept is UnwatchTopic for a chat topic that its participants
+// keep: connections owned by the users in keep stay subscribed, everyone else
+// loses the topic (and the watch slot).
+func (b *Bus) UnwatchTopicExcept(ctx context.Context, topic string, keep ...uuid.UUID) error {
+	m := ctlMessage{Kind: ctlUnwatchTopic, Topic: topic}
+	for _, id := range keep {
+		if id != uuid.Nil {
+			m.KeepUserIDs = append(m.KeepUserIDs, id.String())
+		}
+	}
+	return b.control(ctx, m)
+}
+
 func watchMessage(kind string, connID, userID uuid.UUID, topic string) ctlMessage {
 	m := ctlMessage{Kind: kind, ConnID: connID.String(), Topic: topic}
 	if userID != uuid.Nil {

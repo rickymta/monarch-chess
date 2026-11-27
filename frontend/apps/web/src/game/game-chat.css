@@ -1,0 +1,7 @@
+.game-chat {
+  --chat-list-height: 12rem;
+}
+/* The expanded room's side column scrolls and is short: keep the chat compact there. */
+.room-expanded .game-chat {
+  --chat-list-height: 8rem;
+}

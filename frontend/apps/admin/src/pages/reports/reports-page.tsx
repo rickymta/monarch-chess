@@ -94,7 +94,20 @@ export function ReportsPage() {
         ),
     },
     { header: "Lý do", cell: ({ row }) => REASON_LABEL[row.original.reason] ?? "—" },
-    { header: "Chi tiết", cell: ({ row }) => row.original.details || "—" },
+    {
+      header: "Chi tiết",
+      cell: ({ row }) =>
+        row.original.chatBody ? (
+          <>
+            {row.original.details || "—"}
+            <blockquote className="mt-1 whitespace-pre-wrap break-words border-l-2 pl-2 text-xs text-muted-foreground">
+              Tin nhắn bị báo cáo: “{row.original.chatBody}”
+            </blockquote>
+          </>
+        ) : (
+          row.original.details || "—"
+        ),
+    },
     {
       header: "Ván",
       cell: ({ row }) =>

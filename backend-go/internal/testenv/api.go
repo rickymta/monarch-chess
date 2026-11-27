@@ -123,6 +123,7 @@ type Guest struct {
 	url         string
 	HTTP        *http.Client
 	Game        monarchv1connect.GameServiceClient
+	Chat        monarchv1connect.ChatServiceClient
 	Leaderboard monarchv1connect.LeaderboardServiceClient
 	Realtime    monarchv1connect.RealtimeServiceClient
 	System      monarchv1connect.SystemServiceClient
@@ -136,6 +137,7 @@ func (a *API) Guest() *Guest {
 	hc := &http.Client{Transport: originRT{}}
 	return &Guest{
 		url: a.URL, HTTP: hc, Game: monarchv1connect.NewGameServiceClient(hc, a.URL),
+		Chat:        monarchv1connect.NewChatServiceClient(hc, a.URL),
 		Leaderboard: monarchv1connect.NewLeaderboardServiceClient(hc, a.URL),
 		Realtime:    monarchv1connect.NewRealtimeServiceClient(hc, a.URL),
 		System:      monarchv1connect.NewSystemServiceClient(hc, a.URL),
@@ -153,6 +155,7 @@ type StaffClients struct {
 	Stats       monarchv1connect.AdminStatsServiceClient
 	Audit       monarchv1connect.AdminAuditServiceClient
 	Progression monarchv1connect.AdminProgressionServiceClient
+	Chat        monarchv1connect.AdminChatServiceClient
 }
 
 func newStaffClients(hc *http.Client, url string) StaffClients {
@@ -165,5 +168,6 @@ func newStaffClients(hc *http.Client, url string) StaffClients {
 		Stats:       monarchv1connect.NewAdminStatsServiceClient(hc, url),
 		Audit:       monarchv1connect.NewAdminAuditServiceClient(hc, url),
 		Progression: monarchv1connect.NewAdminProgressionServiceClient(hc, url),
+		Chat:        monarchv1connect.NewAdminChatServiceClient(hc, url),
 	}
 }

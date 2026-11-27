@@ -36,6 +36,10 @@ var PublicProcedures = map[string]bool{
 	monarchv1connect.GameServiceListLiveGamesProcedure: true,
 	monarchv1connect.GameServiceWatchGameProcedure:     true,
 	monarchv1connect.GameServiceUnwatchGameProcedure:   true,
+	// Guests may read and follow the lobby chat (sending needs a login).
+	monarchv1connect.ChatServiceListMessagesProcedure:       true,
+	monarchv1connect.ChatServiceSubscribeChannelProcedure:   true,
+	monarchv1connect.ChatServiceUnsubscribeChannelProcedure: true,
 }
 
 // NewInterceptor authenticates requests via the session cookie or a Bearer

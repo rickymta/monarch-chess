@@ -102,7 +102,7 @@ func (q *Queries) ListDefaultItems(ctx context.Context) ([]CatalogItem, error) {
 const listEnabledCatalogItems = `-- name: ListEnabledCatalogItems :many
 SELECT id, kind, name, price, sort_order, enabled, is_default, reward_only FROM catalog_items
 WHERE enabled
-ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 ELSE 3 END, sort_order, id
+ORDER BY CASE kind WHEN 'pieces3d' THEN 1 WHEN 'pieces2d' THEN 2 WHEN 'boards' THEN 3 WHEN 'chat_frame' THEN 4 ELSE 5 END, sort_order, id
 `
 
 func (q *Queries) ListEnabledCatalogItems(ctx context.Context) ([]CatalogItem, error) {

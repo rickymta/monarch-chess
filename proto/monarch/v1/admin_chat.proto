@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package monarch.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "monarch/v1/chat.proto";
+import "monarch/v1/common.proto";
+
+option go_package = "monarch/backend/gen/monarch/v1;monarchv1";
+
+// AdminChatService is chat moderation (moderator and up).
+service AdminChatService {
+  rpc ListChatMessages(ListChatMessagesRequest) returns (ListChatMessagesResponse);
+  rpc DeleteChatMessage(DeleteChatMessageRequest) returns (DeleteChatMessageResponse);
+  rpc MuteUser(MuteUserRequest) returns (MuteUserResponse);
+  rpc UnmuteUser(UnmuteUserRequest) returns (UnmuteUserResponse);
+}
+
+message AdminChatMessage {
+  // message.sender is the full summary (real name even when deleted).
+  ChatMessage message = 1;
+  google.protobuf.Timestamp deleted_at = 2;
+  UserSummary deleted_by = 3;
+  // Set while the sender is muted.
+  google.protobuf.Timestamp sender_muted_until = 4;
+}
+
+message ListChatMessagesRequest {
+  PageRequest page = 1;
+  // "" = every channel, "global", "game" (every game channel), or one
+  // exact "game:<id>".
+  string channel = 2 [(buf.validate.field).string.max_len = 64];
+  string user_id = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  bool include_deleted = 4;
+}
+
+message ListChatMessagesResponse {
+  // Newest first.
+  repeated AdminChatMessage messages = 1;
+  PageInfo page = 2;
+}
+
+message DeleteChatMessageRequest {
+  string message_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message DeleteChatMessageResponse {
+  AdminChatMessage message = 1;
+}
+
+message MuteUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  // 1 minute .. 30 days.
+  uint32 minutes = 2 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 43200
+  }];
+  string reason = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message MuteUserResponse {
+  google.protobuf.Timestamp muted_until = 1;
+}
+
+message UnmuteUserRequest {
+  string user_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message UnmuteUserResponse {}
