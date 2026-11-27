@@ -445,7 +445,7 @@ it("toggles the room fullscreen layout from the side panel and Escape leaves it"
 });
 
 it("renders the board with the viewer's stored board override instead of the match board", async () => {
-  localStorage.setItem("monarch.roomDisplay.u1:g1", JSON.stringify({ board: "b2" }));
+  localStorage.setItem("monarch.roomDisplay.u1", JSON.stringify({ board: "b2" }));
   const fetchMock = vi.fn(async (url: string) =>
     url.endsWith("manifest.json")
       ? new Response(

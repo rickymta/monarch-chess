@@ -16,8 +16,9 @@ type Overrides = Partial<Record<Field, string>>;
 const kinds = { "2d": CatalogKind.PIECES_2D, "3d": CatalogKind.PIECES_3D };
 const noItems: CatalogItem[] = [];
 
-export function roomDisplayKey(gameId: string, viewerId: string) {
-  return `monarch.roomDisplay.${encodeURIComponent(viewerId)}:${encodeURIComponent(gameId)}`;
+/** Choices follow the player into later games, so the key has no game id. */
+export function roomDisplayKey(viewerId: string) {
+  return `monarch.roomDisplay.${encodeURIComponent(viewerId)}`;
 }
 
 function readOverrides(key: string): Overrides {
@@ -45,13 +46,13 @@ const fieldKind: Record<Field, CatalogKind> = {
 };
 
 /**
- * Local, per-viewer and per-room display choices. Re-reads storage when the viewer or game
+ * Local, per-viewer display choices that apply in every game. Re-reads storage when the viewer
  * changes. Until the catalog has loaded (or when it fails) stored ids are used as they are: they
  * were validated when saved and the asset resolver falls back to defaults for unknown ids, so
  * the saved look shows from the first render instead of swapping in later.
  */
-export function useRoomDisplay(gameId: string, viewerId: string, loadout?: GameLoadout) {
-  const key = roomDisplayKey(gameId, viewerId);
+export function useRoomDisplay(viewerId: string, loadout?: GameLoadout) {
+  const key = roomDisplayKey(viewerId);
   const [state, setState] = useState(() => ({ key, overrides: readOverrides(key) }));
   let overrides = state.overrides;
   if (state.key !== key) {

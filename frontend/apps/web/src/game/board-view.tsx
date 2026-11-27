@@ -50,7 +50,7 @@ interface Props {
 /** Board column: far-side bar, board, near-side bar. Picks the 2D or 3D renderer. */
 export function BoardView({ game, myColor, controllerProps, renderBar }: Props) {
   const { me } = useMe();
-  const display = useRoomDisplay(game.id, me?.user?.id ?? "", game.loadout);
+  const display = useRoomDisplay(me?.user?.id ?? "", game.loadout);
   const theme = useBoardTheme(display.currentBoard());
   const { view, pendingPromotion, choosePromotion, cancelPromotion, flip } = useBoardController({
     ...controllerProps,
