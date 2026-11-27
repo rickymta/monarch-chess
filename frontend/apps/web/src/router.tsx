@@ -7,6 +7,7 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  useParams,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { Layout } from "@/components/layout";
@@ -17,6 +18,9 @@ import { LoginPage } from "@/pages/auth/login";
 import { RegisterPage } from "@/pages/auth/register";
 import { ResetPasswordPage } from "@/pages/auth/reset-password";
 import { VerifyEmailPage } from "@/pages/auth/verify-email";
+import { GamePage } from "@/game/game-page";
+import { JoinRoomPage } from "@/pages/join-room";
+import { LobbyPage } from "@/pages/lobby";
 import { PlaceholderPage } from "@/pages/placeholder";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
@@ -63,6 +67,17 @@ const page = <P extends string>(
     component: () => <PlaceholderPage title={title} />,
   });
 
+const route = <P extends string>(
+  parent: typeof layoutRoute | typeof authedRoute,
+  path: P,
+  component: () => ReactNode,
+) => createRoute({ getParentRoute: () => parent, path, component });
+
+function GameRoute() {
+  const { id } = useParams({ strict: false }) as { id: string };
+  return <GamePage key={id} id={id} />;
+}
+
 const routeTree = rootRoute.addChildren([
   authPage("/dang-nhap", LoginPage),
   authPage("/dang-ky", RegisterPage),
@@ -72,9 +87,9 @@ const routeTree = rootRoute.addChildren([
   layoutRoute.addChildren([
     page(layoutRoute, "/cua-hang", "Cửa hàng"),
     authedRoute.addChildren([
-      page(authedRoute, "/", "Sảnh"),
-      page(authedRoute, "/phong/$code", "Phòng"),
-      page(authedRoute, "/van/$id", "Ván đấu"),
+      route(authedRoute, "/", LobbyPage),
+      route(authedRoute, "/phong/$code", JoinRoomPage),
+      route(authedRoute, "/van/$id", GameRoute),
       page(authedRoute, "/lich-su", "Lịch sử"),
       page(authedRoute, "/ho-so", "Hồ sơ"),
       page(authedRoute, "/nguoi-choi/$id", "Người chơi"),
