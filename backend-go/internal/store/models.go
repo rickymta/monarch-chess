@@ -154,6 +154,7 @@ type Rating struct {
 	Rating    int32
 	Games     int32
 	UpdatedAt pgtype.Timestamptz
+	ResetAt   pgtype.Timestamptz
 }
 
 type RatingChange struct {

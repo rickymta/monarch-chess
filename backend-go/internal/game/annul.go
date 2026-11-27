@@ -39,6 +39,9 @@ type annulBefore struct {
 	Termination    string           `json:"termination"`
 	RatingDeltas   map[string]int32 `json:"rating_deltas"`
 	PointsRefunded map[string]int64 `json:"points_refunded"`
+	// RatingNotReverted lists players whose rating was reset after this game
+	// ended: their Elo delta is not given back.
+	RatingNotReverted map[string]int32 `json:"rating_not_reverted,omitempty"`
 }
 
 type annulAfter struct {
@@ -53,7 +56,8 @@ type refund struct {
 }
 
 // Annul reverses a finished game on behalf of staff: ratings and win points
-// are given back (the balance may go negative), the game becomes annulled
+// are given back (the balance may go negative; a player whose rating was reset
+// after the game ended keeps the reset rating), the game becomes annulled
 // with no result, and an 'annul' outbox row makes the progression worker
 // reverse XP and rank points. It is safe against a concurrent 'finish'
 // outbox run: this transaction never touches the 'finish' row, and the worker
@@ -102,14 +106,21 @@ func (s *Service) Annul(ctx context.Context, id uuid.UUID, reason string) (*mona
 	before := annulBefore{
 		Result: g.Result.String, Termination: g.Termination.String,
 		RatingDeltas: map[string]int32{}, PointsRefunded: map[string]int64{},
+		RatingNotReverted: map[string]int32{},
 	}
 	changes, err := q.ListActiveRatingChanges(ctx, g.ID) // ascending user_id
 	if err != nil {
 		return nil, s.internal(fmt.Errorf("list rating changes: %w", err))
 	}
 	for _, c := range changes {
-		if _, err := q.LockRating(ctx, store.LockRatingParams{UserID: c.UserID, Category: c.Category}); err != nil {
+		r, err := q.LockRating(ctx, store.LockRatingParams{UserID: c.UserID, Category: c.Category})
+		if err != nil {
 			return nil, s.internal(fmt.Errorf("lock rating: %w", err))
+		}
+		if r.ResetAt.Valid && g.EndedAt.Valid && r.ResetAt.Time.After(g.EndedAt.Time) {
+			// Reset after the game: the rating no longer contains this delta.
+			before.RatingNotReverted[uuidOf(c.UserID).String()] = c.Delta
+			continue
 		}
 		if err := q.RevertRating(ctx, store.RevertRatingParams{UserID: c.UserID, Category: c.Category, Delta: c.Delta, Now: ptz(now)}); err != nil {
 			return nil, s.internal(fmt.Errorf("revert rating: %w", err))

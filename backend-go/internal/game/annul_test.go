@@ -152,6 +152,82 @@ func TestAnnulRatedWin(t *testing.T) {
 	}
 }
 
+// An Elo reset after the game ended wins over the annul: that player's rating
+// is not touched again, the other player (not reset) still gets the Elo back,
+// and points and the outbox row behave as usual.
+func TestAnnulAfterResetRating(t *testing.T) {
+	api, clk := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	adm := staff(t, api, "Admx", "admin")
+	w, b, id := startGame(t, api, tc(180, 0), true)
+	foolsMate(t, w, b, id) // black wins
+	wr, _ := blitzRating(t, api, w.ID)
+	br, _ := blitzRating(t, api, b.ID)
+	if wr >= 1200 || br <= 1200 {
+		t.Fatalf("precondition: white %d black %d", wr, br)
+	}
+
+	clk.Advance(time.Minute)
+	if _, err := adm.Staff.User.ResetRating(context.Background(), connect.NewRequest(&monarchv1.ResetRatingRequest{
+		UserId: w.ID.String(), Category: monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, Reason: "reset white",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	if _, err := annulGame(mod, id, "late"); err != nil {
+		t.Fatal(err)
+	}
+	if r, n := blitzRating(t, api, w.ID); r != 1200 || n != 0 {
+		t.Fatalf("white (reset) rating = %d/%d, want 1200/0 untouched", r, n)
+	}
+	if r, n := blitzRating(t, api, b.ID); r != 1200 || n != 0 {
+		t.Fatalf("black (not reset) rating = %d/%d, want 1200/0", r, n)
+	}
+	if n := count(t, api, `SELECT count(*) FROM rating_changes WHERE game_id = $1::uuid AND annulled_at IS NOT NULL`, id); n != 2 {
+		t.Fatalf("annulled rating_changes = %d, want both", n)
+	}
+	if n := userInt(t, api, "points", b.ID); n != 0 {
+		t.Fatalf("winner points = %d, want refunded", n)
+	}
+	if n := count(t, api, `SELECT count(*) FROM progression_outbox WHERE game_id = $1::uuid AND kind = 'annul'`, id); n != 1 {
+		t.Fatalf("annul outbox = %d", n)
+	}
+	var beforeJSON []byte
+	if err := api.Env.Pool.QueryRow(context.Background(), `SELECT before FROM admin_audit_log WHERE action = 'game.annul'`).Scan(&beforeJSON); err != nil {
+		t.Fatal(err)
+	}
+	var bs struct {
+		RatingDeltas    map[string]int32 `json:"rating_deltas"`
+		RatingNotRevert map[string]int32 `json:"rating_not_reverted"`
+	}
+	if err := json.Unmarshal(beforeJSON, &bs); err != nil {
+		t.Fatal(err)
+	}
+	if len(bs.RatingDeltas) != 1 || bs.RatingDeltas[b.ID.String()] == 0 || len(bs.RatingNotRevert) != 1 || bs.RatingNotRevert[w.ID.String()] == 0 {
+		t.Fatalf("audit before = %s", beforeJSON)
+	}
+}
+
+// A reset made before the game ended does not matter: the game's Elo is
+// reverted normally.
+func TestAnnulResetBeforeGameStillReverts(t *testing.T) {
+	api, _ := start(t)
+	mod := staff(t, api, "Modx", "moderator")
+	w, b, id := startGame(t, api, tc(180, 0), true)
+	foolsMate(t, w, b, id)
+	if _, err := api.Env.Pool.Exec(context.Background(), `UPDATE ratings SET reset_at = (SELECT ended_at FROM games WHERE id = $1::uuid) - interval '1 hour'`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := annulGame(mod, id, "old reset"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*testenv.Player{w, b} {
+		if r, n := blitzRating(t, api, p.ID); r != 1200 || n != 0 {
+			t.Fatalf("rating = %d/%d, want reverted to 1200/0", r, n)
+		}
+	}
+}
+
 func TestAnnulTwiceFails(t *testing.T) {
 	api, _ := start(t)
 	mod := staff(t, api, "Modx", "moderator")

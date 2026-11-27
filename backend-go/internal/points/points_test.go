@@ -169,3 +169,31 @@ func TestApplyBalanceMatchesLedger(t *testing.T) {
 		t.Fatalf("balance %d ledger %d last %d", bal, sum, last)
 	}
 }
+
+// A win in a game that is later annulled no longer counts toward the cap.
+func TestAwardWinAnnulledGameFreesCap(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	u := newUser(t, env)
+	s := settings.Defaults()
+	s.DailyWinPointsCap = 10
+	now := time.Date(2026, 3, 1, 5, 0, 0, 0, time.UTC)
+	gameA, _ := uuid.NewV7()
+	gameB, _ := uuid.NewV7()
+	if a, _, err := points.AwardWin(ctx, env.Queries, u, gameA, s, now); err != nil || a != 10 {
+		t.Fatalf("win A: %d %v", a, err)
+	}
+	if a, _, err := points.AwardWin(ctx, env.Queries, u, gameB, s, now); err != nil || a != 0 {
+		t.Fatalf("win B before annul = %d %v, want 0 (capped)", a, err)
+	}
+	// Annulled the next VN day: the cap of the day of the win is still freed.
+	if _, err := points.Apply(ctx, env.Queries, points.Entry{
+		UserID: u, Delta: -10, Reason: points.ReasonAnnul, Ref: gameA.String(), Now: now.Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a, bal, err := points.AwardWin(ctx, env.Queries, u, gameB, s, now.Add(time.Hour))
+	if err != nil || a != 10 || bal != 10 {
+		t.Fatalf("win B after annul: awarded %d balance %d (%v), want 10/10", a, bal, err)
+	}
+}

@@ -130,7 +130,7 @@ func (q *Queries) ListActiveRatingChanges(ctx context.Context, gameID pgtype.UUI
 }
 
 const listUserRatings = `-- name: ListUserRatings :many
-SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1
+SELECT user_id, category, rating, games, updated_at, reset_at FROM ratings WHERE user_id = $1
 `
 
 func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Rating, error) {
@@ -148,6 +148,7 @@ func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Ra
 			&i.Rating,
 			&i.Games,
 			&i.UpdatedAt,
+			&i.ResetAt,
 		); err != nil {
 			return nil, err
 		}
@@ -160,7 +161,7 @@ func (q *Queries) ListUserRatings(ctx context.Context, userID pgtype.UUID) ([]Ra
 }
 
 const lockRating = `-- name: LockRating :one
-SELECT user_id, category, rating, games, updated_at FROM ratings WHERE user_id = $1 AND category = $2 FOR NO KEY UPDATE
+SELECT user_id, category, rating, games, updated_at, reset_at FROM ratings WHERE user_id = $1 AND category = $2 FOR NO KEY UPDATE
 `
 
 type LockRatingParams struct {
@@ -177,12 +178,13 @@ func (q *Queries) LockRating(ctx context.Context, arg LockRatingParams) (Rating,
 		&i.Rating,
 		&i.Games,
 		&i.UpdatedAt,
+		&i.ResetAt,
 	)
 	return i, err
 }
 
 const resetRating = `-- name: ResetRating :exec
-UPDATE ratings SET rating = $1, games = 0, updated_at = $2
+UPDATE ratings SET rating = $1, games = 0, updated_at = $2, reset_at = $2
 WHERE user_id = $3 AND category = $4
 `
 
