@@ -132,7 +132,7 @@ it("connects with an encoded ticket and applies a MoveMade frame to the cached g
   expect(ws.send).not.toHaveBeenCalled();
 });
 
-it("refetches getGame when a topic sequence has a gap", async () => {
+it("RF2 refetches getGame when a topic sequence has a gap", async () => {
   const { transport, queryClient, getGame } = setup();
   const ws = await connect();
   const observer = new QueryObserver(
@@ -175,7 +175,7 @@ it("drops garbage frames, accepts unknown fields and shows announcements", async
   expect(await screen.findByText("Bảo trì lúc 2h")).toBeInTheDocument();
 });
 
-it("reconnects with a fresh ticket after the socket closes", async () => {
+it("RF1 reconnects with a fresh ticket after the socket closes", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
     setup();
@@ -203,7 +203,7 @@ function hello(seq: bigint) {
   });
 }
 
-it("refetches getGame on the very first Hello", async () => {
+it("RF1 refetches getGame on the very first Hello", async () => {
   const { transport, queryClient, getGame } = setup();
   const ws = await connect();
   const observer = new QueryObserver(
@@ -217,7 +217,7 @@ it("refetches getGame on the very first Hello", async () => {
   unsubscribe();
 });
 
-it("does not let an in-flight GetGame response rewind a patched move", async () => {
+it("RF2 does not let an in-flight GetGame response rewind a patched move", async () => {
   let release: () => void = () => {};
   let calls = 0;
   const { transport, queryClient } = setup(() => {
@@ -286,7 +286,7 @@ it("tracks presence per colour so my own reconnect does not flip the opponent", 
   expect(screen.getByTestId("presence")).toHaveTextContent("false");
 });
 
-it("ignores the server time of a stale MoveMade (only applied events move the clock offset)", async () => {
+it("RF4 ignores the server time of a stale MoveMade (only applied events move the clock offset)", async () => {
   const { transport, queryClient } = setup();
   const ws = await connect();
   const key = createQueryOptions(

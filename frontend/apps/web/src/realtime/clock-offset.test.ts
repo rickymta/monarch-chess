@@ -2,7 +2,7 @@ import { recordServerTime, serverNow } from "./clock-offset";
 
 afterEach(() => vi.useRealTimers());
 
-it("applies the latest sample as an offset to the local clock", () => {
+it("RF4 applies the latest sample as an offset to the local clock", () => {
   vi.useFakeTimers();
   vi.setSystemTime(950_000);
   recordServerTime(1_000_000, 940_000);

@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions } from "@connectrpc/connect-query";
@@ -14,27 +14,45 @@ import {
   MeSchema,
   RealtimeService,
   GetGameResponseSchema,
+  HelloSchema,
+  MoveMadeSchema,
+  MoveSchema,
+  ServerEventSchema,
   Termination,
   TimeControlSchema,
   UserSummarySchema,
   type Game,
+  type ServerEvent,
 } from "@monarch/api";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { postGameStore } from "@/realtime/post-game-store";
 import { renderApp } from "@/test/render";
 
 class FakeWebSocket {
-  onmessage = null;
-  onclose = null;
+  static instances: FakeWebSocket[] = [];
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: (() => void) | null = null;
   send = vi.fn();
   close = vi.fn();
+  constructor() {
+    FakeWebSocket.instances.push(this);
+  }
+  emit(ev: ServerEvent) {
+    act(() => this.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, ev)) }));
+  }
+}
+
+async function socket() {
+  await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+  return FakeWebSocket.instances.at(-1)!;
 }
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const MATE_FEN = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3";
 
 beforeEach(() => {
+  FakeWebSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
   vi.stubGlobal(
     "fetch",
@@ -110,7 +128,7 @@ it("plays a move: e2 then e4 sends makeMove with expectedPly", async () => {
   );
 });
 
-it("drops the optimistic move and toasts when the server rejects it", async () => {
+it("RF3 drops the optimistic move and toasts when the server rejects it", async () => {
   const makeMove = vi.fn(() => {
     throw new ConnectError("Thế cờ đã thay đổi, vui lòng tải lại ván.", Code.FailedPrecondition);
   });
@@ -164,7 +182,7 @@ it("shows an incoming draw offer with accept and decline", async () => {
   expect(screen.getByRole("button", { name: "Từ chối" })).toBeInTheDocument();
 });
 
-it("does not let a stale MakeMove response rewind a newer cached game", async () => {
+it("RF3 does not let a stale MakeMove response rewind a newer cached game", async () => {
   const holder: { ctx?: ReturnType<typeof setup> } = {};
   const keyFor = (c: ReturnType<typeof setup>) =>
     createQueryOptions(GameService.method.getGame, { gameId: "g1" }, { transport: c.transport })
@@ -249,4 +267,156 @@ it("still renders a playable board when the catalog manifest cannot be fetched",
   setup(makeGame());
   const grid = await screen.findByRole("grid", { name: "Bàn cờ" }, { timeout: 3000 });
   expect(grid.querySelectorAll("button")).toHaveLength(64);
+});
+
+const OPENING = [
+  create(MoveSchema, { ply: 1, uci: "e2e4", san: "e4" }),
+  create(MoveSchema, { ply: 2, uci: "e7e5", san: "e5" }),
+];
+const AFTER_E5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+const AFTER_NF3 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
+const AFTER_NC6 = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
+
+function moveMade(seq: bigint, version: bigint, move: { uci: string; san: string }, fen: string) {
+  return create(ServerEventSchema, {
+    topic: "game:g1",
+    seq,
+    payload: {
+      case: "moveMade",
+      value: create(MoveMadeSchema, {
+        gameId: "g1",
+        move: create(MoveSchema, { ply: Number(version), ...move }),
+        fen,
+        clock: create(ClockSchema, { whiteMs: 290_000n, blackMs: 290_000n }),
+        serverTime: timestampFromMs(Date.now()),
+        version,
+      }),
+    },
+  });
+}
+
+it("RF1 a reload rebuilds from GetGame with the right clocks, side to move and no duplicate moves", async () => {
+  const game = makeGame({
+    moves: OPENING,
+    fen: AFTER_E5,
+    version: 2n,
+    clock: create(ClockSchema, { whiteMs: 300_000n, blackMs: 280_000n }),
+    deadlineAt: timestampFromMs(Date.now() + 65_000),
+  });
+  setup(game);
+  const list = await screen.findByLabelText("Danh sách nước đi");
+  expect(within(list).getAllByText(/^e[45]$/)).toHaveLength(2);
+  expect(screen.getByText(/^1:0[45]$/)).toBeInTheDocument();
+  expect(screen.getByText("4:40")).toBeInTheDocument();
+  // The reconnect handshake refetches; the same snapshot must not double the moves.
+  (await socket()).emit(
+    create(ServerEventSchema, {
+      topic: "user:u1",
+      seq: 1n,
+      payload: { case: "hello", value: create(HelloSchema, {}) },
+    }),
+  );
+  await new Promise((r) => setTimeout(r, 30));
+  expect(within(screen.getByLabelText("Danh sách nước đi")).getAllByText(/^e[45]$/)).toHaveLength(
+    2,
+  );
+});
+
+it("RF3 opponent's move lands before my MakeMove fails: server state shown, my move dropped, input back", async () => {
+  let reject: (e: unknown) => void = () => {};
+  const makeMove = vi.fn(
+    () =>
+      new Promise((_, rej) => {
+        reject = rej;
+      }),
+  );
+  let server = makeGame({ moves: OPENING, fen: AFTER_E5, version: 2n });
+  setup(server, {
+    getGame: () => ({ game: server, serverTime: timestampFromMs(Date.now()) }),
+    makeMove,
+  });
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  const ws = await socket();
+  click("d2, Tốt trắng");
+  click("d4, trống");
+  await waitFor(() => expect(makeMove).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: "d4, Tốt trắng" })).toBeInTheDocument();
+  // The server had already taken another white move and the reply (versions 3 and 4).
+  server = makeGame({
+    moves: [
+      ...OPENING,
+      create(MoveSchema, { ply: 3, uci: "g1f3", san: "Nf3" }),
+      create(MoveSchema, { ply: 4, uci: "b8c6", san: "Nc6" }),
+    ],
+    fen: AFTER_NC6,
+    version: 4n,
+  });
+  ws.emit(moveMade(1n, 3n, { uci: "g1f3", san: "Nf3" }, AFTER_NF3));
+  ws.emit(moveMade(2n, 4n, { uci: "b8c6", san: "Nc6" }, AFTER_NC6));
+  await act(async () => {
+    reject(new ConnectError("Thế cờ đã thay đổi, vui lòng tải lại ván.", Code.FailedPrecondition));
+  });
+  expect(await screen.findByText("Thế cờ đã thay đổi, vui lòng tải lại ván.")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "c6, Mã đen" })).toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: "f3, Mã trắng" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "d4, trống" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "d2, Tốt trắng" })).toBeInTheDocument();
+  // My turn again on the server's board: the input is live.
+  click("d2, Tốt trắng");
+  expect(screen.getByRole("button", { name: "d2, Tốt trắng" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+it("RF3 opponent's move lands before my MakeMove returns an older version: the newer state stays", async () => {
+  let resolve: (v: unknown) => void = () => {};
+  const makeMove = vi.fn(
+    () =>
+      new Promise((res) => {
+        resolve = res;
+      }),
+  );
+  setup(makeGame({ moves: OPENING, fen: AFTER_E5, version: 2n }), { makeMove });
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  const ws = await socket();
+  click("g1, Mã trắng");
+  click("f3, trống");
+  await waitFor(() => expect(makeMove).toHaveBeenCalled());
+  // My move (v3) and the reply (v4) arrive as events before the RPC answers with v3.
+  ws.emit(moveMade(1n, 3n, { uci: "g1f3", san: "Nf3" }, AFTER_NF3));
+  ws.emit(moveMade(2n, 4n, { uci: "b8c6", san: "Nc6" }, AFTER_NC6));
+  await act(async () => {
+    resolve({
+      game: makeGame({
+        moves: [...OPENING, create(MoveSchema, { ply: 3, uci: "g1f3", san: "Nf3" })],
+        fen: AFTER_NF3,
+        version: 3n,
+      }),
+    });
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  expect(screen.getByRole("button", { name: "c6, Mã đen" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "b8, trống" })).toBeInTheDocument();
+  click("d2, Tốt trắng");
+  expect(screen.getByRole("button", { name: "d2, Tốt trắng" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+it("RF4 clocks follow the server time even when the device clock is minutes off", async () => {
+  const skew = 5 * 60_000; // the device runs five minutes behind the server
+  const serverNowMs = Date.now() + skew;
+  const game = makeGame({
+    moves: OPENING,
+    fen: AFTER_E5,
+    version: 2n,
+    deadlineAt: timestampFromMs(serverNowMs + 65_000),
+  });
+  setup(game, { getGame: () => ({ game, serverTime: timestampFromMs(serverNowMs) }) });
+  expect(await screen.findByText(/^1:0[45]$/)).toBeInTheDocument();
+  expect(screen.queryByText(/^6:0\d$/)).toBeNull();
 });

@@ -93,13 +93,13 @@ it("asks for a refetch when the move leaves fewer than two plies", () => {
   expect(applyGameEvent(game, moveEvent(1n, BLACK_TO_MOVE))).toEqual({ refetch: true });
 });
 
-it("returns the game unchanged for a stale or same-version event", () => {
+it("RF2 returns the game unchanged for a stale or same-version event", () => {
   const game = makeGame();
   expect(applyGameEvent(game, moveEvent(3n, BLACK_TO_MOVE))).toEqual({ game });
   expect(applyGameEvent(game, moveEvent(2n, BLACK_TO_MOVE))).toEqual({ game });
 });
 
-it("asks for a refetch when a version is skipped", () => {
+it("RF2 asks for a refetch when a version is skipped", () => {
   expect(applyGameEvent(makeGame(), moveEvent(5n, BLACK_TO_MOVE))).toEqual({ refetch: true });
 });
 
