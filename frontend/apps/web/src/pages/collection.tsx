@@ -1,99 +1,28 @@
-import { create } from "@bufbuild/protobuf";
-import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
-import {
-  AccountService,
-  CatalogKind,
-  GetMeResponseSchema,
-  ShopService,
-  type CatalogItem,
-  type Loadout,
-} from "@monarch/api";
-import { useQueryClient } from "@tanstack/react-query";
-import { BoardSwitch } from "@/board/board-switch";
-import { useBoardController } from "@/board/use-board-controller";
-import { useBoardMode } from "@/board/use-board-mode";
-import { useBoardTheme } from "@/catalog/assets";
+import { useQuery } from "@connectrpc/connect-query";
+import { CatalogKind, ShopService, type CatalogItem } from "@monarch/api";
+import { useLocalBoardMode } from "@/board/use-board-mode";
 import { ItemPreview } from "@/catalog/item-preview";
+import { LoadoutPreview } from "@/catalog/loadout-preview";
+import { FIELD, useEquip } from "@/catalog/use-equip";
 import { itemsOfKind, KIND_TABS } from "@/catalog/use-catalog";
-import { useToast } from "@/components/toast";
 import { Card, CardTitle } from "@/components/ui/card";
-import { BoardRenderer } from "@/game/board-view";
-import { START_FEN } from "@/game/use-game";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
-
-type Field = "pieces3d" | "pieces2d" | "board";
-const FIELD: Record<number, Field> = {
-  [CatalogKind.PIECES_3D]: "pieces3d",
-  [CatalogKind.PIECES_2D]: "pieces2d",
-  [CatalogKind.BOARD]: "board",
-};
-
-const noMove = () => {};
-
-function PreviewBoard({ loadout }: { loadout: Loadout }) {
-  const theme = useBoardTheme(loadout.board);
-  const { view } = useBoardController({ fen: START_FEN, canMove: false, onMove: noMove });
-  const boardMode = useBoardMode();
-  return (
-    <div className="mx-auto w-full max-w-sm space-y-2">
-      {theme ? (
-        <BoardRenderer
-          mode={boardMode.mode}
-          {...view}
-          theme={theme}
-          whiteSet2d={loadout.pieces2d}
-          blackSet2d={loadout.pieces2d}
-          whiteSet3d={loadout.pieces3d}
-          blackSet3d={loadout.pieces3d}
-        />
-      ) : (
-        <div
-          role="status"
-          aria-label="Đang tải bàn cờ"
-          className="aspect-square animate-pulse bg-card"
-        />
-      )}
-      <div className="flex justify-end">
-        <BoardSwitch {...boardMode} />
-      </div>
-    </div>
-  );
-}
 
 export function CollectionPage() {
   const { me } = useMe();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const transport = useTransport();
   const catalog = useQuery(ShopService.method.listCatalog, {});
-  const save = useMutation(AccountService.method.setLoadout, {
-    onSuccess: (res) => {
-      if (res.me) {
-        queryClient.setQueryData(
-          queryKeys.me(transport),
-          create(GetMeResponseSchema, { me: res.me }),
-        );
-      }
-      toast.show("Đã đổi bộ đang dùng", "success");
-    },
-    onError: (e) => toast.show(errorMessage(e), "error"),
-  });
-
   const loadout = me?.loadout;
+  const { equip, isPending } = useEquip(loadout);
+  // The preview's 2D/3D mode is local state: picking items or flipping the switch here
+  // never overwrites the stored 2D/3D preference used by the game board.
+  const previewMode = useLocalBoardMode();
   const choose = (item: CatalogItem) => {
-    const field = FIELD[item.kind];
-    if (!loadout || !field || loadout[field] === item.id) return;
-    save.mutate({
-      loadout: {
-        pieces3d: loadout.pieces3d,
-        pieces2d: loadout.pieces2d,
-        board: loadout.board,
-        [field]: item.id,
-      },
-    });
+    // A 3D set looks identical in 2D, so show it in 3D (and a 2D set in 2D).
+    if (item.kind === CatalogKind.PIECES_3D && previewMode.webgl) previewMode.setMode("3d");
+    if (item.kind === CatalogKind.PIECES_2D) previewMode.setMode("2d");
+    equip(item);
   };
   const owned = (catalog.data?.items ?? []).filter((i) => i.owned);
 
@@ -103,7 +32,7 @@ export function CollectionPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]">
         <Card className="self-start">
           <CardTitle>Xem trước</CardTitle>
-          {loadout ? <PreviewBoard loadout={loadout} /> : null}
+          {loadout ? <LoadoutPreview loadout={loadout} {...previewMode} /> : null}
         </Card>
         <div className="space-y-5">
           {catalog.isError ? (
@@ -133,7 +62,7 @@ export function CollectionPage() {
                             <button
                               type="button"
                               aria-pressed={active}
-                              disabled={save.isPending}
+                              disabled={isPending}
                               onClick={() => choose(i)}
                               className={cn(
                                 "flex w-full flex-col gap-2 rounded-lg border-2 bg-card p-3 text-left disabled:opacity-60",
@@ -141,7 +70,9 @@ export function CollectionPage() {
                               )}
                             >
                               <ItemPreview item={i} />
-                              <span className="truncate text-sm font-semibold">{i.name}</span>
+                              <span className="truncate text-sm font-semibold" title={i.name}>
+                                {i.name}
+                              </span>
                               <span className="text-xs text-muted-foreground">
                                 {active ? "Đang dùng" : "Chọn"}
                               </span>
