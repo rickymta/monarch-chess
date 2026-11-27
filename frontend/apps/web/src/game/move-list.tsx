@@ -29,7 +29,7 @@ export function MoveList({ moves, current, onSelect }: Props) {
   return (
     <div
       aria-label="Danh sách nước đi"
-      className="flex gap-3 overflow-x-auto lg:max-h-72 lg:flex-col lg:gap-0 lg:overflow-y-auto"
+      className="room-move-list flex gap-3 overflow-x-auto lg:max-h-72 lg:flex-col lg:gap-0 lg:overflow-y-auto"
     >
       {rows.map((i) => (
         <div

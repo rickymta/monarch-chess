@@ -48,3 +48,31 @@ it("falls back once loading takes more than a moment", async () => {
   await act(() => vi.advanceTimersByTimeAsync(1500));
   expect(result.current).toEqual(ROYAL);
 });
+
+it("keeps the previous theme while the next board loads", async () => {
+  const OTHER = { light: "#eee", dark: "#111", frame: "#222", trim: "#333" };
+  let release: (r: Response) => void = () => {};
+  const manifest = {
+    royal: { kind: "board", version: 1, format: "json", files: { theme: "/royal.json" } },
+    jade: { kind: "board", version: 1, format: "json", files: { theme: "/jade.json" } },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      if (url.endsWith("manifest.json"))
+        return Promise.resolve(new Response(JSON.stringify(manifest)));
+      if (url.endsWith("royal.json")) return Promise.resolve(new Response(JSON.stringify(ROYAL)));
+      return new Promise<Response>((resolve) => (release = resolve));
+    }),
+  );
+  const { result, rerender } = renderHook(({ id }) => useBoardTheme(id), {
+    wrapper: wrapper(),
+    initialProps: { id: "royal" },
+  });
+  await waitFor(() => expect(result.current).toEqual(ROYAL));
+  rerender({ id: "jade" });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  expect(result.current).toEqual(ROYAL);
+  await act(async () => release(new Response(JSON.stringify(OTHER))));
+  await waitFor(() => expect(result.current).toEqual(OTHER));
+});

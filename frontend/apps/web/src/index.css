@@ -19,3 +19,98 @@
     border-color: var(--color-border);
   }
 }
+
+/* The room fills the visible viewport even when a browser denies requestFullscreen(). */
+body:has(.room-expanded) {
+  overflow: hidden;
+}
+
+.app-shell:has(.room-expanded) > :not(main):not(.app-banners) {
+  display: none;
+}
+
+/* Announcements stay readable above the fixed room; the room starts below them. */
+.app-shell:has(.room-expanded) > .app-banners {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 40;
+}
+
+.room-expanded {
+  --room-pad: clamp(0.35rem, 1.3vmin, 1rem);
+  --room-top: calc(var(--mk-banner-h, 0px) + max(var(--room-pad), env(safe-area-inset-top)));
+  /* Two player bars 7rem, toolbar (up to two hint lines) 2rem, three gaps 1.5rem, 1.5rem slack. */
+  --room-board-max: max(8rem, calc(100dvh - var(--room-top) - 12rem - var(--room-pad)));
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--color-background);
+  padding: var(--room-top) max(var(--room-pad), env(safe-area-inset-right))
+    max(var(--room-pad), env(safe-area-inset-bottom))
+    max(var(--room-pad), env(safe-area-inset-left));
+  grid-template-columns: minmax(0, var(--room-board-max)) clamp(7rem, 27vw, 23rem);
+  justify-content: center;
+  align-items: start;
+  align-content: start;
+  gap: var(--room-pad);
+}
+
+.room-expanded .room-board-box {
+  width: min(100%, var(--room-board-max));
+}
+
+.room-expanded .room-side {
+  max-height: calc(100dvh - var(--room-top) - var(--room-pad));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Phones and portrait screens: board column first, controls scroll below it. */
+@media (max-width: 47.99rem), (max-aspect-ratio: 1/1) {
+  .room-expanded {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room-expanded .room-side {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+.room-expanded .room-fullscreen-toggle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-background);
+}
+
+.room-expanded .room-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  max-height: min(40dvh, 22rem);
+}
+
+.room-expanded .room-move-list > div {
+  display: grid;
+  grid-template-columns: minmax(1.2rem, auto) repeat(2, minmax(0, 1fr));
+  gap: 0.1rem;
+}
+
+/* Orbit hint wording follows the input type: mouse users hold the right button, touch drags. */
+.orbit-hint-coarse {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .orbit-hint-fine {
+    display: none;
+  }
+  .orbit-hint-coarse {
+    display: inline;
+  }
+}

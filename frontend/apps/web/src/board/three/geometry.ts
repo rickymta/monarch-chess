@@ -74,6 +74,40 @@ export function isClick(down: PointerSample, up: PointerSample): boolean {
   return Math.hypot(up.x - down.x, up.y - down.y) <= 5 && up.t - down.t <= 300;
 }
 
+export interface GateEvent {
+  button: number;
+  isPrimary: boolean;
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  timeStamp: number;
+}
+
+/**
+ * Tells a square click (primary left press and release in place) apart from orbit drags and
+ * other buttons. Any other press clears a pending left press.
+ */
+export function createClickGate() {
+  let pending: (PointerSample & { id: number }) | undefined;
+  return {
+    down(e: GateEvent): void {
+      pending =
+        e.button !== 0 || !e.isPrimary
+          ? undefined
+          : { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    },
+    up(e: GateEvent): boolean {
+      const d = pending;
+      pending = undefined;
+      if (!d || d.id !== e.pointerId || e.button !== 0) return false;
+      return isClick(d, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+    },
+    cancel(): void {
+      pending = undefined;
+    },
+  };
+}
+
 export interface PieceDiff {
   moves: { from: Square; to: Square; code: PieceCode }[];
   removes: { sq: Square; code: PieceCode }[];

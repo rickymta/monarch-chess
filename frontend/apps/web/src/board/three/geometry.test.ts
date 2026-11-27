@@ -1,7 +1,15 @@
 import type { Square } from "chess.js";
 import { describe, expect, it } from "vitest";
 import type { PieceCode } from "@/catalog/types";
-import { diffPieces, fitScale, isClick, setScale, squareToWorld, worldToSquare } from "./geometry";
+import {
+  createClickGate,
+  diffPieces,
+  fitScale,
+  isClick,
+  setScale,
+  squareToWorld,
+  worldToSquare,
+} from "./geometry";
 
 describe("squareToWorld / worldToSquare", () => {
   it("places a1 at the white-side corner and h8 opposite", () => {
@@ -132,5 +140,68 @@ describe("diffPieces", () => {
   it("matches the nearest same-code piece", () => {
     const d = diffPieces(pos({ a2: "wp", g2: "wp" }), pos({ a2: "wp", h3: "wp" }));
     expect(d.moves).toEqual([{ from: "g2", to: "h3", code: "wp" }]);
+  });
+});
+
+describe("createClickGate", () => {
+  const ev = (over: Partial<Parameters<ReturnType<typeof createClickGate>["down"]>[0]> = {}) => ({
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    clientX: 10,
+    clientY: 10,
+    timeStamp: 100,
+    ...over,
+  });
+
+  it("treats a left press and release in place as a click", () => {
+    const gate = createClickGate();
+    gate.down(ev());
+    expect(gate.up(ev({ timeStamp: 150 }))).toBe(true);
+  });
+
+  it("ignores right-button presses", () => {
+    const gate = createClickGate();
+    gate.down(ev({ button: 2 }));
+    expect(gate.up(ev({ button: 2 }))).toBe(false);
+  });
+
+  it("does not click after a left drag beyond 5 px", () => {
+    const gate = createClickGate();
+    gate.down(ev());
+    expect(gate.up(ev({ clientX: 17 }))).toBe(false);
+  });
+
+  it("ignores non-primary pointers", () => {
+    const gate = createClickGate();
+    gate.down(ev({ isPrimary: false }));
+    expect(gate.up(ev())).toBe(false);
+  });
+
+  it("ignores a release from a different pointer", () => {
+    const gate = createClickGate();
+    gate.down(ev());
+    expect(gate.up(ev({ pointerId: 2 }))).toBe(false);
+  });
+
+  it("does not click after cancel", () => {
+    const gate = createClickGate();
+    gate.down(ev());
+    gate.cancel();
+    expect(gate.up(ev())).toBe(false);
+  });
+
+  it("a right press during a left hold resets the gate", () => {
+    const gate = createClickGate();
+    gate.down(ev());
+    gate.down(ev({ button: 2 }));
+    expect(gate.up(ev())).toBe(false);
+  });
+
+  it("allows only one click per press", () => {
+    const gate = createClickGate();
+    gate.down(ev());
+    expect(gate.up(ev())).toBe(true);
+    expect(gate.up(ev())).toBe(false);
   });
 });
