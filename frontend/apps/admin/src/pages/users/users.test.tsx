@@ -14,7 +14,9 @@ import {
   UserSummarySchema,
   type AdjustPointsRequest,
   type BanUserRequest,
+  type DeleteUserRequest,
   type ListUsersRequest,
+  type RestoreUserRequest,
   type UnbanUserRequest,
 } from "@monarch/api";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -36,6 +38,9 @@ function setup(opts: {
   onBan?: (r: BanUserRequest) => void;
   onAdjust?: (r: AdjustPointsRequest) => void;
   onUnban?: (r: UnbanUserRequest) => void;
+  onDelete?: (r: DeleteUserRequest) => void;
+  onRestore?: (r: RestoreUserRequest) => void;
+  deleteError?: boolean;
   gamesError?: boolean;
 }) {
   return createTestTransport({
@@ -61,6 +66,16 @@ function setup(opts: {
         adjustPoints: (req) => {
           opts.onAdjust?.(req);
           return { balance: 0n };
+        },
+        deleteUser: (req) => {
+          opts.onDelete?.(req);
+          if (opts.deleteError)
+            throw new ConnectError("Tài khoản này đã bị xoá.", Code.FailedPrecondition);
+          return { user: opts.target };
+        },
+        restoreUser: (req) => {
+          opts.onRestore?.(req);
+          return { user: opts.target };
         },
       });
       service(AdminGameService, {
@@ -291,4 +306,75 @@ it("shows an audit log link to admins only", async () => {
   renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.MODERATOR }));
   await screen.findByRole("tab", { name: "Tổng quan" });
   expect(screen.queryByRole("link", { name: "Xem audit log" })).not.toBeInTheDocument();
+});
+
+const deleted = create(AdminUserSchema, { ...player, deletedAt: timestampFromDate(new Date()) });
+
+it("soft-deletes an account with the typed reason", async () => {
+  const sent: DeleteUserRequest[] = [];
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: player, role: Role.ADMIN, onDelete: (r) => sent.push(r) }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Xoá tài khoản" }));
+  const confirm = screen.getAllByRole("button", { name: "Xoá tài khoản" }).at(-1)!;
+  expect(confirm).toBeDisabled(); // a reason is required
+  fireEvent.change(screen.getByLabelText(/Lý do/), {
+    target: { value: "Yêu cầu của chủ tài khoản" },
+  });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ userId: player.user!.id, reason: "Yêu cầu của chủ tài khoản" });
+});
+
+it("shows the server error when deleting fails", async () => {
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: player, role: Role.ADMIN, deleteError: true }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Xoá tài khoản" }));
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "x" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Xoá tài khoản" }).at(-1)!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Tài khoản này đã bị xoá.");
+});
+
+it("offers delete to admins only", async () => {
+  renderAdmin("/admin/users/" + player.user!.id, setup({ target: player, role: Role.MODERATOR }));
+  await screen.findByRole("tab", { name: "Tổng quan" });
+  expect(screen.queryByRole("button", { name: "Xoá tài khoản" })).not.toBeInTheDocument();
+});
+
+it("does not offer to delete another admin", async () => {
+  renderAdmin("/admin/users/" + boss.user!.id, setup({ target: boss, role: Role.ADMIN }));
+  await screen.findByRole("tab", { name: "Tổng quan" });
+  expect(screen.queryByRole("button", { name: "Xoá tài khoản" })).not.toBeInTheDocument();
+});
+
+it("labels a deleted account and restores it", async () => {
+  const sent: RestoreUserRequest[] = [];
+  renderAdmin(
+    "/admin/users/" + player.user!.id,
+    setup({ target: deleted, role: Role.ADMIN, onRestore: (r) => sent.push(r) }),
+  );
+  expect((await screen.findAllByText("Đã xoá")).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Xoá tài khoản" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Khoá" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
+  fireEvent.change(screen.getByLabelText(/Lý do/), { target: { value: "Xoá nhầm" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Khôi phục" }).at(-1)!);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatchObject({ userId: player.user!.id, reason: "Xoá nhầm" });
+});
+
+it("marks deleted accounts in the list and filters them", async () => {
+  const lists: ListUsersRequest[] = [];
+  renderAdmin(
+    "/admin/users",
+    setup({ target: deleted, role: Role.ADMIN, onList: (r) => lists.push(r) }),
+  );
+  await screen.findByText("Alice");
+  expect(screen.getByText("Đã xoá")).toBeInTheDocument();
+  expect(lists[0]).toMatchObject({ deletedOnly: false });
+  fireEvent.click(screen.getByLabelText("Chỉ tài khoản đã xoá"));
+  await waitFor(() => expect(lists.at(-1)).toMatchObject({ deletedOnly: true }));
 });

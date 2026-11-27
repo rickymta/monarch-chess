@@ -11,11 +11,12 @@ import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { canActOn, hasRole, RATING_CATEGORIES, Role, ROLE_LABEL } from "@/lib/role";
 import { BanDialog } from "./ban-dialog";
-import { isBanned } from "./ban-badge";
+import { isBanned, isDeleted } from "./ban-badge";
 import { useInvalidateUsers } from "./invalidate";
 
 const MAX_DELTA = 1_000_000;
-type Action = "ban" | "unban" | "revoke" | "points" | "rating" | "verify" | "role";
+type Action =
+  "ban" | "unban" | "revoke" | "points" | "rating" | "verify" | "role" | "delete" | "restore";
 
 /** Moderation buttons for one user; each opens a ReasonDialog. */
 export function UserActions({ user }: { user: AdminUser }) {
@@ -33,6 +34,8 @@ export function UserActions({ user }: { user: AdminUser }) {
   const reset = useMutation(AdminUserService.method.resetRating);
   const verify = useMutation(AdminUserService.method.verifyUserEmail);
   const setRole = useMutation(AdminUserService.method.setUserRole);
+  const remove = useMutation(AdminUserService.method.deleteUser);
+  const restore = useMutation(AdminUserService.method.restoreUser);
 
   const isAdmin = hasRole(role, Role.ADMIN);
   const actOn = canActOn(role, me?.user?.id, {
@@ -59,6 +62,30 @@ export function UserActions({ user }: { user: AdminUser }) {
   const deltaNum = /^-?\d+$/.test(delta.trim()) ? Number(delta.trim()) : NaN;
   const deltaInvalid = !(deltaNum !== 0 && Math.abs(deltaNum) <= MAX_DELTA);
   const name = user.user?.displayName ?? "";
+  const deleted = isDeleted(user);
+
+  if (deleted) {
+    // A deleted account only offers restore (admins, same hierarchy as delete).
+    if (!(actOn && isAdmin)) return null;
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => setOpen("restore")}>
+          Khôi phục
+        </Button>
+        <ReasonDialog
+          open={open === "restore"}
+          title={`Khôi phục tài khoản ${name}`}
+          description="Người dùng sẽ lại hiện công khai và có thể đăng nhập (phải đăng nhập lại)."
+          confirmLabel="Khôi phục"
+          requireReason
+          onClose={close}
+          onConfirm={done("Đã khôi phục tài khoản", (reason) =>
+            restore.mutateAsync({ userId, reason }),
+          )}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -85,6 +112,9 @@ export function UserActions({ user }: { user: AdminUser }) {
           </Button>
           <Button variant="outline" onClick={() => setOpen("rating")}>
             Reset Elo
+          </Button>
+          <Button variant="destructive" onClick={() => setOpen("delete")}>
+            Xoá tài khoản
           </Button>
           {!user.emailVerified && (
             <Button variant="outline" onClick={() => setOpen("verify")}>
@@ -188,6 +218,15 @@ export function UserActions({ user }: { user: AdminUser }) {
         requireReason={false}
         onClose={close}
         onConfirm={done("Đã xác minh email", (reason) => verify.mutateAsync({ userId, reason }))}
+      />
+      <ReasonDialog
+        open={open === "delete"}
+        title={`Xoá tài khoản ${name}`}
+        description="Tài khoản bị ẩn khỏi người chơi (bảng xếp hạng, hồ sơ công khai, tên trong ván hiện là “Tài khoản đã xoá”), mọi phiên bị đăng xuất và không đăng nhập hay đăng ký lại bằng email này được. Có thể khôi phục sau."
+        confirmLabel="Xoá tài khoản"
+        requireReason
+        onClose={close}
+        onConfirm={done("Đã xoá tài khoản", (reason) => remove.mutateAsync({ userId, reason }))}
       />
       <ReasonDialog
         open={open === "role"}

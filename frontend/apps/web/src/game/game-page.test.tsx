@@ -234,6 +234,29 @@ it("shows points only to the winner", async () => {
   postGameStore.reset();
 });
 
+it("shows a deleted opponent by the backend's placeholder name and survives the missing profile", async () => {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({ me }),
+      getPublicProfile: () => {
+        throw new ConnectError("Không tìm thấy người chơi.", Code.NotFound);
+      },
+    } as never);
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, {
+      getGame: () => ({
+        game: makeGame({
+          black: create(UserSummarySchema, { id: "u2", displayName: "Tài khoản đã xoá" }),
+        }),
+        serverTime: timestampFromMs(Date.now()),
+      }),
+    } as never);
+  });
+  renderApp("/van/g1", transport);
+  expect(await screen.findByText("Tài khoản đã xoá")).toBeInTheDocument();
+  expect(await screen.findByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
+});
+
 it("result dialog shows elo after reload", async () => {
   postGameStore.reset();
   setup(

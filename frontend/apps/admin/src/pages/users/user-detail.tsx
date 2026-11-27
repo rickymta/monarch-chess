@@ -71,6 +71,7 @@ function Overview({ user }: { user: AdminUser }) {
         </Field>
         <Field label="Hoạt động lần cuối">{formatDateTime(user.lastSeenAt)}</Field>
         <Field label="Ngày tạo">{formatDateTime(user.createdAt)}</Field>
+        {user.deletedAt && <Field label="Đã xoá lúc">{formatDateTime(user.deletedAt)}</Field>}
         {user.bannedUntil && <Field label="Lý do khoá">{user.banReason || "—"}</Field>}
       </dl>
     </Card>
