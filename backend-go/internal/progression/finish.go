@@ -62,6 +62,16 @@ func (w *Worker) processOne(ctx context.Context, gameID pgtype.UUID, snap settin
 	var sides []*side
 	if g.Status == "finished" && g.WhiteID.Valid && g.BlackID.Valid {
 		sides, err = w.apply(ctx, q, g, snap, now)
+		if errors.Is(err, errSeasonNotReady) {
+			_ = tx.Rollback(ctx)
+			// Retry later without burning an attempt; XP is deferred too so the game is processed atomically.
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if derr := w.d.Queries.DeferProgressionOutbox(dctx, store.DeferProgressionOutboxParams{GameID: gameID, NextAttemptAt: ts(now.Add(notReadyDelay))}); derr != nil {
+				return false, derr
+			}
+			return false, nil
+		}
 		if err != nil {
 			return false, err
 		}
@@ -173,25 +183,38 @@ func compareID(a, b uuid.UUID) int {
 	return 0
 }
 
+// errSeasonNotReady means the game's season does not exist yet because the
+// previous one has not been rolled over; the whole row is retried later.
+var errSeasonNotReady = errors.New("season not ready")
+
+const notReadyDelay = 5 * time.Second
+
 // rankSeason returns the season a game's rank counts in, or "" when the game
-// does not count (closed or unknown season).
+// does not count (closed or long-gone season). It takes FOR SHARE on the
+// seasons row so a concurrent rollover (FOR UPDATE) cannot close the season
+// under us. Lock order: outbox, users asc, seasons, season_ranks asc.
 func (w *Worker) rankSeason(ctx context.Context, q *store.Queries, g store.Game, now time.Time) (string, error) {
 	ended := now
 	if g.EndedAt.Valid {
 		ended = g.EndedAt.Time
 	}
 	id, start, end := SeasonFor(ended)
-	s, err := q.GetSeason(ctx, id)
+	s, err := q.GetSeasonForShare(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		cur, _, _ := SeasonFor(now)
-		if id != cur {
+		active, aerr := q.GetActiveSeason(ctx)
+		switch {
+		case aerr == nil:
+			if active.ID < id {
+				return "", errSeasonNotReady // the rollover has not happened yet
+			}
 			w.d.Log.Info("progression: no season for game, rank skipped", "game", uuid.UUID(g.ID.Bytes), "season", id)
 			return "", nil
+		case !errors.Is(aerr, pgx.ErrNoRows):
+			return "", aerr
 		}
-		if _, err := q.GetActiveSeason(ctx); err == nil {
-			return "", nil // an older season is still active: wait for the rollover
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return "", err
+		if cur, _, _ := SeasonFor(now); id != cur {
+			w.d.Log.Info("progression: no season for game, rank skipped", "game", uuid.UUID(g.ID.Bytes), "season", id)
+			return "", nil
 		}
 		if err := q.InsertActiveSeason(ctx, store.InsertActiveSeasonParams{ID: id, StartsAt: ts(start), EndsAt: ts(end)}); err != nil {
 			return "", fmt.Errorf("create season: %w", err)

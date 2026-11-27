@@ -34,6 +34,13 @@ UPDATE users SET xp = xp + @xp WHERE id = @id RETURNING xp;
 -- name: GetSeason :one
 SELECT * FROM seasons WHERE id = @id;
 
+-- name: GetSeasonForShare :one
+SELECT * FROM seasons WHERE id = @id FOR SHARE;
+
+-- name: DeferProgressionOutbox :exec
+UPDATE progression_outbox SET next_attempt_at = @next_attempt_at
+WHERE game_id = @game_id AND kind = 'finish' AND processed_at IS NULL;
+
 -- name: GetActiveSeason :one
 SELECT * FROM seasons WHERE status = 'active';
 
@@ -52,9 +59,7 @@ FOR UPDATE;
 
 -- name: GetPriorSeasonPoints :one
 SELECT points FROM season_ranks
-WHERE user_id = @user_id AND category = @category AND season_id < @season_id
-ORDER BY season_id DESC
-LIMIT 1;
+WHERE user_id = @user_id AND category = @category AND season_id = @prev_season_id;
 
 -- name: UpsertSeasonRank :exec
 INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)

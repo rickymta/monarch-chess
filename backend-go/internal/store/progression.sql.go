@@ -54,6 +54,21 @@ func (q *Queries) CountRankChangesSince(ctx context.Context, arg CountRankChange
 	return count, err
 }
 
+const deferProgressionOutbox = `-- name: DeferProgressionOutbox :exec
+UPDATE progression_outbox SET next_attempt_at = $1
+WHERE game_id = $2 AND kind = 'finish' AND processed_at IS NULL
+`
+
+type DeferProgressionOutboxParams struct {
+	NextAttemptAt pgtype.Timestamptz
+	GameID        pgtype.UUID
+}
+
+func (q *Queries) DeferProgressionOutbox(ctx context.Context, arg DeferProgressionOutboxParams) error {
+	_, err := q.db.Exec(ctx, deferProgressionOutbox, arg.NextAttemptAt, arg.GameID)
+	return err
+}
+
 const failProgressionOutbox = `-- name: FailProgressionOutbox :one
 UPDATE progression_outbox
 SET attempts = attempts + 1, last_error = $1, next_attempt_at = $2
@@ -93,19 +108,17 @@ func (q *Queries) GetActiveSeason(ctx context.Context) (Season, error) {
 
 const getPriorSeasonPoints = `-- name: GetPriorSeasonPoints :one
 SELECT points FROM season_ranks
-WHERE user_id = $1 AND category = $2 AND season_id < $3
-ORDER BY season_id DESC
-LIMIT 1
+WHERE user_id = $1 AND category = $2 AND season_id = $3
 `
 
 type GetPriorSeasonPointsParams struct {
-	UserID   pgtype.UUID
-	Category string
-	SeasonID string
+	UserID       pgtype.UUID
+	Category     string
+	PrevSeasonID string
 }
 
 func (q *Queries) GetPriorSeasonPoints(ctx context.Context, arg GetPriorSeasonPointsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, getPriorSeasonPoints, arg.UserID, arg.Category, arg.SeasonID)
+	row := q.db.QueryRow(ctx, getPriorSeasonPoints, arg.UserID, arg.Category, arg.PrevSeasonID)
 	var points int32
 	err := row.Scan(&points)
 	return points, err
@@ -117,6 +130,23 @@ SELECT id, starts_at, ends_at, status, closed_at FROM seasons WHERE id = $1
 
 func (q *Queries) GetSeason(ctx context.Context, id string) (Season, error) {
 	row := q.db.QueryRow(ctx, getSeason, id)
+	var i Season
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Status,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
+const getSeasonForShare = `-- name: GetSeasonForShare :one
+SELECT id, starts_at, ends_at, status, closed_at FROM seasons WHERE id = $1 FOR SHARE
+`
+
+func (q *Queries) GetSeasonForShare(ctx context.Context, id string) (Season, error) {
+	row := q.db.QueryRow(ctx, getSeasonForShare, id)
 	var i Season
 	err := row.Scan(
 		&i.ID,

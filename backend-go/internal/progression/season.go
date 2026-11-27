@@ -55,10 +55,23 @@ func CurrentSeason(ctx context.Context, q *store.Queries, now time.Time) (store.
 	return s, nil
 }
 
+// prevSeasonID returns the id of the month before seasonID ("YYYY-MM").
+func prevSeasonID(seasonID string) (string, bool) {
+	t, err := time.Parse("2006-01", seasonID)
+	if err != nil {
+		return "", false
+	}
+	return t.AddDate(0, -1, 0).Format("2006-01"), true
+}
+
 // startPoints returns the opening points of a season for a user and category:
-// the drop from the latest earlier season, or 0.
+// the drop from the immediately preceding season, or 0 when it was not played.
 func startPoints(ctx context.Context, q *store.Queries, userID uuid.UUID, category, seasonID string) (int, error) {
-	prev, err := q.GetPriorSeasonPoints(ctx, store.GetPriorSeasonPointsParams{UserID: pg(userID), Category: category, SeasonID: seasonID})
+	prevID, ok := prevSeasonID(seasonID)
+	if !ok {
+		return 0, nil
+	}
+	prev, err := q.GetPriorSeasonPoints(ctx, store.GetPriorSeasonPointsParams{UserID: pg(userID), Category: category, PrevSeasonID: prevID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

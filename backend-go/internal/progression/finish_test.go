@@ -408,3 +408,58 @@ func TestGetCurrentSeason(t *testing.T) {
 		t.Fatalf("season = %v", s)
 	}
 }
+
+func TestGameBeforeRolloverIsDeferred(t *testing.T) {
+	f := start(t)
+	f.exec(t, `INSERT INTO seasons (id, starts_at, ends_at, status) VALUES ('2026-11', '2026-10-31T17:00:00Z', '2026-11-30T17:00:00Z', 'active')`)
+	w, b := f.players(t, true)
+	f.clk.Advance(time.Date(2026, 11, 30, 17, 0, 5, 0, time.UTC).Sub(t0)) // 00:00:05 VN on 1 Dec
+	id := playMate(t, w, b, true)
+	if n := f.tick(t); n != 0 {
+		t.Fatalf("Tick before rollover = %d", n)
+	}
+	var attempts int
+	if err := f.api.Env.Pool.QueryRow(context.Background(), `SELECT attempts FROM progression_outbox WHERE game_id = $1 AND processed_at IS NULL`, id).Scan(&attempts); err != nil || attempts != 0 {
+		t.Fatalf("outbox row: attempts=%d err=%v", attempts, err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM xp_awards`); n != 0 {
+		t.Fatalf("xp_awards = %d", n)
+	}
+	f.exec(t, `UPDATE seasons SET status = 'closed', closed_at = now() WHERE id = '2026-11'`)
+	f.exec(t, `INSERT INTO seasons (id, starts_at, ends_at, status) VALUES ('2026-12', '2026-11-30T17:00:00Z', '2026-12-31T17:00:00Z', 'active')`)
+	f.clk.Advance(10 * time.Second)
+	if n := f.tick(t); n != 1 {
+		t.Fatalf("Tick after rollover = %d", n)
+	}
+	if n := f.count(t, `SELECT count(*) FROM rank_changes WHERE season_id = '2026-12'`); n != 2 {
+		t.Fatalf("rank_changes in 2026-12 = %d", n)
+	}
+	if xp := me(t, b).Progress.Xp; xp != 30 {
+		t.Fatalf("xp = %d", xp)
+	}
+}
+
+func TestSeasonStartOnlyFromPreviousSeason(t *testing.T) {
+	f := start(t)
+	f.exec(t, `INSERT INTO seasons (id, starts_at, ends_at, status) VALUES
+		('2026-09', '2026-08-31T17:00:00Z', '2026-09-30T17:00:00Z', 'closed'),
+		('2026-10', '2026-09-30T17:00:00Z', '2026-10-31T17:00:00Z', 'closed'),
+		('2026-11', '2026-10-31T17:00:00Z', '2026-11-30T17:00:00Z', 'active')`)
+	w, b := f.players(t, true)
+	f.exec(t, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
+	           VALUES ('2026-09', $1, 'blitz', 900, 900, 0, 20, now())`, b.ID)
+	if r := rankOf(me(t, b), monarchv1.RatingCategory_RATING_CATEGORY_BLITZ); r.Points != 0 {
+		t.Fatalf("projected start = %d, want 0", r.Points)
+	}
+	playMate(t, w, b, true)
+	f.tick(t)
+	if r := rankOf(me(t, b), monarchv1.RatingCategory_RATING_CATEGORY_BLITZ); r.Points != 20 || r.Games != 1 {
+		t.Fatalf("black = %v, want 20 points", r)
+	}
+	// Played the immediately preceding season: drop of 300.
+	f.exec(t, `INSERT INTO season_ranks (season_id, user_id, category, points, peak_points, start_points, games, updated_at)
+	           VALUES ('2026-10', $1, 'rapid', 900, 900, 0, 20, now())`, b.ID)
+	if r := rankOf(me(t, b), monarchv1.RatingCategory_RATING_CATEGORY_RAPID); r.Points != 600 {
+		t.Fatalf("projected rapid start = %d, want 600", r.Points)
+	}
+}
