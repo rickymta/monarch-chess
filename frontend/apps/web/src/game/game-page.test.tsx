@@ -1,0 +1,422 @@
+import { create, toJson } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import { createQueryOptions } from "@connectrpc/connect-query";
+import {
+  AccountService,
+  ClockSchema,
+  Color,
+  GameLoadoutSchema,
+  GameResult,
+  GameSchema,
+  GameService,
+  GameStatus,
+  MeSchema,
+  RealtimeService,
+  GetGameResponseSchema,
+  HelloSchema,
+  MoveMadeSchema,
+  MoveSchema,
+  ServerEventSchema,
+  Termination,
+  TimeControlSchema,
+  UserSummarySchema,
+  type Game,
+  type ServerEvent,
+} from "@monarch/api";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { postGameStore } from "@/realtime/post-game-store";
+import { renderApp } from "@/test/render";
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  send = vi.fn();
+  close = vi.fn();
+  constructor() {
+    FakeWebSocket.instances.push(this);
+  }
+  emit(ev: ServerEvent) {
+    act(() => this.onmessage?.({ data: JSON.stringify(toJson(ServerEventSchema, ev)) }));
+  }
+}
+
+async function socket() {
+  await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
+  return FakeWebSocket.instances.at(-1)!;
+}
+
+const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const MATE_FEN = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3";
+
+beforeEach(() => {
+  FakeWebSocket.instances = [];
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith("manifest.json")
+        ? new Response(
+            JSON.stringify({
+              b1: {
+                kind: "board",
+                version: 1,
+                format: "json",
+                isDefault: true,
+                files: { theme: "/t.json" },
+              },
+            }),
+          )
+        : new Response(
+            JSON.stringify({ light: "#eee", dark: "#555", frame: "#222", trim: "#aa8" }),
+          ),
+    ),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const me = create(MeSchema, {
+  user: create(UserSummarySchema, { id: "u1", displayName: "An" }),
+  emailVerified: true,
+});
+
+function makeGame(over: Record<string, unknown> = {}): Game {
+  return create(GameSchema, {
+    id: "g1",
+    code: "ROOM42",
+    white: create(UserSummarySchema, { id: "u1", displayName: "An" }),
+    black: create(UserSummarySchema, { id: "u2", displayName: "Bình" }),
+    status: GameStatus.ACTIVE,
+    fen: START,
+    timeControl: create(TimeControlSchema, { initialSeconds: 300 }),
+    clock: create(ClockSchema, { whiteMs: 300_000n, blackMs: 300_000n }),
+    loadout: create(GameLoadoutSchema, { board: "b1" }),
+    ...over,
+  });
+}
+
+function setup(game: Game, rpc: Record<string, unknown> = {}) {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({ me }),
+      getPublicProfile: () => ({}),
+    } as never);
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, {
+      getGame: () => ({ game, serverTime: timestampFromMs(Date.now()) }),
+      ...rpc,
+    } as never);
+  });
+  return { transport, ...renderApp("/van/g1", transport) };
+}
+
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+it("plays a move: e2 then e4 sends makeMove with expectedPly", async () => {
+  const makeMove = vi.fn(() => ({ game: makeGame() }));
+  setup(makeGame({ deadlineAt: timestampFromMs(Date.now() + 20_000) }), { makeMove });
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  click("e2, Tốt trắng");
+  click("e4, trống");
+  await waitFor(() =>
+    expect(makeMove).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: "g1", uci: "e2e4", expectedPly: 0 }),
+      expect.anything(),
+    ),
+  );
+});
+
+it("RF3 drops the optimistic move and toasts when the server rejects it", async () => {
+  const makeMove = vi.fn(() => {
+    throw new ConnectError("Thế cờ đã thay đổi, vui lòng tải lại ván.", Code.FailedPrecondition);
+  });
+  setup(makeGame(), { makeMove });
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  click("e2, Tốt trắng");
+  click("e4, trống");
+  expect(await screen.findByText("Thế cờ đã thay đổi, vui lòng tải lại ván.")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "e2, Tốt trắng" })).toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: "e4, trống" })).toBeInTheDocument();
+});
+
+it("shows the result dialog for a finished game and lets me replay", async () => {
+  setup(
+    makeGame({
+      status: GameStatus.FINISHED,
+      result: GameResult.BLACK_WINS,
+      termination: Termination.CHECKMATE,
+      fen: MATE_FEN,
+      black: create(UserSummarySchema, { id: "u1", displayName: "An" }),
+      white: create(UserSummarySchema, { id: "u2", displayName: "Bình" }),
+    }),
+  );
+  expect(await screen.findByText(/chiếu hết/i)).toBeInTheDocument();
+  expect(screen.getByText("Bạn thắng")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại" }));
+  expect(screen.getByRole("button", { name: "Về sảnh" })).toBeInTheDocument();
+});
+
+it("waiting game shows the code and the copy-link button", async () => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  setup(makeGame({ status: GameStatus.WAITING, black: undefined, moves: [] }));
+  expect(await screen.findByText("ROOM42")).toBeInTheDocument();
+  click("Chép link mời");
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/phong/ROOM42`));
+  expect(await screen.findByText("Đã chép link mời")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Huỷ phòng" })).toBeInTheDocument();
+});
+
+it("shows an incoming draw offer with accept and decline", async () => {
+  const moves = Array.from({ length: 2 }, (_, i) => ({
+    ply: i + 1,
+    uci: i ? "e7e5" : "e2e4",
+    san: "x",
+  }));
+  setup(makeGame({ moves, drawOffer: Color.BLACK }));
+  expect(await screen.findByRole("button", { name: "Đồng ý" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Từ chối" })).toBeInTheDocument();
+});
+
+it("RF3 does not let a stale MakeMove response rewind a newer cached game", async () => {
+  const holder: { ctx?: ReturnType<typeof setup> } = {};
+  const keyFor = (c: ReturnType<typeof setup>) =>
+    createQueryOptions(GameService.method.getGame, { gameId: "g1" }, { transport: c.transport })
+      .queryKey;
+  const makeMove = vi.fn(() => {
+    // The provider applied the opponent's reply (v3) before this response (v2) landed.
+    const c = holder.ctx!;
+    c.router.options.context.queryClient.setQueryData(
+      keyFor(c),
+      create(GetGameResponseSchema, { game: makeGame({ version: 3n }) }),
+    );
+    return { game: makeGame({ version: 2n }) };
+  });
+  const ctx = setup(makeGame({ version: 1n }), { makeMove });
+  holder.ctx = ctx;
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  click("e2, Tốt trắng");
+  click("e4, trống");
+  await waitFor(() => expect(makeMove).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 50));
+  const cached = ctx.router.options.context.queryClient.getQueryData<{ game?: Game }>(keyFor(ctx));
+  expect(cached?.game?.version).toBe(3n);
+});
+
+const finishedWhiteWins = (extra: Record<string, unknown> = {}) =>
+  makeGame({
+    status: GameStatus.FINISHED,
+    result: GameResult.WHITE_WINS,
+    termination: Termination.CHECKMATE,
+    ...extra,
+  });
+
+it("shows points only to the winner", async () => {
+  postGameStore.reset();
+  postGameStore.put("g1", { pointsAwarded: 10n });
+  const lost = setup(finishedWhiteWins({ white: makeGame().black, black: makeGame().white }));
+  expect(await screen.findByText("Bạn thua")).toBeInTheDocument();
+  expect(screen.queryByText(/Điểm: \+10/)).not.toBeInTheDocument();
+  lost.unmount();
+  setup(finishedWhiteWins());
+  expect(await screen.findByText("Bạn thắng")).toBeInTheDocument();
+  expect(screen.getByText("Điểm: +10")).toBeInTheDocument();
+  postGameStore.reset();
+});
+
+it("shows the result next to the reason after closing the dialog", async () => {
+  setup(finishedWhiteWins());
+  fireEvent.click(await screen.findByRole("button", { name: "Xem lại" }));
+  expect(screen.getByText("Bạn thắng · chiếu hết")).toBeInTheDocument();
+});
+
+it("shows the first-move countdown for unlimited games", async () => {
+  setup(
+    makeGame({
+      timeControl: create(TimeControlSchema, { initialSeconds: 0, incrementSeconds: 0 }),
+      deadlineAt: timestampFromMs(Date.now() + 23_000),
+    }),
+  );
+  expect(await screen.findByText(/Đi nước đầu: \d+s/)).toBeInTheDocument();
+});
+
+it("offers a flip button that turns the board", async () => {
+  setup(makeGame());
+  const grid = await screen.findByRole("grid", { name: "Bàn cờ" });
+  expect(grid.querySelector("button")).toHaveAccessibleName("a8, Xe đen");
+  fireEvent.click(screen.getByRole("button", { name: "Lật bàn" }));
+  expect(grid.querySelector("button")).toHaveAccessibleName("h1, Xe trắng");
+});
+
+it("uses the 2D board and hides the 2D/3D switch without WebGL", async () => {
+  setup(makeGame());
+  expect(await screen.findByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Kiểu bàn cờ" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "Bàn cờ 3D" })).toBeNull();
+});
+
+it("still renders a playable board when the catalog manifest cannot be fetched", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Promise.reject(new TypeError("offline"))),
+  );
+  setup(makeGame());
+  const grid = await screen.findByRole("grid", { name: "Bàn cờ" }, { timeout: 3000 });
+  expect(grid.querySelectorAll("button")).toHaveLength(64);
+});
+
+const OPENING = [
+  create(MoveSchema, { ply: 1, uci: "e2e4", san: "e4" }),
+  create(MoveSchema, { ply: 2, uci: "e7e5", san: "e5" }),
+];
+const AFTER_E5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+const AFTER_NF3 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
+const AFTER_NC6 = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
+
+function moveMade(seq: bigint, version: bigint, move: { uci: string; san: string }, fen: string) {
+  return create(ServerEventSchema, {
+    topic: "game:g1",
+    seq,
+    payload: {
+      case: "moveMade",
+      value: create(MoveMadeSchema, {
+        gameId: "g1",
+        move: create(MoveSchema, { ply: Number(version), ...move }),
+        fen,
+        clock: create(ClockSchema, { whiteMs: 290_000n, blackMs: 290_000n }),
+        serverTime: timestampFromMs(Date.now()),
+        version,
+      }),
+    },
+  });
+}
+
+it("RF1 a reload rebuilds from GetGame with the right clocks, side to move and no duplicate moves", async () => {
+  const game = makeGame({
+    moves: OPENING,
+    fen: AFTER_E5,
+    version: 2n,
+    clock: create(ClockSchema, { whiteMs: 300_000n, blackMs: 280_000n }),
+    deadlineAt: timestampFromMs(Date.now() + 65_000),
+  });
+  setup(game);
+  const list = await screen.findByLabelText("Danh sách nước đi");
+  expect(within(list).getAllByText(/^e[45]$/)).toHaveLength(2);
+  expect(screen.getByText(/^1:0[45]$/)).toBeInTheDocument();
+  expect(screen.getByText("4:40")).toBeInTheDocument();
+  // The reconnect handshake refetches; the same snapshot must not double the moves.
+  (await socket()).emit(
+    create(ServerEventSchema, {
+      topic: "user:u1",
+      seq: 1n,
+      payload: { case: "hello", value: create(HelloSchema, {}) },
+    }),
+  );
+  await new Promise((r) => setTimeout(r, 30));
+  expect(within(screen.getByLabelText("Danh sách nước đi")).getAllByText(/^e[45]$/)).toHaveLength(
+    2,
+  );
+});
+
+it("RF3 opponent's move lands before my MakeMove fails: server state shown, my move dropped, input back", async () => {
+  let reject: (e: unknown) => void = () => {};
+  const makeMove = vi.fn(
+    () =>
+      new Promise((_, rej) => {
+        reject = rej;
+      }),
+  );
+  let server = makeGame({ moves: OPENING, fen: AFTER_E5, version: 2n });
+  setup(server, {
+    getGame: () => ({ game: server, serverTime: timestampFromMs(Date.now()) }),
+    makeMove,
+  });
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  const ws = await socket();
+  click("d2, Tốt trắng");
+  click("d4, trống");
+  await waitFor(() => expect(makeMove).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: "d4, Tốt trắng" })).toBeInTheDocument();
+  // The server had already taken another white move and the reply (versions 3 and 4).
+  server = makeGame({
+    moves: [
+      ...OPENING,
+      create(MoveSchema, { ply: 3, uci: "g1f3", san: "Nf3" }),
+      create(MoveSchema, { ply: 4, uci: "b8c6", san: "Nc6" }),
+    ],
+    fen: AFTER_NC6,
+    version: 4n,
+  });
+  ws.emit(moveMade(1n, 3n, { uci: "g1f3", san: "Nf3" }, AFTER_NF3));
+  ws.emit(moveMade(2n, 4n, { uci: "b8c6", san: "Nc6" }, AFTER_NC6));
+  await act(async () => {
+    reject(new ConnectError("Thế cờ đã thay đổi, vui lòng tải lại ván.", Code.FailedPrecondition));
+  });
+  expect(await screen.findByText("Thế cờ đã thay đổi, vui lòng tải lại ván.")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "c6, Mã đen" })).toBeInTheDocument(),
+  );
+  expect(screen.getByRole("button", { name: "f3, Mã trắng" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "d4, trống" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "d2, Tốt trắng" })).toBeInTheDocument();
+  // My turn again on the server's board: the input is live.
+  click("d2, Tốt trắng");
+  expect(screen.getByRole("button", { name: "d2, Tốt trắng" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+it("RF3 opponent's move lands before my MakeMove returns an older version: the newer state stays", async () => {
+  let resolve: (v: unknown) => void = () => {};
+  const makeMove = vi.fn(
+    () =>
+      new Promise((res) => {
+        resolve = res;
+      }),
+  );
+  setup(makeGame({ moves: OPENING, fen: AFTER_E5, version: 2n }), { makeMove });
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  const ws = await socket();
+  click("g1, Mã trắng");
+  click("f3, trống");
+  await waitFor(() => expect(makeMove).toHaveBeenCalled());
+  // My move (v3) and the reply (v4) arrive as events before the RPC answers with v3.
+  ws.emit(moveMade(1n, 3n, { uci: "g1f3", san: "Nf3" }, AFTER_NF3));
+  ws.emit(moveMade(2n, 4n, { uci: "b8c6", san: "Nc6" }, AFTER_NC6));
+  await act(async () => {
+    resolve({
+      game: makeGame({
+        moves: [...OPENING, create(MoveSchema, { ply: 3, uci: "g1f3", san: "Nf3" })],
+        fen: AFTER_NF3,
+        version: 3n,
+      }),
+    });
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  expect(screen.getByRole("button", { name: "c6, Mã đen" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "b8, trống" })).toBeInTheDocument();
+  click("d2, Tốt trắng");
+  expect(screen.getByRole("button", { name: "d2, Tốt trắng" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+it("RF4 clocks follow the server time even when the device clock is minutes off", async () => {
+  const skew = 5 * 60_000; // the device runs five minutes behind the server
+  const serverNowMs = Date.now() + skew;
+  const game = makeGame({
+    moves: OPENING,
+    fen: AFTER_E5,
+    version: 2n,
+    deadlineAt: timestampFromMs(serverNowMs + 65_000),
+  });
+  setup(game, { getGame: () => ({ game, serverTime: timestampFromMs(serverNowMs) }) });
+  expect(await screen.findByText(/^1:0[45]$/)).toBeInTheDocument();
+  expect(screen.queryByText(/^6:0\d$/)).toBeNull();
+});

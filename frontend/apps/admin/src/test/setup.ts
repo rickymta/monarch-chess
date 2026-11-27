@@ -6,3 +6,6 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+
+// jsdom does not implement scrolling; TanStack Router's scroll reset calls it on navigation.
+window.scrollTo = () => {};

@@ -1,7 +1,15 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["vite/client", "vitest/globals", "node", "@testing-library/jest-dom"]
+    "types": ["vite/client", "vitest/globals", "node", "@testing-library/jest-dom"],
+    "baseUrl": ".",
+    "allowImportingTsExtensions": true,
+    "paths": { "@/*": ["src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "vite-plugin-catalog-assets.ts",
+    "vite-plugin-catalog-assets.test.ts"
+  ]
 }

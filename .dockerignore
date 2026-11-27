@@ -1,4 +1,5 @@
-# Build context is the repo root; only backend-go/, frontend/ and deploy/ are needed.
+# Build context is the repo root; only backend-go/, frontend/, deploy/ and assets/ are needed
+# (the web build copies catalog files from assets/ as listed in backend-go/db/assetseed/catalog.json).
 .git
 .Codex
 .claude
