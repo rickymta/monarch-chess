@@ -172,6 +172,7 @@ it("shows Đang dùng for the equipped item and Dùng for other owned ones", asy
   );
   expect(await screen.findByText("Đã đổi bộ đang dùng")).toBeInTheDocument();
   await waitFor(() => expect(within(other).getByText("Đang dùng")).toBeInTheDocument());
+  expect(within(other).getByText("Đang dùng")).toHaveFocus();
 });
 
 it("shows free items as Miễn phí and confirms with Nhận", async () => {
@@ -206,4 +207,28 @@ it("says 3D is unsupported when previewing a 3D item without WebGL", async () =>
   const dialog = await screen.findByRole("dialog", { name: "Xem trước Quân Vàng" });
   expect(within(dialog).getByText("Thiết bị không hỗ trợ xem 3D")).toBeInTheDocument();
   expect(within(dialog).queryByRole("grid")).toBeNull();
+});
+
+it("buys from the preview: closes it and confirms in the buy dialog", async () => {
+  const buy = vi.fn(() => ({ item: items[0], balance: 110n }));
+  renderApp("/cua-hang", transport({ buy }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Xem trước Bộ Gỗ" }));
+  const preview = await screen.findByRole("dialog", { name: "Xem trước Bộ Gỗ" });
+  fireEvent.click(within(preview).getByRole("button", { name: "Mua" }));
+  expect(screen.queryByRole("dialog", { name: "Xem trước Bộ Gỗ" })).toBeNull();
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  expect(screen.getByRole("dialog", { name: "Xác nhận mua" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+  await waitFor(() =>
+    expect(buy).toHaveBeenCalledWith(expect.objectContaining({ itemId: "s2" }), expect.anything()),
+  );
+});
+
+it("shows Mặc định, not a free grant, for default items to guests", async () => {
+  renderApp("/cua-hang", transport({ guest: true }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Quân 2D" }));
+  const card = (await screen.findByText("Bộ Mặc định")).closest("li") as HTMLElement;
+  expect(within(card).getByText("Mặc định")).toBeInTheDocument();
+  expect(within(card).queryByRole("button", { name: "Nhận" })).toBeNull();
 });

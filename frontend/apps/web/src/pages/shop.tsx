@@ -9,10 +9,11 @@ import {
 } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps, type MutableRefObject } from "react";
 import { useLocalBoardMode } from "@/board/use-board-mode";
 import { ItemPreview } from "@/catalog/item-preview";
 import { FIELD, isEquipped, useEquip } from "@/catalog/use-equip";
+import { previewModeFor } from "@/catalog/preview-mode";
 import { LoadoutPreview } from "@/catalog/loadout-preview";
 import { itemsOfKind, KIND_TABS } from "@/catalog/use-catalog";
 import { useToast } from "@/components/toast";
@@ -23,6 +24,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 
 function ItemAction({
   item,
@@ -30,6 +32,8 @@ function ItemAction({
   guest,
   loadout,
   equipping,
+  scope,
+  focusAfterEquip,
   onBuy,
   onEquip,
 }: {
@@ -38,13 +42,31 @@ function ItemAction({
   guest: boolean;
   loadout: Loadout | undefined;
   equipping: boolean;
+  /** Where this action sits: cards stretch the equip button, the dialog footer does not. */
+  scope: "card" | "dialog";
+  /** Set to `scope:id` when equipping so the "Đang dùng" label that replaces the button takes focus. */
+  focusAfterEquip: MutableRefObject<string | undefined>;
   onBuy(item: CatalogItem): void;
   onEquip(item: CatalogItem): void;
 }) {
+  if (guest && item.isDefault) {
+    return <span className="text-xs text-muted-foreground">Mặc định</span>;
+  }
   if (item.owned) {
     if (isEquipped(loadout, item)) {
       return (
-        <span className="text-sm font-semibold whitespace-nowrap text-primary">Đang dùng</span>
+        <span
+          tabIndex={-1}
+          ref={(el) => {
+            if (el && focusAfterEquip.current === `${scope}:${item.id}`) {
+              focusAfterEquip.current = undefined;
+              el.focus();
+            }
+          }}
+          className="text-sm font-semibold whitespace-nowrap text-primary outline-none"
+        >
+          Đang dùng
+        </span>
       );
     }
     if (!loadout) {
@@ -54,9 +76,13 @@ function ItemAction({
       <Button
         size="sm"
         variant="outline"
-        className="w-full whitespace-nowrap"
-        disabled={equipping}
-        onClick={() => onEquip(item)}
+        className={cn("whitespace-nowrap", scope === "card" && "w-full")}
+        aria-disabled={equipping}
+        onClick={() => {
+          if (equipping) return;
+          focusAfterEquip.current = `${scope}:${item.id}`;
+          onEquip(item);
+        }}
       >
         Dùng
       </Button>
@@ -84,7 +110,7 @@ function ItemAction({
   );
 }
 
-type ActionProps = Omit<ComponentProps<typeof ItemAction>, "item">;
+type ActionProps = Omit<ComponentProps<typeof ItemAction>, "item" | "scope">;
 
 function ItemCard({
   item,
@@ -108,7 +134,7 @@ function ItemCard({
           Xem trước
         </Button>
         <div className="mt-auto">
-          <ItemAction item={item} {...action} />
+          <ItemAction item={item} scope="card" {...action} />
         </div>
       </Card>
     </li>
@@ -119,9 +145,9 @@ function ItemCard({
 function previewLoadout(item: CatalogItem, all: CatalogItem[], mine: Loadout | undefined) {
   const base = (kind: CatalogKind) => all.find((i) => i.kind === kind && i.isDefault)?.id ?? "";
   const loadout = create(LoadoutSchema, {
-    pieces3d: mine?.pieces3d ?? base(CatalogKind.PIECES_3D),
-    pieces2d: mine?.pieces2d ?? base(CatalogKind.PIECES_2D),
-    board: mine?.board ?? base(CatalogKind.BOARD),
+    pieces3d: mine?.pieces3d || base(CatalogKind.PIECES_3D),
+    pieces2d: mine?.pieces2d || base(CatalogKind.PIECES_2D),
+    board: mine?.board || base(CatalogKind.BOARD),
   });
   const field = FIELD[item.kind];
   if (field) loadout[field] = item.id;
@@ -131,12 +157,7 @@ function previewLoadout(item: CatalogItem, all: CatalogItem[], mine: Loadout | u
 /** Mounted only while the dialog is open, so its WebGL context is released on close. */
 function PreviewBody({ item, loadout }: { item: CatalogItem; loadout: Loadout }) {
   // Local mode: opening a preview must not overwrite the stored 2D/3D preference.
-  const initial =
-    item.kind === CatalogKind.PIECES_3D
-      ? "3d"
-      : item.kind === CatalogKind.PIECES_2D
-        ? "2d"
-        : undefined;
+  const initial = previewModeFor(item.kind);
   const mode = useLocalBoardMode(initial);
   const no3d = item.kind === CatalogKind.PIECES_3D && !mode.webgl;
   return (
@@ -157,6 +178,7 @@ export function ShopPage() {
   const [kind, setKind] = useState(CatalogKind.PIECES_3D);
   const [pending, setPending] = useState<CatalogItem>();
   const [previewId, setPreviewId] = useState<string>();
+  const focusAfterEquip = useRef<string | undefined>(undefined);
   const catalog = useQuery(ShopService.method.listCatalog, {});
   const { equip, isPending: equipping } = useEquip(me?.loadout);
   const invalidateAll = () => {
@@ -165,7 +187,7 @@ export function ShopPage() {
   };
   const buy = useMutation(ShopService.method.buy, {
     onSuccess: (res) => {
-      const free = pending?.price === 0n;
+      const free = res.item?.price === 0n;
       setPending(undefined);
       invalidateAll();
       toast.show(`${free ? "Đã nhận" : "Đã mua"} ${res.item?.name ?? ""}`.trim(), "success");
@@ -192,6 +214,7 @@ export function ShopPage() {
     guest: isGuest,
     loadout: me?.loadout,
     equipping,
+    focusAfterEquip,
     onBuy,
     onEquip: equip,
   };
@@ -245,8 +268,8 @@ export function ShopPage() {
               loadout={previewLoadout(previewing, allItems, me?.loadout)}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <ItemAction item={previewing} {...actionProps} />
-              <Button variant="ghost" onClick={() => setPreviewId(undefined)}>
+              <ItemAction item={previewing} scope="dialog" {...actionProps} />
+              <Button data-autofocus variant="ghost" onClick={() => setPreviewId(undefined)}>
                 Đóng
               </Button>
             </div>

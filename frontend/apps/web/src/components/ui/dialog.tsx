@@ -10,8 +10,16 @@ type Props = {
   className?: string;
 };
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]",
+]
+  .map((sel) => `${sel}:not([tabindex="-1"])`)
+  .join(", ");
 
 /**
  * Open dialogs, oldest first: only the topmost one handles Tab, Escape and focus.

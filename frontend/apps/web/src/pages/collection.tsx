@@ -1,7 +1,8 @@
 import { useQuery } from "@connectrpc/connect-query";
-import { CatalogKind, ShopService, type CatalogItem } from "@monarch/api";
+import { ShopService, type CatalogItem } from "@monarch/api";
 import { useLocalBoardMode } from "@/board/use-board-mode";
 import { ItemPreview } from "@/catalog/item-preview";
+import { previewModeFor } from "@/catalog/preview-mode";
 import { LoadoutPreview } from "@/catalog/loadout-preview";
 import { FIELD, useEquip } from "@/catalog/use-equip";
 import { itemsOfKind, KIND_TABS } from "@/catalog/use-catalog";
@@ -20,8 +21,8 @@ export function CollectionPage() {
   const previewMode = useLocalBoardMode();
   const choose = (item: CatalogItem) => {
     // A 3D set looks identical in 2D, so show it in 3D (and a 2D set in 2D).
-    if (item.kind === CatalogKind.PIECES_3D && previewMode.webgl) previewMode.setMode("3d");
-    if (item.kind === CatalogKind.PIECES_2D) previewMode.setMode("2d");
+    const m = previewModeFor(item.kind);
+    if (m) previewMode.setMode(m);
     equip(item);
   };
   const owned = (catalog.data?.items ?? []).filter((i) => i.owned);

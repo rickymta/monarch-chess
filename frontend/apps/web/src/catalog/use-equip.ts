@@ -31,6 +31,8 @@ export function useEquip(loadout: Loadout | undefined) {
   const queryClient = useQueryClient();
   const transport = useTransport();
   const save = useMutation(AccountService.method.setLoadout, {
+    // An in-flight `me` refetch must not land after the response and undo the equip.
+    onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.me(transport) }),
     onSuccess: (res) => {
       if (res.me) {
         queryClient.setQueryData(

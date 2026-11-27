@@ -110,3 +110,33 @@ describe("useBoardMode", () => {
     expect(result.current.mode).toBe("2d");
   });
 });
+
+describe("useLocalBoardMode", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it("never writes the stored preference", async () => {
+    stubViewport(true);
+    stubWebGL();
+    vi.resetModules();
+    const { useLocalBoardMode } = await import("./use-board-mode");
+    const { result } = renderHook(() => useLocalBoardMode("2d"));
+    act(() => result.current.setMode("3d"));
+    expect(result.current.mode).toBe("3d");
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("lets `initial` override the stored value", async () => {
+    stubViewport(true);
+    stubWebGL();
+    localStorage.setItem(KEY, "2d");
+    vi.resetModules();
+    const { useLocalBoardMode } = await import("./use-board-mode");
+    expect(renderHook(() => useLocalBoardMode("3d")).result.current.mode).toBe("3d");
+    expect(renderHook(() => useLocalBoardMode()).result.current.mode).toBe("2d");
+  });
+});
