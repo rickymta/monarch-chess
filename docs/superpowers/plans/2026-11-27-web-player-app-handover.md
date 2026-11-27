@@ -1,6 +1,6 @@
 # Bàn giao: app người chơi `frontend/apps/web`
 
-> Cập nhật: 2026-11-27 — **tạm dừng sau Task 3**. Viết để người khác (hoặc phiên Claude khác) làm tiếp.
+> Cập nhật: 2026-11-27 — **tạm dừng sau Task 4**. Viết để người khác (hoặc phiên Claude khác) làm tiếp.
 
 ## Vị trí làm việc
 - Worktree: `.claude/worktrees/frontend-web-bea8cc`
@@ -17,10 +17,13 @@
 7. **Task 1 (khung app, trạng thái đăng nhập, layout) — xong, đã review** (commit `919af6f`, sửa `4df14ab`). Guard đăng nhập nằm ở `beforeLoad` của route `authed` (`src/lib/auth.tsx` `requireAuth`), router có context `{queryClient, transport}` và đã đăng ký kiểu (`Register`).
 8. **Task 2 (đăng ký, đăng nhập, xác minh email, quên/đặt lại mật khẩu, dải nhắc xác minh, đăng xuất) — xong, đã review** (commit `47e70d7`, `8dcc4e9`). `renderApp(path, transport, { strict })` trong `src/test/render.tsx` dùng cho test.
 9. **Task 3 (plugin asset catalog) — xong, đã review** (commit `7b21063`). `frontend/apps/web/vite-plugin-catalog-assets.ts` đọc `backend-go/db/assetseed/catalog.json` + `assets/` (chỉ đọc), phục vụ `/catalog-assets/…` khi dev và copy vào `dist/catalog-assets/` khi build (98 mục, 450 tệp, ~14 MB); lớp `src/catalog/assets.ts` (`useCatalogManifest`, `pieceImageUrl`, `pieceModel`, `useBoardTheme`). Reviewer đã chạy thử dev server: đúng content type, mọi kiểu vượt thư mục đều 404.
-10. Kiểm tra sau Task 2: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
+10. **Task 4 (realtime) — xong, đã review** (commit `0cf0b5d`, sửa `d3207c6`). `src/realtime/`: `clock-offset.ts` (`recordServerTime`, `serverNow`), `apply-event.ts` (`applyGameEvent`, thuần), `realtime-provider.tsx` (WebSocket, vé mới mỗi lần nối, backoff, `seq` theo topic, `useOpponentPresence`, `useAnnouncement`), `post-game-store.ts`. Review bắt và đã sửa 4 lỗi: đồng bộ lại cả ở lần `Hello` đầu; GetGame đang bay không được ghi đè nước mới; nước đi của bên không mời làm mất hiệu lực lời xin hòa; presence lưu theo màu.
+    - **Đổi giao diện cho Task 7:** `useOpponentPresence(gameId, opponentColor: Color)`.
+    - Ruling: sau nước đi mà tổng số nước < 2 thì gọi lại `GetGame` (hạn đi nước đầu do server cấu hình, `MoveMade` không mang deadline); parse sự kiện với `ignoreUnknownFields: true`.
+11. Kiểm tra sau Task 2: `pnpm -r test` (web 17, admin 1, api 3) và `pnpm -r build` trong `frontend/` đều qua. Chưa chạy `make test`, chưa thử trên stack dev.
 
 ## Chưa làm (theo thứ tự)
-1. Làm tiếp từ **Task 4** (kết nối realtime, bù lệch đồng hồ, cập nhật cache ván) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
+1. Làm tiếp từ **Task 5** (bộ điều khiển bàn cờ, hộp phong cấp, bàn 2D) tới Task 11, theo thứ tự, bằng `superpowers:subagent-driven-development`: Sonnet viết code, Opus review, Haiku điều tra (quy tắc trong `~/.claude/CLAUDE.md` của chủ dự án).
 2. Kiểm tra: `pnpm -r build`, `pnpm -r test` (trong `frontend/`), `make test`; chơi tay một ván trọn vẹn giữa hai trình duyệt trên `make dev` (lấy email xác minh ở Mailpit :8025).
 3. Commit trên nhánh này; hỏi chủ dự án trước khi push/merge.
 
@@ -38,6 +41,7 @@
 - Quên mật khẩu: lỗi mạng/`Unavailable` vẫn hiện câu "nếu email tồn tại…".
 - `safeNext` nên từ chối dấu `\` (vd. `/\evil.com`), reviewer đánh giá không khai thác được.
 - Plugin asset import `buildManifest` từ `assets.ts` nên kéo react-query vào cấu hình Vite → tách sang `src/catalog/manifest.ts`; import không đuôi gây cảnh báo `configLoader` của Vite 8 mỗi lần chạy; build chưa kiểm tra đường dẫn là thư mục; kind lạ trong seed bị coi là bàn; thiếu catalog.json khi dev trả 500 trần; middleware chưa có test HTTP tự động.
+- Realtime: vé bị `Unauthenticated` thì thử lại mãi mỗi 15 giây (nên invalidate `getMe`); test reconnect chưa kiểm vé thứ hai/backoff; biến `mover` khai báo hai lần với hai nghĩa trong `apply-event.ts`; test khoảng hụt `seq` nới thành ≥ 2 lần gọi; presence không dọn khi ván xong.
 - Test: shim `userEvent` thực chất là `fireEvent`; thiếu test cho mật khẩu nhập lại không khớp, thiếu token, lỗi xác minh, toast gửi lại.
 
 ## Ràng buộc cần nhớ
