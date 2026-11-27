@@ -201,23 +201,13 @@ func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv
 	if err != nil {
 		return nil, err
 	}
-	page, size := req.Msg.GetPage().GetPage(), req.Msg.GetPage().GetPageSize()
-	if page < 1 {
-		page = 1
-	}
-	page = min(page, 1<<20) // keeps the offset inside int32
-	if size < 1 {
-		size = defaultPageSize
-	}
-	if size > maxPageSize {
-		size = maxPageSize
-	}
+	page, size := pageOf(req.Msg.GetPage())
 	var status pgtype.Text
 	if st, ok := statusString(req.Msg.Status); ok {
 		status = pgtype.Text{String: st, Valid: true}
 	}
 	rows, err := s.d.Queries.ListUserGames(ctx, store.ListUserGamesParams{
-		UserID: pg(me), Status: status, PageLimit: int32(size), PageOffset: int32((page - 1) * size),
+		UserID: pg(me), Status: status, PageLimit: size, PageOffset: (page - 1) * size,
 	})
 	if err != nil {
 		return nil, s.internal(err)
@@ -237,7 +227,7 @@ func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv
 	}
 	return connect.NewResponse(&monarchv1.ListMyGamesResponse{
 		Games: out,
-		Page:  &monarchv1.PageInfo{Page: page, PageSize: size, Total: uint32(total)},
+		Page:  &monarchv1.PageInfo{Page: uint32(page), PageSize: uint32(size), Total: uint32(total)},
 	}), nil
 }
 

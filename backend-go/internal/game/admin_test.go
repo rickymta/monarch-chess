@@ -2,6 +2,7 @@ package game_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -109,6 +110,19 @@ func TestAdminListGames(t *testing.T) {
 	if p2.Games[0].Id != g1 {
 		t.Fatalf("page 2 = %s, want oldest %s", p2.Games[0].Id, g1)
 	}
+
+	// a code-shaped display name is still found by name, and code search works
+	tam := api.NewPlayer(t, "Thanhtam")
+	tamRoom, err := create(t, tam, tc(180, 0), false, monarchv1.Color_COLOR_WHITE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := listGames(t, mod, &monarchv1.ListGamesRequest{Query: "thanhtam"}); r.Page.Total != 1 || r.Games[0].Id != tamRoom.Id {
+		t.Fatalf("code-shaped name: %v", gameIDs(r.Games))
+	}
+	if r := listGames(t, mod, &monarchv1.ListGamesRequest{Query: tamRoom.Code}); r.Page.Total != 1 || r.Games[0].Id != tamRoom.Id {
+		t.Fatalf("code after name player: %v", gameIDs(r.Games))
+	}
 }
 
 func TestAdminGetGameWithMoves(t *testing.T) {
@@ -204,13 +218,28 @@ func TestAdminAbortActive(t *testing.T) {
 		t.Fatalf("current_game_id not cleared on %d users", n)
 	}
 	var reason, tgt string
-	var beforeJSON string
+	var actor uuid.UUID
+	var beforeJSON, afterJSON []byte
 	if err := api.Env.Pool.QueryRow(context.Background(),
-		`SELECT reason, target_id, before::text FROM admin_audit_log WHERE action = 'game.abort'`).Scan(&reason, &tgt, &beforeJSON); err != nil {
+		`SELECT reason, target_id, actor_id, before, after FROM admin_audit_log WHERE action = 'game.abort'`).Scan(&reason, &tgt, &actor, &beforeJSON, &afterJSON); err != nil {
 		t.Fatal(err)
 	}
-	if reason != "cheating suspected" || tgt != id || !strings.Contains(beforeJSON, "active") || !strings.Contains(beforeJSON, "3") {
-		t.Fatalf("audit = %q %q %s", reason, tgt, beforeJSON)
+	if reason != "cheating suspected" || tgt != id || actor != mod.ID {
+		t.Fatalf("audit = %q %q actor %s", reason, tgt, actor)
+	}
+	type snap struct {
+		Status string `json:"status"`
+		Ply    int32  `json:"ply"`
+	}
+	var bs, as snap
+	if err := json.Unmarshal(beforeJSON, &bs); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(afterJSON, &as); err != nil {
+		t.Fatal(err)
+	}
+	if bs != (snap{"active", 3}) || as != (snap{"aborted", 3}) {
+		t.Fatalf("audit before/after = %s / %s", beforeJSON, afterJSON)
 	}
 }
 

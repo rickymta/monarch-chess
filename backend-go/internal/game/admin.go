@@ -94,11 +94,11 @@ func (a *AdminService) ListGames(ctx context.Context, req *connect.Request[monar
 		f.Termination = pgtype.Text{String: t, Valid: true}
 	}
 	if q := strings.TrimSpace(m.Query); q != "" {
+		// A code-shaped query may also be a display name: match either.
 		if code := NormalizeCode(q); validCode(code) {
 			f.Code = pgtype.Text{String: code, Valid: true}
-		} else {
-			f.Pattern = pgtype.Text{String: likePattern(q), Valid: true}
 		}
+		f.Pattern = pgtype.Text{String: likePattern(q), Valid: true}
 	}
 	rows, err := s.d.Queries.AdminListGames(ctx, store.AdminListGamesParams{
 		Status: f.Status, UserID: f.UserID, RatedOnly: f.RatedOnly, Termination: f.Termination,
@@ -191,7 +191,11 @@ func (a *AdminService) ExportPgn(ctx context.Context, req *connect.Request[monar
 
 // AbortGame ends a waiting or active game as aborted.
 func (a *AdminService) AbortGame(ctx context.Context, req *connect.Request[monarchv1.AbortGameRequest]) (*connect.Response[monarchv1.AbortGameResponse], error) {
-	g, err := a.s.AdminAbort(ctx, req.Msg.GameId, req.Msg.Reason)
+	id, err := uuid.Parse(req.Msg.GameId)
+	if err != nil {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	g, err := a.s.AdminAbort(ctx, id, req.Msg.Reason)
 	if err != nil {
 		return nil, err
 	}
@@ -204,14 +208,10 @@ type abortAudit struct {
 }
 
 // AdminAbort aborts a waiting or active game on behalf of staff. It follows
-// the player Abort path (endGame: clears current_game_id, publishes GameEnded,
+// the player Abort path (endGameTx: clears current_game_id, publishes GameEnded,
 // unwatches the topic) and records a game.abort audit entry in the same
 // transaction. No rating or points change.
-func (s *Service) AdminAbort(ctx context.Context, gameID, reason string) (*monarchv1.Game, error) {
-	id, err := uuid.Parse(gameID)
-	if err != nil {
-		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
-	}
+func (s *Service) AdminAbort(ctx context.Context, id uuid.UUID, reason string) (*monarchv1.Game, error) {
 	snap, err := s.d.Settings.Get(ctx) // before Begin: no settings read under a row lock
 	if err != nil {
 		return nil, s.internal(err)
@@ -232,8 +232,7 @@ func (s *Service) AdminAbort(ctx context.Context, gameID, reason string) (*monar
 	if g.Status != "waiting" && g.Status != "active" {
 		return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgGameNotActive)
 	}
-	a := &actionTx{tx: tx, q: q, g: g}
-	_, moves, err := s.replay(ctx, a)
+	_, moves, err := s.replayMoves(ctx, q, g.ID)
 	if err != nil {
 		return nil, s.internal(err)
 	}
@@ -243,9 +242,10 @@ func (s *Service) AdminAbort(ctx context.Context, gameID, reason string) (*monar
 	}); err != nil {
 		return nil, s.internal(err)
 	}
-	out, err := s.endGame(ctx, a, outcome{Status: "aborted", Termination: "aborted"}, snap, moves)
+	out, err := s.endGameTx(ctx, tx, q, g, outcome{Status: "aborted", Termination: "aborted"}, snap, moves, uuid.Nil)
 	if err != nil {
 		return nil, err
 	}
+	out.Code = g.Code.String
 	return out, nil
 }

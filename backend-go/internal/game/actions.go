@@ -24,7 +24,7 @@ type actionTx struct {
 	g      store.Game
 	me     uuid.UUID
 	side   chessrules.Color
-	seated bool // true for player actions (begin refuses non-players); false for AdminAbort
+	seated bool // always true: begin refuses non-players
 }
 
 // begin parses the game id, opens a transaction and locks the game row. The
@@ -97,23 +97,28 @@ func requirePlayer(a *actionTx) error {
 	return nil
 }
 
-// endGame finishes the game, commits and announces; it returns the proto of
-// the ended game for the caller.
+// endGame finishes the game for a player action; see endGameTx.
 func (s *Service) endGame(ctx context.Context, a *actionTx, o outcome, snap settings.Snapshot, moves []store.GameMove) (*monarchv1.Game, error) {
+	return s.endGameTx(ctx, a.tx, a.q, a.g, o, snap, moves, a.me)
+}
+
+// endGameTx finishes the game, commits and announces; it returns the proto of
+// the ended game as seen by viewer (uuid.Nil for staff).
+func (s *Service) endGameTx(ctx context.Context, tx pgx.Tx, q *store.Queries, g store.Game, o outcome, snap settings.Snapshot, moves []store.GameMove, viewer uuid.UUID) (*monarchv1.Game, error) {
 	now := s.d.Now()
-	e, err := s.finish(ctx, a.tx, a.g, o, snap, now)
+	e, err := s.finish(ctx, tx, g, o, snap, now)
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	white, black, err := s.loadPlayers(ctx, a.q, e.Game, map[uuid.UUID]*store.User{})
+	white, black, err := s.loadPlayers(ctx, q, e.Game, map[uuid.UUID]*store.User{})
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	if err := commit(ctx, a.tx); err != nil {
+	if err := commit(ctx, tx); err != nil {
 		return nil, s.internal(err)
 	}
 	s.announceEnd(ctx, e)
-	return toProto(e.Game, white, black, moves, a.me), nil
+	return toProto(e.Game, white, black, moves, viewer), nil
 }
 
 // Resign ends the game in the opponent's favour.

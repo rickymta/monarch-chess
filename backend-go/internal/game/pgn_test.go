@@ -29,6 +29,7 @@ func TestPGN(t *testing.T) {
 		name  string
 		g     store.Game
 		moves []store.GameMove
+		full  string   // exact expected document, when set
 		want  []string // substrings, in order
 		not   []string
 	}{
@@ -39,11 +40,9 @@ func TestPGN(t *testing.T) {
 				Termination: pgtype.Text{String: "checkmate", Valid: true}, StartedAt: tstz(started), CreatedAt: tstz(created),
 			},
 			moves: mate,
-			want: []string{
-				"[Event \"Monarch online\"]\n", "[Site \"?\"]\n", "[Date \"2026.11.28\"]\n", "[White \"Alice\"]\n",
-				"[Black \"Bo\\\"b\"]\n", "[Result \"0-1\"]\n", "[TimeControl \"180+0\"]\n", "[Termination \"normal\"]\n",
+			full: "[Event \"Monarch online\"]\n[Site \"?\"]\n[Date \"2026.11.28\"]\n[White \"Alice\"]\n" +
+				"[Black \"Bo\\\"b\"]\n[Result \"0-1\"]\n[TimeControl \"180+0\"]\n[Termination \"normal\"]\n" +
 				"\n1. f3 e5 2. g4 Qh4# 0-1\n",
-			},
 		},
 		{
 			name: "unlimited, not started, aborted",
@@ -83,6 +82,9 @@ func TestPGN(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := game.PGN(tc.g, alice, bob, tc.moves)
+			if tc.full != "" && got != tc.full {
+				t.Fatalf("PGN =\n%q\nwant\n%q", got, tc.full)
+			}
 			pos := 0
 			for _, w := range tc.want {
 				i := strings.Index(got[pos:], w)

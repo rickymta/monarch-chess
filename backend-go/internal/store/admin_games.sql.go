@@ -17,8 +17,9 @@ WHERE ($1::text IS NULL OR g.status = $1::text)
   AND ($2::uuid IS NULL OR g.white_id = $2::uuid OR g.black_id = $2::uuid)
   AND (NOT $3::boolean OR g.rated)
   AND ($4::text IS NULL OR g.termination = $4::text)
-  AND ($5::text IS NULL OR g.code = $5::text)
-  AND ($6::text IS NULL OR EXISTS (
+  AND (($5::text IS NULL AND $6::text IS NULL)
+       OR g.code = $5::text
+       OR EXISTS (
         SELECT 1 FROM users u
         WHERE u.id IN (g.white_id, g.black_id) AND u.display_name ILIKE $6::text))
 `
@@ -52,8 +53,9 @@ WHERE ($1::text IS NULL OR g.status = $1::text)
   AND ($2::uuid IS NULL OR g.white_id = $2::uuid OR g.black_id = $2::uuid)
   AND (NOT $3::boolean OR g.rated)
   AND ($4::text IS NULL OR g.termination = $4::text)
-  AND ($5::text IS NULL OR g.code = $5::text)
-  AND ($6::text IS NULL OR EXISTS (
+  AND (($5::text IS NULL AND $6::text IS NULL)
+       OR g.code = $5::text
+       OR EXISTS (
         SELECT 1 FROM users u
         WHERE u.id IN (g.white_id, g.black_id) AND u.display_name ILIKE $6::text))
 ORDER BY g.created_at DESC, g.id DESC
