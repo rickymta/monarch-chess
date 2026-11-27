@@ -1,4 +1,4 @@
-import { Group, type Mesh, type Raycaster } from "three";
+import { Group, type Mesh, type Object3D, type Raycaster } from "three";
 import type { LobbyZone } from "../zones";
 import type { Obstacle } from "./controls";
 import { createHallNpc, type HallNpc } from "./npc";
@@ -18,17 +18,15 @@ export interface Actors {
   obstacles: Obstacle[];
   /** Advances animations. `dt` is the time since the last drawn frame. */
   update(dt: number, player: { x: number; z: number }, zoneId: string | null): void;
-  /** The player stepped onto a pad: that zone's NPC waves. */
-  enterZone(id: string): void;
   setFigures(figures: readonly PodiumFigure[]): void;
-  /** Index into the figures last set that the ray hits, or -1. */
-  pickFigure(raycaster: Raycaster): number;
+  /**
+   * Index into the figures last set that the ray hits, or -1. The nearest thing in `scene` wins,
+   * so a figure behind a column or another figure's prop cannot be clicked through it.
+   */
+  pickFigure(raycaster: Raycaster, scene: Object3D): number;
   figureId(index: number): string | undefined;
-  /** Screen positions above the figures' heads (indexed like the figures) and the NPCs'. */
-  overlay(project: (p: Point) => Projected): {
-    podium: Projected[];
-    npcs: Record<string, Projected>;
-  };
+  /** Screen positions above the figures' heads, indexed like the figures. */
+  overlay(project: (p: Point) => Projected): { podium: Projected[] };
   dispose(): void;
 }
 
@@ -68,9 +66,6 @@ export function createActors(zones: readonly LobbyZone[], quality: "low" | "high
       }
       if (podium && !frozen(player, podium.centre.x, podium.centre.z)) podium.update(dt);
     },
-    enterZone(id) {
-      npcs.get(id)?.greet();
-    },
     setFigures(next) {
       figures = [...next];
       podium?.setFigures(figures);
@@ -80,17 +75,14 @@ export function createActors(zones: readonly LobbyZone[], quality: "low" | "high
         });
       }
     },
-    pickFigure: (raycaster) => podium?.pick(raycaster) ?? -1,
+    pickFigure: (raycaster, scene) => podium?.pick(raycaster, scene) ?? -1,
     figureId: (i) => figures[i]?.userId,
     overlay(project) {
-      const out: Record<string, Projected> = {};
-      for (const [id, npc] of npcs) out[id] = project(npc.anchor);
       return {
         podium: figures.map((_, i) => {
           const a = podium?.anchor(i);
           return a ? project(a) : null;
         }),
-        npcs: out,
       };
     },
     dispose() {

@@ -7,6 +7,9 @@ import {
   createTransition,
   flyProgress,
   isBusy,
+  planExit,
+  planWalk,
+  reverseTransition,
   startTransition,
   visibleScene,
 } from "./transition";
@@ -79,5 +82,51 @@ describe("transition", () => {
     const r = advance(t, REDUCED_FADE_SECONDS + 0.001);
     expect(r.swapped).toBe("interior");
     expect(advance(r.state, REDUCED_FADE_SECONDS).state.phase).toBe("interior");
+  });
+});
+
+describe("reversing and planning", () => {
+  const entering = (secs: number) => {
+    const t = startTransition(createTransition(), "enter");
+    return advance(t, secs).state;
+  };
+  const inside = () => advance(startTransition(createTransition(), "enter"), 5).state;
+
+  it("reverses an enter before the swap: the fade continues back to the hall", () => {
+    const t = entering(0.2);
+    const alpha = blackAlpha(t);
+    const back = reverseTransition(t);
+    expect(back.phase).toBe("fading-in");
+    expect(visibleScene(back)).toBe("hall");
+    expect(blackAlpha(back)).toBeCloseTo(alpha);
+    // It never swaps: finishing lands in the hall.
+    const r = advance(back, 1);
+    expect(r.swapped).toBeUndefined();
+    expect(r.finished).toBe(true);
+    expect(r.state.phase).toBe("hall");
+  });
+
+  it("only reverses a fading-out enter", () => {
+    expect(reverseTransition(createTransition())).toEqual(createTransition());
+    const i = inside();
+    expect(reverseTransition(i)).toBe(i);
+    const fin = advance(entering(FADE_SECONDS + 0.01), 0.1).state;
+    expect(reverseTransition(fin)).toBe(fin);
+  });
+
+  it("plans an exit request per phase", () => {
+    expect(planExit(createTransition())).toBe("none");
+    expect(planExit(entering(0.1))).toBe("reverse");
+    expect(planExit(entering(FADE_SECONDS + 0.1))).toBe("queue");
+    expect(planExit(inside())).toBe("exit");
+    expect(planExit(startTransition(inside(), "exit"))).toBe("none");
+  });
+
+  it("plans a walk request per phase", () => {
+    expect(planWalk(createTransition())).toBe("walk");
+    expect(planWalk(inside())).toBe("exit");
+    expect(planWalk(entering(0.1))).toBe("reverse");
+    expect(planWalk(entering(FADE_SECONDS + 0.1))).toBe("wait");
+    expect(planWalk(startTransition(inside(), "exit"))).toBe("wait");
   });
 });

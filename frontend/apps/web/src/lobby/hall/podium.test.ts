@@ -53,3 +53,44 @@ it("rebuilds a figure only when its user or look changes", () => {
   p.dispose();
   expect(p.root.children).toHaveLength(0);
 });
+
+it("picks the nearest figure and is not fooled by shadows or things in front", async () => {
+  const { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Vector3 } =
+    await import("three");
+  const p = createPodium(zone, "low");
+  p.setFigures([fig(1, "a")]);
+  const scene = new Scene();
+  scene.add(p.root);
+  const spot = podiumSpots(zone).find((s) => s.rank === 1);
+  if (!spot) throw new Error("spot");
+  const camera = new PerspectiveCamera(45, 1, 0.1, 100);
+  // The viewer stands in front of the podium (+z), looking at the figure's chest.
+  camera.position.set(spot.x, spot.y + 1.2, spot.z + 8);
+  camera.lookAt(new Vector3(spot.x, spot.y + 1.2, spot.z));
+  camera.updateMatrixWorld();
+  p.root.updateMatrixWorld(true);
+  const ray = () => {
+    const r = new Raycaster();
+    r.setFromCamera({ x: 0, y: 0 } as never, camera);
+    return r;
+  };
+  expect(p.pick(ray(), scene)).toBe(0);
+
+  // A column in front of the figure hides it.
+  const wall = new Mesh(new BoxGeometry(2, 4, 0.2), new MeshBasicMaterial());
+  wall.position.set(spot.x, spot.y + 1.2, spot.z + 4);
+  scene.add(wall);
+  wall.updateMatrixWorld(true);
+  expect(p.pick(ray(), scene)).toBe(-1);
+  scene.remove(wall);
+
+  // Aiming at the ground beside the feet only meets the blob shadow: no pick.
+  const low = new PerspectiveCamera(45, 1, 0.1, 100);
+  low.position.set(spot.x + 0.45, spot.y + 4, spot.z + 3);
+  low.lookAt(new Vector3(spot.x + 0.45, spot.y + 0.02, spot.z));
+  low.updateMatrixWorld();
+  const r2 = new Raycaster();
+  r2.setFromCamera({ x: 0, y: 0 } as never, low);
+  expect(p.pick(r2, scene)).toBe(-1);
+  p.dispose();
+});

@@ -53,8 +53,11 @@ export interface Podium {
   /** Replaces the figures; only the ones whose user or look changed are rebuilt. */
   setFigures(figures: readonly PodiumFigure[]): void;
   update(dt: number): void;
-  /** Index (into the array last given to `setFigures`) of the figure under the ray, or -1. */
-  pick(raycaster: Raycaster): number;
+  /**
+   * Index (into the array last given to `setFigures`) of the figure the ray reaches first among
+   * everything in `scene`, or -1 when something else is nearer. Shadow blobs never count.
+   */
+  pick(raycaster: Raycaster, scene: Object3D): number;
   /** World point above figure `i`'s head, or undefined. */
   anchor(i: number): { x: number; y: number; z: number } | undefined;
   /** Centre of the podium, for distance checks. */
@@ -135,15 +138,22 @@ export function createPodium(zone: LobbyZone, quality: "low" | "high"): Podium {
         s.character.update(dt, 0, { cheer });
       }
     },
-    pick(raycaster) {
+    pick(raycaster, scene) {
       const roots = [...standing.values()].map((s) => s.character.root);
       if (roots.length === 0) return -1;
-      const hit = raycaster.intersectObjects(roots, true)[0];
-      if (!hit) return -1;
-      for (const s of standing.values()) {
+      for (const hit of raycaster.intersectObject(scene, true)) {
+        let hidden = false;
         for (let o: Object3D | null = hit.object; o; o = o.parent) {
-          if (o === s.character.root) return order.indexOf(s.figure);
+          if (!o.visible || o.userData.noPick) hidden = true;
         }
+        if (hidden) continue;
+        // The first real surface decides: a figure, or something in front of it.
+        for (const s of standing.values()) {
+          for (let o: Object3D | null = hit.object; o; o = o.parent) {
+            if (o === s.character.root) return order.indexOf(s.figure);
+          }
+        }
+        return -1;
       }
       return -1;
     },

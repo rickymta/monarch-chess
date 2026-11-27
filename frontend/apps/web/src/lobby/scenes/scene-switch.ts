@@ -8,6 +8,7 @@ import {
   createTransition,
   flyProgress,
   isBusy,
+  reverseTransition,
   startTransition,
   visibleScene,
   type Transition,
@@ -52,6 +53,10 @@ export interface SceneSwitch {
   fly(): number;
   enter(zone: LobbyZone): boolean;
   exit(): boolean;
+  /** Turns an enter that has not swapped yet back to the hall (the interior is never built). */
+  reverse(): boolean;
+  /** Follows `prefers-reduced-motion` changes from now on. */
+  setReduced(reduced: boolean): void;
   /** Advances the machine; returns whether the transition finished in this step. */
   step(dt: number): { finished: boolean };
   /** Draws the interior (call only while `visible() === "interior"`). */
@@ -130,9 +135,21 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
       paintCover();
       return true;
     },
+    reverse() {
+      const next = reverseTransition(state);
+      if (next === state) return false;
+      state = next;
+      paintCover();
+      return true;
+    },
+    setReduced(reduced) {
+      state = { ...state, reduced };
+    },
     step(dt) {
       const r = advance(state, dt);
       state = r.state;
+      // A reversed enter ends back in the hall without ever having swapped.
+      if (r.finished && state.phase === "hall" && zone && !interior) zone = null;
       if (r.swapped === "interior") build();
       if (r.swapped === "hall" && zone) {
         const left = zone;

@@ -51,6 +51,37 @@ export function startTransition(t: Transition, direction: Direction): Transition
   return { ...t, phase: "fading-out", direction, elapsed: 0 };
 }
 
+/**
+ * Turns an entering transition that has not swapped yet back into the hall: the fade continues
+ * from where it is, in the opposite direction, so the interior is never built. Only valid while
+ * fading out towards an interior; returns `t` unchanged otherwise.
+ */
+export function reverseTransition(t: Transition): Transition {
+  if (t.phase !== "fading-out" || t.direction !== "enter") return t;
+  const dur = fadeSeconds(t.reduced);
+  return { ...t, phase: "fading-in", direction: "exit", elapsed: Math.max(0, dur - t.elapsed) };
+}
+
+/** What `exitZone()` should do in the current phase. */
+export type ExitPlan = "exit" | "reverse" | "queue" | "none";
+export function planExit(t: Transition): ExitPlan {
+  if (t.phase === "interior") return "exit";
+  if (t.direction === "enter") {
+    if (t.phase === "fading-out") return "reverse";
+    if (t.phase === "fading-in") return "queue";
+  }
+  return "none";
+}
+
+/** What `walkTo()` should do in the current phase (the walk starts once the hall is showing). */
+export type WalkPlan = "walk" | "exit" | "reverse" | "wait";
+export function planWalk(t: Transition): WalkPlan {
+  if (t.phase === "hall") return "walk";
+  if (t.phase === "interior") return "exit";
+  if (t.direction === "enter") return t.phase === "fading-out" ? "reverse" : "wait";
+  return "wait";
+}
+
 export interface Advance {
   state: Transition;
   /** The scenes swapped during this step (the screen is fully black): the new visible scene. */

@@ -128,8 +128,8 @@ export default function LobbyHall({
         pendingRef.current = null;
       },
       onPodiumPick: (id) => void latest.current.navigate({ to: "/nguoi-choi/$id", params: { id } }),
-      onOverlay: ({ zones, player, podium, npcs }) => {
-        extrasRef.current?.onFrame({ podium, npcs });
+      onOverlay: ({ zones, player, podium }) => {
+        extrasRef.current?.onFrame({ podium });
         for (const id of ZONE_IDS) {
           const el = labelRefs.current[id];
           if (!el) continue;
@@ -189,7 +189,8 @@ export default function LobbyHall({
   const zone = LOBBY_ZONES.find((z) => z.id === zoneId);
   const standingZone = LOBBY_ZONES.find((z) => z.id === standing);
   // Interior zones show their panel inside their own scene; only open zones use the drawer.
-  const openZone = zone?.scene === "open" ? zone : undefined;
+  // The drawer waits until the hall is showing again (not while an interior is up or fading).
+  const openZone = !interior && zone?.scene === "open" ? zone : undefined;
   const panelOpen = !!openZone;
   const interiorZone = LOBBY_ZONES.find((z) => z.id === interior?.zoneId);
 
@@ -211,6 +212,24 @@ export default function LobbyHall({
     if (zoneId === standingRef.current || zoneId === pendingRef.current) return;
     walkToRef.current(zoneId);
   }, [zoneId, ready]);
+
+  // The URL left the zone the player is inside (browser Back, a link): leave the room, or go on
+  // to the zone it now names. An in-flight requested walk (menu) is already handling that.
+  useEffect(() => {
+    if (!interior || zoneId === interior.zoneId || zoneId === pendingRef.current) return;
+    if (!zoneId) handleRef.current?.exitZone();
+    else walkToRef.current(zoneId);
+  }, [zoneId, interior]);
+
+  // Leaving a room unmounts the dialog that held focus: hand it back to the hall.
+  const hadInterior = useRef(false);
+  useEffect(() => {
+    if (hadInterior.current && !interior) {
+      const a = document.activeElement;
+      if (!a || a === document.body) handleRef.current?.focus();
+    }
+    hadInterior.current = !!interior;
+  }, [interior]);
 
   // Menu clicks: walk (again) even when the URL already names the zone.
   useEffect(
@@ -304,6 +323,7 @@ export default function LobbyHall({
               }}
               className="lobby-hall__label"
               data-active={z.id === zoneId ? "true" : undefined}
+              data-standing={z.scene === "open" && z.id === standing ? "true" : undefined}
               style={{ visibility: "hidden", ["--zone" as string]: zoneHex(z) }}
               onClick={() => {
                 onSelectZone(z.id);
@@ -321,7 +341,7 @@ export default function LobbyHall({
         <div ref={nameRef} className="lobby-hall__name" style={{ visibility: "hidden" }}>
           {playerName}
         </div>
-        <HallExtras ref={extrasRef} figures={figures} activeId={openZone?.id ?? null} />
+        <HallExtras ref={extrasRef} figures={figures} />
       </div>
 
       <div className="lobby-hall__hud" style={interior ? { display: "none" } : undefined}>

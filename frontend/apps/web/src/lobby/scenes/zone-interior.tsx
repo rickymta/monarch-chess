@@ -40,6 +40,7 @@ export function ZoneInterior({
   const titleId = useId();
   const [line, setLine] = useState(npc?.greeting ?? "");
   const [panelShown, setPanelShown] = useState(!phone);
+  const rootRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -52,6 +53,16 @@ export function ZoneInterior({
   useEffect(() => {
     dialogRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // Closing the panel unmounts the button that held focus: land in the dialog.
+  const wasShown = useRef(panelShown);
+  useEffect(() => {
+    if (wasShown.current && !panelShown) {
+      const a = document.activeElement;
+      if (!a || a === document.body) dialogRef.current?.focus({ preventScroll: true });
+    }
+    wasShown.current = panelShown;
+  }, [panelShown]);
 
   // Moves focus into the panel once it is on screen.
   const focusPanel = useRef(false);
@@ -70,6 +81,14 @@ export function ZoneInterior({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Esc typed into a field (or aimed at something else on the page) is not ours.
+      const t = e.target;
+      if (t instanceof HTMLElement) {
+        if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+        const mine =
+          t === document.body || t instanceof HTMLCanvasElement || !!rootRef.current?.contains(t);
+        if (!mine) return;
+      }
       e.preventDefault();
       if (closeSheetRef.current) setPanelShown(false);
       else exitRef.current();
@@ -102,7 +121,7 @@ export function ZoneInterior({
   }, [at.x, at.y, line, phone, panelShown]);
 
   return (
-    <div className="lobby-interior" data-hall-ignore-keys>
+    <div ref={rootRef} className="lobby-interior" data-hall-ignore-keys>
       <p className="sr-only" aria-live="polite">
         {`Bạn đang ở trong khu ${zone.title}`}
       </p>

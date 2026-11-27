@@ -59,8 +59,15 @@
   display: block;
 }
 
-/* The label of the zone the player stands in would sit over its podium plates. */
 .lobby-hall__label[data-active="true"] {
+  border-color: var(--color-primary);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent),
+    0 2px 12px rgb(0 0 0 / 0.5);
+}
+
+/* The label of an open zone the player stands in would sit over its podium plates. */
+.lobby-hall__label[data-standing="true"] {
   display: none;
 }
 
@@ -179,8 +186,7 @@
 }
 
 /* Podium name plates and NPC greeting bubble: positioned each frame through `transform`. */
-.lobby-hall__plate,
-.lobby-hall__bubble {
+.lobby-hall__plate {
   position: absolute;
   left: 0;
   top: 0;
@@ -223,39 +229,4 @@
 .lobby-hall__plate:focus-visible {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent);
-}
-
-.lobby-hall__bubble {
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  max-width: min(220px, 60vw);
-  padding: 0.4rem 0.65rem;
-  margin-top: -0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.7rem;
-  background: rgb(246 241 230 / 0.96);
-  color: #1b1a1f;
-  font-size: 0.8rem;
-  line-height: 1.3;
-  box-shadow: 0 2px 12px rgb(0 0 0 / 0.45);
-}
-
-.lobby-hall__bubble::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -0.4rem;
-  width: 0.7rem;
-  height: 0.7rem;
-  background: inherit;
-  border-right: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
-  transform: translateX(-50%) rotate(45deg);
-}
-
-.lobby-hall__bubble strong {
-  font-family: var(--font-heading);
-  font-size: 0.75rem;
 }

@@ -239,12 +239,12 @@ export const LOBBY_ZONES = [
 
 export type ZoneId = (typeof LOBBY_ZONES)[number]["id"];
 
-/** The zone whose pad contains (x, z), if any. Pads never overlap, so at most one matches. */
+/** The zone whose pad contains (x, z), if any (the pad's edge itself is outside). Pads never overlap, so at most one matches. */
 export function zoneAt(x: number, z: number, zones: readonly LobbyZone[] = LOBBY_ZONES) {
   return zones.find(
     (zone) =>
-      Math.abs(x - zone.center[0]) <= zone.size[0] / 2 &&
-      Math.abs(z - zone.center[1]) <= zone.size[1] / 2,
+      Math.abs(x - zone.center[0]) < zone.size[0] / 2 &&
+      Math.abs(z - zone.center[1]) < zone.size[1] / 2,
   );
 }
 

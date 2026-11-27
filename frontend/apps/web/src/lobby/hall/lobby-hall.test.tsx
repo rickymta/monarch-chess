@@ -12,7 +12,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 import { requestZone } from "../zone-request";
-import { LOBBY_ZONES } from "../zones";
+import { LOBBY_ZONES, type LobbyZone } from "../zones";
 import type { HallOptions } from "./world";
 
 const world = vi.hoisted(() => ({
@@ -183,4 +183,88 @@ it("shows an interior zone's panel only inside its scene, and leaves through exi
   act(() => world.opts!.onInterior!(null));
   await waitFor(() => expect(khu()).toBeUndefined());
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+const LAYOUT = { board: { x: 0, y: 0, w: 400, h: 200 }, npc: { x: 300, y: 300 } };
+const inside = (id: string | null) =>
+  act(() => world.opts!.onInterior!(id ? { zoneId: id, layout: LAYOUT } : null));
+const goTo = (app: Awaited<ReturnType<typeof mount>>, khu?: string) =>
+  act(async () => {
+    await app.router.navigate({ to: "/", search: khu ? { khu } : {} } as never);
+  });
+const npcName = (id: string) => {
+  const zones: readonly LobbyZone[] = LOBBY_ZONES;
+  return zones.find((z) => z.id === id)!.npc!.name;
+};
+
+it("a menu switch between interior zones leaves the room, then enters the other", async () => {
+  const app = await mount(`/?khu=${A}`);
+  await enter(A);
+  await inside(A);
+  expect(screen.getByRole("dialog", { name: npcName(A) })).toBeInTheDocument();
+  await goTo(app, B);
+  await act(async () => requestZone(B, { keyboard: false }));
+  expect(app.walkTo).toHaveBeenLastCalledWith(B);
+  // Still in A's room until the hall reports the swap; no second walk is started for B.
+  expect(screen.getByRole("dialog", { name: npcName(A) })).toBeInTheDocument();
+  expect(world.handle!.exitZone).not.toHaveBeenCalled();
+  await inside(null);
+  await enter(null);
+  await enter(B);
+  await inside(B);
+  expect(screen.getByRole("dialog", { name: npcName(B) })).toBeInTheDocument();
+  expect(app.khu()).toBe(B);
+});
+
+it("clearing the URL while inside leaves the room", async () => {
+  const app = await mount(`/?khu=${A}`);
+  await enter(A);
+  await inside(A);
+  expect(world.handle!.exitZone).not.toHaveBeenCalled();
+  await goTo(app);
+  await waitFor(() => expect(world.handle!.exitZone).toHaveBeenCalled());
+});
+
+it("a URL naming another zone while inside walks there (exit, then enter)", async () => {
+  const app = await mount(`/?khu=${A}`);
+  await enter(A);
+  await inside(A);
+  app.walkTo.mockClear();
+  await goTo(app, B);
+  await waitFor(() => expect(app.walkTo).toHaveBeenCalledWith(B));
+});
+
+it("shows the open zone's drawer only once the hall is visible again", async () => {
+  const app = await mount(`/?khu=${A}`);
+  await enter(A);
+  await inside(A);
+  await goTo(app, OPEN);
+  await act(async () => requestZone(OPEN, { keyboard: false }));
+  // Exit fade: the room is still up, no drawer over it.
+  expect(
+    screen.queryByRole("region", {
+      name: new RegExp(`Bảng khu ${LOBBY_ZONES.find((z) => z.id === OPEN)!.title}`),
+    }),
+  ).toBeNull();
+  await inside(null);
+  await enter(null);
+  expect(await screen.findByRole("region", { name: /Bảng khu/ })).toBeInTheDocument();
+});
+
+it("hands focus back to the hall after leaving a room", async () => {
+  await mount(`/?khu=${A}`);
+  await enter(A);
+  await inside(A);
+  const dialog = screen.getByRole("dialog");
+  await waitFor(() => expect(dialog).toHaveFocus());
+  world.handle!.focus!.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Quay lại sảnh" }));
+  await inside(null);
+  await waitFor(() => expect(world.handle!.focus).toHaveBeenCalled());
+});
+
+it("tapping a podium figure opens that player's profile", async () => {
+  const app = await mount("/");
+  await act(async () => world.opts!.onPodiumPick!("u2"));
+  await waitFor(() => expect(app.router.state.location.pathname).toBe("/nguoi-choi/u2"));
 });
