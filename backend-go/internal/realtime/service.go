@@ -28,10 +28,11 @@ func (s *Service) IssueTicket(ctx context.Context, _ *connect.Request[monarchv1.
 	// Without a principal the ticket is a guest ticket (nil ids): the socket
 	// only receives the system topic and spectated games.
 	var userID, sessionID uuid.UUID
+	scope := principal.ScopePlayer
 	if p, ok := principal.From(ctx); ok {
-		userID, sessionID = p.UserID, p.SessionID
+		userID, sessionID, scope = p.UserID, p.SessionID, p.Scope
 	}
-	raw, exp, err := s.tickets.Issue(ctx, userID, sessionID)
+	raw, exp, err := s.tickets.Issue(ctx, userID, sessionID, scope)
 	if err != nil {
 		slog.Error("realtime: issue ticket", "err", err)
 		return nil, apperr.New(connect.CodeInternal, apperr.MsgInternal)

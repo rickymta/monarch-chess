@@ -16,6 +16,9 @@ const (
 	RoleAdmin     = principal.RoleAdmin
 )
 
+// Scope is the app a session belongs to.
+type Scope = principal.Scope
+
 // Principal identifies the authenticated caller of a request.
 type Principal = principal.Principal
 

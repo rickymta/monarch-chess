@@ -30,7 +30,7 @@ func OriginGuard(allowed []string, next http.Handler) http.Handler {
 func hasSessionCookie(r *http.Request) bool {
 	for _, line := range r.Header.Values("Cookie") {
 		for _, part := range strings.Split(line, ";") {
-			if name, _, _ := strings.Cut(strings.TrimSpace(part), "="); name == CookieName {
+			if name, _, _ := strings.Cut(strings.TrimSpace(part), "="); name == CookieName || name == AdminCookieName {
 				return true
 			}
 		}
