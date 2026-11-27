@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ZoneBackButton } from "../zone-back-button";
 import { ZonePanelFrame } from "../zone-panel-frame";
 import type { LobbyZone } from "../zones";
 import type { InteriorLayout } from "./interior";
@@ -107,6 +108,8 @@ export function ZoneInterior({
         top: board.y + insetY,
         width: Math.max(0, board.w - insetX * 2),
         height: Math.max(0, board.h - insetY * 2),
+        // The overlay ends above the lobby dock: never run under it.
+        maxHeight: `calc(100% - ${board.y + insetY}px)`,
       };
   const dialogStyle = phone ? undefined : { left: at.x + 16, top: at.y };
 
@@ -125,6 +128,8 @@ export function ZoneInterior({
       <p className="sr-only" aria-live="polite">
         {`Bạn đang ở trong khu ${zone.title}`}
       </p>
+
+      <ZoneBackButton onClick={onExit} />
 
       {panelShown ? (
         <ZonePanelFrame

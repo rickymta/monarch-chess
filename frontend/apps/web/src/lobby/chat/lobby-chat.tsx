@@ -20,10 +20,11 @@ function initialCollapsed(): boolean {
 
 /**
  * Global chat in the lobby, bottom left (the zone panel lives on the right). Collapsed by
- * default on narrow screens; the choice is remembered. Every live or sent message also feeds
+ * default on narrow screens; the choice is remembered. While a zone is open, phones hide it
+ * (`inZone`): the zone's sheet and dialog use the space above the dock. Every live or sent message also feeds
  * the speech-bubble store of its sender.
  */
-export function LobbyChat() {
+export function LobbyChat({ inZone = false }: { inZone?: boolean }) {
   // Guests read the global chat live too, so they need a socket.
   useGuestRealtime(true);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -43,7 +44,7 @@ export function LobbyChat() {
     <ChatPanel
       channel="global"
       title="Chat sảnh"
-      className="lobby-chat"
+      className={inZone ? "lobby-chat lobby-chat--in-zone" : "lobby-chat"}
       collapsed={collapsed}
       onCollapsedChange={onCollapsedChange}
       onMessage={onMessage}

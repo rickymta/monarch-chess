@@ -229,7 +229,7 @@ it("shows the Vietnamese fallback when creating a room is refused without a mess
 it("reaches every zone from the menu and opens its panel", async () => {
   renderApp("/", transportWith(makeMe(true)));
   expect(await screen.findByRole("heading", { level: 1, name: "Sảnh chờ" })).toBeInTheDocument();
-  const nav = await screen.findByRole("navigation", { name: "Điều hướng chính" });
+  const nav = await screen.findByRole("navigation", { name: "Bảng điều khiển sảnh" });
   for (const z of LOBBY_ZONES) {
     fireEvent.click(within(nav).getByRole("link", { name: z.title }));
     const region = await screen.findByRole("region", { name: `Bảng khu ${z.title}` });

@@ -45,8 +45,8 @@ const labels = (nav: HTMLElement) =>
 
 const titles = LOBBY_ZONES.map((z) => z.title);
 
-it("navigation: desktop bar and phone tabs list the lobby zones, avatar menu the account pages", async () => {
-  renderApp("/", transport());
+it("navigation: on other pages the header bar and phone tabs list the zones, avatar menu the account pages", async () => {
+  renderApp("/ho-so", transport());
   const desktop = await screen.findByRole("navigation", { name: "Điều hướng chính" });
   expect(labels(desktop)).toEqual(titles);
   const hrefs = within(desktop)
@@ -55,6 +55,7 @@ it("navigation: desktop bar and phone tabs list the lobby zones, avatar menu the
   expect(hrefs).toEqual(LOBBY_ZONES.map((z) => `/?khu=${z.id}`));
   const bottom = screen.getByRole("navigation", { name: "Thanh tab" });
   expect(labels(bottom)).toEqual(titles);
+  expect(screen.queryByRole("navigation", { name: "Bảng điều khiển sảnh" })).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Tài khoản" }));
   expect(screen.getByRole("link", { name: "Hồ sơ" })).toHaveAttribute("href", "/ho-so");
   expect(screen.getByRole("link", { name: "Lịch sử" })).toHaveAttribute("href", "/lich-su");
@@ -74,7 +75,7 @@ it("highlights a zone's item on the zone's own page", async () => {
 
 it("highlights the zone whose panel is open on the lobby", async () => {
   renderApp("/?khu=khan-dai", transport());
-  const desktop = await screen.findByRole("navigation", { name: "Điều hướng chính" });
+  const desktop = await screen.findByRole("navigation", { name: "Bảng điều khiển sảnh" });
   expect(within(desktop).getByRole("link", { name: "Khán đài" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -102,7 +103,7 @@ it("sends guests to the zone's own page when it has one", async () => {
 });
 
 it("keeps header and tab bar as direct children of the app shell (hidden in room fullscreen)", async () => {
-  const { container } = renderApp("/", transport());
+  const { container } = renderApp("/ho-so", transport());
   const tabs = await screen.findByRole("navigation", { name: "Thanh tab" });
   const shell = container.querySelector(".app-shell");
   expect(tabs.parentElement).toBe(shell);

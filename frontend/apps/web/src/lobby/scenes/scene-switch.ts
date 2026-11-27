@@ -1,7 +1,7 @@
 import type { WebGLRenderer } from "three";
 import type { AvatarLook } from "../avatar";
 import type { LobbyZone } from "../zones";
-import { buildInterior, type Interior, type InteriorLayout } from "./interior";
+import { buildInterior, preloadInterior, type Interior, type InteriorLayout } from "./interior";
 import {
   advance,
   blackAlpha,
@@ -74,6 +74,8 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
   let state = createTransition(prefersReducedMotion());
   let zone: LobbyZone | null = null;
   let interior: Interior | undefined;
+  // Fetch the room kit while the player is still in the hall so entering shows the finished room.
+  const releasePreload = preloadInterior(deps.renderer, deps.quality);
 
   const cover = document.createElement("div");
   cover.setAttribute("aria-hidden", "true");
@@ -89,7 +91,7 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
 
   function build() {
     if (!zone) return;
-    interior = buildInterior(zone, deps.getLook(), deps.quality);
+    interior = buildInterior(zone, deps.getLook(), deps.quality, deps.renderer);
     publish();
     interior.greet();
   }
@@ -163,7 +165,19 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
     draw(dt) {
       if (!interior) return;
       interior.update(dt, flyProgress(state));
-      deps.renderer.render(interior.scene, interior.camera);
+      // The hall and the room may be tuned for different tone mapping (each depends on whether its
+      // own kit loaded): draw the room with its own, then give the hall's back.
+      const r = deps.renderer;
+      const { toneMapping, toneMappingExposure } = interior;
+      const prev = { tm: r.toneMapping, ex: r.toneMappingExposure };
+      if (toneMapping !== undefined) r.toneMapping = toneMapping;
+      if (toneMappingExposure !== undefined) r.toneMappingExposure = toneMappingExposure;
+      try {
+        r.render(interior.scene, interior.camera);
+      } finally {
+        r.toneMapping = prev.tm;
+        r.toneMappingExposure = prev.ex;
+      }
     },
     resize() {
       if (interior) publish();
@@ -173,6 +187,7 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
     },
     dispose() {
       free();
+      releasePreload();
       cover.remove();
     },
   };

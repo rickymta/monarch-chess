@@ -1,5 +1,8 @@
 import {
+  ACESFilmicToneMapping,
   AmbientLight,
+  NoToneMapping,
+  type ToneMapping,
   BoxGeometry,
   CanvasTexture,
   CapsuleGeometry,
@@ -21,12 +24,20 @@ import {
   SRGBColorSpace,
   Vector3,
   type BufferGeometry,
+  type WebGLRenderer,
   type Material,
   type Texture,
 } from "three";
 import type { AvatarLook } from "../avatar";
-import { createCharacter, type Character } from "../hall/character";
+import {
+  acquireEnvironmentMap,
+  releaseEnvironmentMap,
+  type EnvAssets,
+  type Quality,
+} from "../env/env-assets";
+import { buildInteriorEnv, retainEnvAssets } from "../env/interior-env";
 import { createNpc, type Npc } from "../hall/npc";
+import { createCharacter, type Character } from "../models/character-model";
 import type { LobbyZone, ZoneProp } from "../zones";
 
 /**
@@ -59,6 +70,9 @@ export interface Interior {
   camera: PerspectiveCamera;
   /** World corners of the board's screen: top-left, top-right, bottom-right, bottom-left. */
   boardCorners: readonly [Vector3, Vector3, Vector3, Vector3];
+  /** Tone mapping to draw this scene with (the kit room is tuned for ACES, the flat-box room is not). */
+  readonly toneMapping: ToneMapping;
+  readonly toneMappingExposure: number;
   /** The NPC and the player stand here (for look-at). */
   playerAt: { x: number; z: number };
   setAspect(aspect: number): void;
@@ -72,6 +86,7 @@ export interface Interior {
 }
 
 const NPC_AT = { x: 0, z: -1.6 };
+const GREETING_TALK_SECONDS = 4;
 const PLAYER_AT = { x: -2.4, z: 1.2 };
 const BOARD = { w: 10, h: 5.6, y: 5.4, z: -4.5 };
 /** Fraction of the view height the picture moves up on portrait screens. */
@@ -81,14 +96,23 @@ const CAM = { x: 0, y: 2.0, z: 7.4, pitch: 0.078 };
 const MIN_HFOV = (46 * Math.PI) / 180;
 const MIN_VFOV = 54;
 
+/** Strength of the image-based lighting (the key and fill lights are tuned against it). */
+const ENV_INTENSITY = 0.7;
+
 const dark = (hex: number, k: number) => new Color(hex).multiplyScalar(k);
 
-function boardTexture(zone: LobbyZone): CanvasTexture {
-  const w = 1024;
-  const h = Math.round((w * BOARD.h) / BOARD.w);
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
+const TITLE_FONT = '"Cinzel", Georgia, serif';
+
+/** Canvas width: 1024 px on low (1536 on a DPR >= 2.5 phone), 1536 on high (2048 at DPR >= 2). */
+export function boardCanvasWidth(quality: Quality, dpr: number): number {
+  if (quality === "high") return dpr >= 2 ? 2048 : 1536;
+  return dpr >= 2.5 ? 1536 : 1024;
+}
+
+function drawBoard(c: HTMLCanvasElement, zone: LobbyZone): void {
+  const w = c.width;
+  const h = c.height;
+  const k = w / 1024;
   const g = c.getContext("2d");
   if (g) {
     const hex = `#${zone.color.toString(16).padStart(6, "0")}`;
@@ -99,14 +123,14 @@ function boardTexture(zone: LobbyZone): CanvasTexture {
     g.fillRect(0, 0, w, h);
     g.strokeStyle = hex;
     g.globalAlpha = 0.35;
-    g.lineWidth = 1;
-    for (let x = 0; x <= w; x += 64) {
+    g.lineWidth = k;
+    for (let x = 0; x <= w; x += 64 * k) {
       g.beginPath();
       g.moveTo(x, 0);
       g.lineTo(x, h);
       g.stroke();
     }
-    for (let y = 0; y <= h; y += 64) {
+    for (let y = 0; y <= h; y += 64 * k) {
       g.beginPath();
       g.moveTo(0, y);
       g.lineTo(w, y);
@@ -114,19 +138,35 @@ function boardTexture(zone: LobbyZone): CanvasTexture {
     }
     g.globalAlpha = 1;
     g.fillStyle = hex;
-    g.fillRect(0, 0, w, 14);
-    g.fillRect(0, h - 14, w, 14);
+    g.fillRect(0, 0, w, 14 * k);
+    g.fillRect(0, h - 14 * k, w, 14 * k);
     g.fillStyle = "#f4efe3";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = "700 96px sans-serif";
-    g.fillText(zone.title, w / 2, h * 0.4, w - 80);
+    g.font = `700 ${88 * k}px ${TITLE_FONT}`;
+    g.fillText(zone.title, w / 2, h * 0.4, w - 80 * k);
     g.fillStyle = "#e0b44c";
-    g.font = "500 46px sans-serif";
-    g.fillText(zone.board?.headline ?? zone.summary, w / 2, h * 0.64, w - 80);
+    g.font = `500 ${46 * k}px sans-serif`;
+    g.fillText(zone.board?.headline ?? zone.summary, w / 2, h * 0.64, w - 80 * k);
   }
+}
+
+/** The board's canvas texture; the title is redrawn once the heading font has loaded. */
+function boardTexture(zone: LobbyZone, quality: Quality): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = boardCanvasWidth(quality, window.devicePixelRatio || 1);
+  c.height = Math.round((c.width * BOARD.h) / BOARD.w);
+  drawBoard(c, zone);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  void document.fonts?.load(`700 48px ${TITLE_FONT}`).then(
+    () => {
+      drawBoard(c, zone);
+      t.needsUpdate = true;
+    },
+    () => undefined,
+  );
   return t;
 }
 
@@ -234,22 +274,22 @@ const DECOR: Record<ZoneProp, Decor> = {
   podium() {},
 };
 
-/** Builds the zone's room. `quality: "low"` drops decorations and shadows. */
-export function buildInterior(
-  zone: LobbyZone,
-  look: AvatarLook,
-  quality: "low" | "high",
-): Interior {
+/** What a room's look is made of: swapped as a unit when the environment kit arrives. */
+interface Room {
+  group: Group;
+  lights: Group;
+  dispose(): void;
+}
+
+/** The pre-kit room (flat boxes): used until the kit is loaded and if it fails to load. */
+function legacyRoom(zone: LobbyZone, quality: Quality, tex: Texture): Room {
   const high = quality === "high";
   const stuff = new Stuff();
-  const scene = new Scene();
-  scene.background = new Color(0x080e0f);
   const root = new Group();
-  scene.add(root);
+  const lights = new Group();
 
-  // Lights.
-  scene.add(new HemisphereLight(0xcfe8e4, 0x182321, 1.0));
-  scene.add(new AmbientLight(0x6f8f8c, 0.3));
+  lights.add(new HemisphereLight(0xcfe8e4, 0x182321, 1.0));
+  lights.add(new AmbientLight(0x6f8f8c, 0.3));
   const sun = new DirectionalLight(0xffefd2, 1.9);
   sun.position.set(4, 10, 8);
   sun.target.position.set(0, 0, -1);
@@ -260,10 +300,10 @@ export function buildInterior(
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
   }
-  scene.add(sun, sun.target);
+  lights.add(sun, sun.target);
   const glowLight = new PointLight(zone.color, 18, 14, 1.6);
   glowLight.position.set(0, 4, -2.5);
-  scene.add(glowLight);
+  lights.add(glowLight);
 
   // Room: floor and three walls in the zone's colour.
   const floorMat = stuff.std(dark(zone.color, 0.55), 0, "floor");
@@ -288,8 +328,6 @@ export function buildInterior(
   rug.rotation.x = -Math.PI / 2;
 
   // Electronic board: dark frame and a glowing face with the title and headline.
-  const tex = boardTexture(zone);
-  stuff.texs.push(tex);
   stuff.mesh(
     root,
     new BoxGeometry(BOARD.w + 0.5, BOARD.h + 0.5, 0.25),
@@ -314,6 +352,101 @@ export function buildInterior(
     BOARD.y - BOARD.h / 2 - 0.3,
     BOARD.z,
   );
+  if (high) DECOR[zone.prop](stuff, root, zone);
+  return {
+    group: root,
+    lights,
+    dispose() {
+      sun.shadow.dispose();
+      stuff.dispose();
+      root.removeFromParent();
+      lights.removeFromParent();
+    },
+  };
+}
+
+/** Starts loading the room kit and image-based lighting early (the hall calls this once). */
+export function preloadInterior(renderer: WebGLRenderer | undefined, quality: Quality): () => void {
+  const assets = retainEnvAssets(quality);
+  let released = false;
+  if (renderer) {
+    void acquireEnvironmentMap(renderer, quality).catch(() => undefined);
+  }
+  return () => {
+    if (released) return;
+    released = true;
+    assets.release();
+    if (renderer) releaseEnvironmentMap(renderer);
+  };
+}
+
+/**
+ * Builds the zone's room. `quality: "low"` drops decorations and shadows. With the environment
+ * kit already loaded (see `preloadInterior`) the room is built from it at once; otherwise the
+ * flat-box room stands in and is replaced when the kit arrives (and stays if it never does).
+ * `renderer` supplies the shared image-based lighting.
+ */
+export function buildInterior(
+  zone: LobbyZone,
+  look: AvatarLook,
+  quality: Quality,
+  renderer?: WebGLRenderer,
+): Interior {
+  const high = quality === "high";
+  const scene = new Scene();
+  scene.background = new Color(0x080e0f);
+
+  // One texture for the flat-box room and the kit room (the swap reuses it).
+  const boardTex = boardTexture(zone, quality);
+  let disposed = false;
+  const assets = retainEnvAssets(quality);
+  let envMap = false;
+  if (renderer) {
+    envMap = true;
+    void acquireEnvironmentMap(renderer, quality).then(
+      (t) => {
+        if (!disposed) scene.environment = t;
+      },
+      () => undefined,
+    );
+  }
+
+  const mountLegacy = (): Room => {
+    return legacyRoom(zone, quality, boardTex);
+  };
+  const mountEnv = (a: EnvAssets): Room => {
+    return buildInteriorEnv({ assets: a, zone, quality, board: BOARD, boardTexture: boardTex });
+  };
+  let kitRoom = !!assets.ready();
+  let room: Room;
+  const ready = assets.ready();
+  try {
+    room = ready ? mountEnv(ready) : mountLegacy();
+    kitRoom = !!ready;
+  } catch {
+    room = mountLegacy();
+    kitRoom = false;
+  }
+  scene.add(room.group, room.lights);
+  scene.environmentIntensity = ENV_INTENSITY;
+  if (!ready) {
+    assets.whenReady().then(
+      (a) => {
+        if (disposed) return;
+        try {
+          const next = mountEnv(a);
+          room.dispose();
+          room = next;
+          kitRoom = true;
+          scene.add(room.group, room.lights);
+        } catch {
+          // keep the flat-box room
+        }
+      },
+      () => undefined,
+    );
+  }
+
   const bz = BOARD.z + 0.06;
   const boardCorners = [
     new Vector3(-BOARD.w / 2, BOARD.y + BOARD.h / 2, bz),
@@ -322,16 +455,18 @@ export function buildInterior(
     new Vector3(-BOARD.w / 2, BOARD.y - BOARD.h / 2, bz),
   ] as const;
 
-  if (high) DECOR[zone.prop](stuff, root, zone);
-
   // The people.
   let npc: Npc | undefined;
   if (zone.npc) {
-    npc = createNpc(zone.npc.role, quality);
+    // Close-up: the full-detail model.
+    npc = createNpc(zone.npc.role, quality, {
+      lod: quality === "low" ? 1 : 0,
+      castShadow: quality === "high",
+    });
     npc.root.position.set(NPC_AT.x, 0, NPC_AT.z);
     scene.add(npc.root);
   }
-  const player: Character = createCharacter(look);
+  const player: Character = createCharacter(look, { quality });
   player.root.position.set(PLAYER_AT.x, 0, PLAYER_AT.z);
   player.root.rotation.y = Math.PI;
   scene.add(player.root);
@@ -356,6 +491,8 @@ export function buildInterior(
   aim(layoutCamera);
 
   let clock = Math.random() * 10;
+  /** Seconds the NPC keeps talking after greeting (the dialog's first line). */
+  let talkLeft = 0;
   const v = new Vector3();
   const toCss = (cam: PerspectiveCamera, p: Vector3, w: number, h: number): Point => {
     v.copy(p).project(cam);
@@ -366,6 +503,10 @@ export function buildInterior(
     scene,
     camera,
     boardCorners,
+    get toneMapping() {
+      return kitRoom ? ACESFilmicToneMapping : NoToneMapping;
+    },
+    toneMappingExposure: 1,
     playerAt: PLAYER_AT,
     setAspect(aspect) {
       const a = Math.max(0.1, aspect);
@@ -399,9 +540,15 @@ export function buildInterior(
     },
     greet() {
       npc?.greet();
+      npc?.talk(true);
+      talkLeft = GREETING_TALK_SECONDS;
     },
     update(dt, dolly = 0) {
       clock += dt;
+      if (talkLeft > 0) {
+        talkLeft -= dt;
+        if (talkLeft <= 0) npc?.talk(false);
+      }
       npc?.update(dt, { player: PLAYER_AT, inZone: true });
       player.update(dt, 0);
       camera.position.x = CAM.x + Math.sin(clock * 0.45) * 0.07;
@@ -410,10 +557,13 @@ export function buildInterior(
       camera.lookAt(target);
     },
     dispose() {
+      disposed = true;
       npc?.dispose();
       player.dispose();
-      sun.shadow.dispose();
-      stuff.dispose();
+      room.dispose();
+      boardTex.dispose();
+      assets.release();
+      if (renderer && envMap) releaseEnvironmentMap(renderer);
       scene.clear();
     },
   };

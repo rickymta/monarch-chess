@@ -15,7 +15,7 @@ it("shows the main nav, points and level for a signed-in player", async () => {
     service(AccountService, { getMe: () => ({ me }) });
   });
   renderApp("/", transport);
-  const nav = await screen.findByRole("navigation", { name: "Điều hướng chính" });
+  const nav = await screen.findByRole("navigation", { name: "Bảng điều khiển sảnh" });
   for (const label of ["Ghép trận", "Cửa hàng", "Khán đài"]) {
     expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
   }
@@ -71,7 +71,7 @@ it("publishes the banner stack height so the board can leave room for it", async
   const transport = createRouterTransport(({ service }) => {
     service(AccountService, { getMe: () => ({ me }) });
   });
-  renderApp("/", transport);
+  renderApp("/ho-so", transport);
   await screen.findByText("Email chưa xác minh — kiểm tra hộp thư để xác minh địa chỉ email.");
   const root = screen.getByRole("banner").parentElement!;
   expect(root.style.getPropertyValue("--mk-banner-h")).toBe("49px");

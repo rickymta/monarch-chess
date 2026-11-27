@@ -1,8 +1,11 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { DEFAULT_LOOK } from "../avatar";
+import { fakes } from "../models/fake-character";
 import { LOBBY_ZONES, type LobbyZone } from "../zones";
 import { createPodium, podiumSpots, type PodiumFigure } from "./podium";
 import { PAD_HEIGHT } from "./props";
+
+vi.mock("../models/character-model", () => import("../models/fake-character"));
 
 const zone = LOBBY_ZONES.find((z) => z.prop === "podium") as LobbyZone;
 
@@ -80,9 +83,11 @@ it("picks the nearest figure and is not fooled by shadows or things in front", a
   const wall = new Mesh(new BoxGeometry(2, 4, 0.2), new MeshBasicMaterial());
   wall.position.set(spot.x, spot.y + 1.2, spot.z + 4);
   scene.add(wall);
+  scene.userData.occluders = [wall];
   wall.updateMatrixWorld(true);
   expect(p.pick(ray(), scene)).toBe(-1);
   scene.remove(wall);
+  scene.userData.occluders = [];
 
   // Aiming at the ground beside the feet only meets the blob shadow: no pick.
   const low = new PerspectiveCamera(45, 1, 0.1, 100);
@@ -92,5 +97,39 @@ it("picks the nearest figure and is not fooled by shadows or things in front", a
   const r2 = new Raycaster();
   r2.setFromCamera({ x: 0, y: 0 } as never, low);
   expect(p.pick(r2, scene)).toBe(-1);
+  p.dispose();
+});
+
+it("makes figures with the figure role and quality given", () => {
+  fakes.length = 0;
+  const p = createPodium(zone, "low");
+  p.setFigures([fig(1, "a")]);
+  expect(fakes[0]?.opts).toMatchObject({ role: "figure", quality: "low" });
+  p.dispose();
+});
+
+it("has only the champion celebrate: cheer twice, then dance, then settle", async () => {
+  fakes.length = 0;
+  const p = createPodium(zone, "high");
+  p.setFigures([fig(1, "a"), fig(2, "b")]);
+  await Promise.all(fakes.map((f) => f.ready));
+  const [champ, second] = fakes;
+  const cheerAt: number[] = [];
+  let t = 0;
+  for (let i = 0; i < 60 * 80; i++) {
+    t += 1 / 30;
+    p.update(1 / 30);
+    if ((champ?.updates.at(-1)?.pose?.cheer ?? 0) > 0.99 && !cheerAt.some((c) => t - c < 3))
+      cheerAt.push(t);
+  }
+  expect(cheerAt.length).toBeGreaterThanOrEqual(4);
+  const dances = champ?.plays.filter((x) => x.name === "dance") ?? [];
+  expect(dances.length).toBeGreaterThanOrEqual(2);
+  expect(dances.every((d) => d.once === false)).toBe(true);
+  // Every dance is ended with play("idle").
+  const calls = champ?.plays.map((x) => x.name) ?? [];
+  expect(calls.filter((n) => n === "idle").length).toBeGreaterThanOrEqual(dances.length - 1);
+  expect(second?.plays).toHaveLength(0);
+  expect(second?.updates.every((u) => (u.pose?.cheer ?? 0) === 0)).toBe(true);
   p.dispose();
 });

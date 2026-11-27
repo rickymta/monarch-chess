@@ -1,23 +1,50 @@
 /* The hall's stage box and loading state, eager so the Suspense fallback has the same size. */
+.lobby-page {
+  position: relative;
+}
+
+/* Active-game card and maintenance note: float over the hall (it has no page chrome above it). */
+.lobby-page > .lobby-notices {
+  position: absolute;
+  z-index: 5;
+  top: 0.75rem;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(24rem, calc(100% - 1.5rem));
+  translate: -50% 0;
+}
+
+.lobby-page > .lobby-notices > p {
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.5rem;
+  background: rgb(19 13 14 / 0.82);
+}
+
+.lobby-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* No page title band and no header: the stage is the whole viewport below the announcements. */
 .lobby-hall {
-  --hall-chrome: 3.5rem + var(--mk-banner-h, 0px) + 6rem;
   position: relative;
   /* --hall-vw is the viewport width without a classic scrollbar (set by lobby-hall.tsx). */
   width: var(--hall-vw, 100vw);
   max-width: var(--hall-vw, 100vw);
   margin-inline: calc(50% - var(--hall-vw, 100vw) / 2);
-  height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
-  height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
+  height: max(22rem, calc(100vh - var(--mk-banner-h, 0px)));
+  height: max(22rem, calc(100dvh - var(--mk-banner-h, 0px)));
   overflow: hidden;
-  border-block: 1px solid var(--color-border);
   background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
   isolation: isolate;
 }
 
 @media (max-width: 767px) {
-  .lobby-hall {
-    height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
-    height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
+  .lobby-page > .lobby-notices {
+    top: 3.25rem;
   }
 }
 
