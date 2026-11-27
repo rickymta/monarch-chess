@@ -19,11 +19,21 @@ const (
 	RoleAdmin     Role = "admin"
 )
 
+// Scope names the app a session belongs to: the web app or the admin app.
+type Scope string
+
+// Known scopes.
+const (
+	ScopePlayer Scope = "player"
+	ScopeAdmin  Scope = "admin"
+)
+
 // Principal identifies the authenticated caller of a request.
 type Principal struct {
 	UserID    uuid.UUID
 	SessionID uuid.UUID
 	Role      Role
+	Scope     Scope
 }
 
 type key struct{}

@@ -150,8 +150,8 @@ func (s *Service) link(path, token string) string {
 	return s.d.PublicURL + path + "?token=" + url.QueryEscape(token)
 }
 
-func (s *Service) newSession(ctx context.Context, sessions *Sessions, userID uuid.UUID, req connect.AnyRequest) (string, error) {
-	raw, _, err := sessions.Create(ctx, userID, req.Header().Get("User-Agent"), ratelimit.ClientIP(req.Peer().Addr, req.Header(), s.d.TrustedProxies))
+func (s *Service) newSession(ctx context.Context, sessions *Sessions, userID uuid.UUID, scope Scope, req connect.AnyRequest) (string, error) {
+	raw, _, err := sessions.Create(ctx, userID, scope, req.Header().Get("User-Agent"), ratelimit.ClientIP(req.Peer().Addr, req.Header(), s.d.TrustedProxies))
 	return raw, err
 }
 
@@ -189,7 +189,7 @@ func (s *Service) Register(ctx context.Context, req *connect.Request[monarchv1.R
 		if rawVerify, err = s.issueToken(ctx, q, id, purposeVerify, verifyTTL); err != nil {
 			return err
 		}
-		rawSession, err = s.newSession(ctx, NewSessions(q, s.d.Now), id, req)
+		rawSession, err = s.newSession(ctx, NewSessions(q, s.d.Now), id, ScopePlayer, req)
 		return err
 	})
 	if err != nil {
@@ -201,7 +201,7 @@ func (s *Service) Register(ctx context.Context, req *connect.Request[monarchv1.R
 	s.send(ctx, msg)
 
 	res := connect.NewResponse(&monarchv1.RegisterResponse{User: account.Summary(user)})
-	res.Header().Add("Set-Cookie", SessionCookie(rawSession, s.d.CookieSecure).String())
+	res.Header().Add("Set-Cookie", SessionCookie(ScopePlayer, rawSession, s.d.CookieSecure).String())
 	if isNative(req.Header()) {
 		res.Msg.SessionToken = rawSession
 	}
@@ -247,19 +247,23 @@ func (s *Service) Login(ctx context.Context, req *connect.Request[monarchv1.Logi
 			return nil, apperr.Banned(until, user.BanReason.String)
 		}
 	}
-	raw, err := s.newSession(ctx, s.d.Sessions, user.ID.Bytes, req)
+	scope := RequestScope(monarchv1connect.AuthServiceLoginProcedure, req.Header())
+	if scope == ScopeAdmin && Role(user.Role) != RoleModerator && Role(user.Role) != RoleAdmin {
+		return nil, apperr.New(connect.CodePermissionDenied, apperr.MsgStaffOnly)
+	}
+	raw, err := s.newSession(ctx, s.d.Sessions, user.ID.Bytes, scope, req)
 	if err != nil {
 		return nil, apperr.FromDB(err)
 	}
 	res := connect.NewResponse(&monarchv1.LoginResponse{User: account.Summary(user)})
-	res.Header().Add("Set-Cookie", SessionCookie(raw, s.d.CookieSecure).String())
+	res.Header().Add("Set-Cookie", SessionCookie(scope, raw, s.d.CookieSecure).String())
 	if isNative(req.Header()) {
 		res.Msg.SessionToken = raw
 	}
 	return res, nil
 }
 
-func (s *Service) Logout(ctx context.Context, _ *connect.Request[monarchv1.LogoutRequest]) (*connect.Response[monarchv1.LogoutResponse], error) {
+func (s *Service) Logout(ctx context.Context, req *connect.Request[monarchv1.LogoutRequest]) (*connect.Response[monarchv1.LogoutResponse], error) {
 	if p, ok := PrincipalFrom(ctx); ok {
 		if err := s.d.Sessions.Revoke(ctx, p.UserID, p.SessionID); err != nil && !errors.Is(err, ErrNoSession) {
 			return nil, apperr.FromDB(err)
@@ -267,7 +271,7 @@ func (s *Service) Logout(ctx context.Context, _ *connect.Request[monarchv1.Logou
 		s.disconnectSession(ctx, p.SessionID)
 	}
 	res := connect.NewResponse(&monarchv1.LogoutResponse{})
-	res.Header().Add("Set-Cookie", ClearSessionCookie(s.d.CookieSecure).String())
+	res.Header().Add("Set-Cookie", ClearSessionCookie(RequestScope(monarchv1connect.AuthServiceLogoutProcedure, req.Header()), s.d.CookieSecure).String())
 	return res, nil
 }
 

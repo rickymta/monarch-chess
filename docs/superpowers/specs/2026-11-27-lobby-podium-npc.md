@@ -13,9 +13,9 @@ Tiếp nối spec `2026-11-27-lobby-3d.md`.
 
 ### Dữ liệu
 
-Migration `00010_avatar_appearance.sql` thêm cột `users.avatar_appearance jsonb NULL`, có `CHECK (jsonb_typeof(avatar_appearance) = 'object')`. Giá trị `NULL` nghĩa là người chơi chưa chọn, và client dùng ngoại hình mặc định.
+Migration `00011_avatar_appearance.sql` thêm cột `users.avatar_appearance jsonb NULL`, có `CHECK (jsonb_typeof(avatar_appearance) = 'object')`. Giá trị `NULL` nghĩa là người chơi chưa chọn, và client dùng ngoại hình mặc định.
 
-Session tách phiên và session phòng game cũng có thể thêm migration. Nếu trùng số `00010`, phiên điều phối đổi số; file này không phụ thuộc migration nào sau `00009`.
+Số ban đầu là `00010`, đã đổi thành `00011` sau khi develop nhận `00010_session_scope.sql`. Migration này không phụ thuộc migration nào khác ngoài bảng `users`.
 
 JSON lưu trong cột: `{"body":"nam","outfit":"thuong-phuc","top":"#3d7a6c","bottom":"#2b3440","hair":"#1c1714","skin":"#e3b48d"}`
 
@@ -177,7 +177,7 @@ Session đó dùng `?khu=<id>` để mở khu.
   - `proto/monarch/v1/{common,account,leaderboard}.proto`;
   - `internal/account`, `internal/leaderboard`, `internal/ratelimit/interceptor.go`;
   - `db/queries/{users,leaderboard}.sql`;
-  - migration `00010_avatar_appearance.sql`. Nếu trùng số với `00010_session_scope.sql` của nhánh tách phiên thì đổi tên thành `00011`.
+  - migration `00011_avatar_appearance.sql`. Đã đổi từ 00010 sang 00011 vì develop có `00010_session_scope.sql`.
 
 ## Kiểm thử
 

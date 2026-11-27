@@ -112,7 +112,7 @@ type TopicLookup struct{ Queries *store.Queries }
 var _ realtime.TopicLookup = TopicLookup{}
 
 // UserTopics implements realtime.TopicLookup.
-func (l TopicLookup) UserTopics(ctx context.Context, userID uuid.UUID) ([]string, error) {
+func (l TopicLookup) UserTopics(ctx context.Context, userID uuid.UUID, _ principal.Scope) ([]string, error) {
 	id, err := l.Queries.GetUserCurrentGame(ctx, pg(userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

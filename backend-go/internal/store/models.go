@@ -211,6 +211,7 @@ type Session struct {
 	LastSeenAt pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+	Scope      string
 }
 
 type Setting struct {

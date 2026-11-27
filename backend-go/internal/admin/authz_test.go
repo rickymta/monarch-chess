@@ -59,7 +59,7 @@ func TestUnknownAdminProcedureDenied(t *testing.T) {
 		connect.WithInterceptors(admin.NewInterceptor(nil)))
 	mux := http.NewServeMux()
 	mux.Handle(proc, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := principal.With(r.Context(), principal.Principal{UserID: uuid.New(), Role: principal.RoleAdmin})
+		ctx := principal.With(r.Context(), principal.Principal{UserID: uuid.New(), Role: principal.RoleAdmin, Scope: principal.ScopeAdmin})
 		h.ServeHTTP(w, r.WithContext(ctx))
 	}))
 	srv := httptest.NewServer(mux)
@@ -107,5 +107,30 @@ func TestAdminAuthz(t *testing.T) {
 	_, err = p.Staff.Audit.ListAuditLog(ctx, connect.NewRequest(&monarchv1.ListAuditLogRequest{}))
 	if err != nil {
 		t.Errorf("admin ListAuditLog: %v", err)
+	}
+}
+
+// An admin RPC refuses a principal that does not carry an admin-scope session,
+// whatever its role (defence in depth behind the auth interceptor).
+func TestAdminRPCRefusesPlayerScope(t *testing.T) {
+	const proc = "/monarch.v1.AdminStatsService/GetDashboard"
+	h := connect.NewUnaryHandler(proc,
+		func(context.Context, *connect.Request[emptypb.Empty]) (*connect.Response[emptypb.Empty], error) {
+			return connect.NewResponse(&emptypb.Empty{}), nil
+		},
+		connect.WithInterceptors(admin.NewInterceptor(nil)))
+	for _, sc := range []principal.Scope{principal.ScopePlayer, ""} {
+		mux := http.NewServeMux()
+		mux.Handle(proc, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := principal.With(r.Context(), principal.Principal{UserID: uuid.New(), Role: principal.RoleAdmin, Scope: sc})
+			h.ServeHTTP(w, r.WithContext(ctx))
+		}))
+		srv := httptest.NewServer(mux)
+		c := connect.NewClient[emptypb.Empty, emptypb.Empty](srv.Client(), srv.URL+proc)
+		_, err := c.CallUnary(context.Background(), connect.NewRequest(&emptypb.Empty{}))
+		srv.Close()
+		if connect.CodeOf(err) != connect.CodeUnauthenticated {
+			t.Fatalf("scope %q: code = %v, want Unauthenticated (err=%v)", sc, connect.CodeOf(err), err)
+		}
 	}
 }
