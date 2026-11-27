@@ -60,6 +60,21 @@ func NewService(d Deps) *Service {
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t.UTC(), Valid: true} }
 
+// InvalidateCache drops every cached leaderboard (best effort for callers: a
+// failure only means the lists stay stale until their TTL ends).
+func InvalidateCache(ctx context.Context, rdb *redis.Client) error {
+	if rdb == nil {
+		return nil
+	}
+	iter := rdb.Scan(ctx, 0, "lb:*", 100).Iterator()
+	for iter.Next(ctx) {
+		if err := rdb.Del(ctx, iter.Val()).Err(); err != nil {
+			return err
+		}
+	}
+	return iter.Err()
+}
+
 // GetLeaderboard serves the top-100 list, paged out of a cached full list.
 func (s *Service) GetLeaderboard(ctx context.Context, req *connect.Request[monarchv1.GetLeaderboardRequest]) (*connect.Response[monarchv1.GetLeaderboardResponse], error) {
 	cat, ok := rating.FromProto(req.Msg.Category)

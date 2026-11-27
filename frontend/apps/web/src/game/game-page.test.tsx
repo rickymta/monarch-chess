@@ -234,6 +234,36 @@ it("shows points only to the winner", async () => {
   postGameStore.reset();
 });
 
+it("a deleted opponent shows the placeholder name, no Elo lookup and no report button", async () => {
+  const profile = vi.fn(() => ({}));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe: () => ({ me }), getPublicProfile: profile } as never);
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+    service(GameService, {
+      getGame: () => ({
+        game: makeGame({
+          black: create(UserSummarySchema, {
+            id: "u2",
+            displayName: "Tài khoản đã xoá",
+            deleted: true,
+          }),
+        }),
+        serverTime: timestampFromMs(Date.now()),
+      }),
+    } as never);
+  });
+  renderApp("/van/g1", transport);
+  expect(await screen.findByText("Tài khoản đã xoá")).toBeInTheDocument();
+  expect(await screen.findByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
+  expect(profile).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: /Báo cáo/ })).not.toBeInTheDocument();
+});
+
+it("a live opponent still has a report button", async () => {
+  setup(makeGame());
+  expect(await screen.findByRole("button", { name: /Báo cáo/ })).toBeInTheDocument();
+});
+
 it("result dialog shows elo after reload", async () => {
   postGameStore.reset();
   setup(

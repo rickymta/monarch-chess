@@ -9,8 +9,13 @@ UPDATE users SET points = points + @delta WHERE id = @id RETURNING points;
 SELECT points FROM users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SumPointsSince :one
-SELECT COALESCE(sum(delta), 0)::bigint FROM point_transactions
-WHERE user_id = @user_id AND reason = @reason AND created_at >= @since;
+-- Rows of games that were annulled later (an 'annul' row with the same user and
+-- ref) are left out, so an annulled win no longer eats the daily cap.
+SELECT COALESCE(sum(w.delta), 0)::bigint FROM point_transactions w
+WHERE w.user_id = @user_id AND w.reason = @reason AND w.created_at >= @since
+  AND NOT EXISTS (
+    SELECT 1 FROM point_transactions a
+    WHERE a.user_id = w.user_id AND a.reason = 'annul' AND a.ref = w.ref);
 
 -- name: ListGameWinTransactions :many
 SELECT * FROM point_transactions WHERE user_id = ANY(@user_ids::uuid[]) AND reason = 'game_win' AND ref = @ref ORDER BY user_id, id;

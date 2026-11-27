@@ -81,7 +81,7 @@ func (q *Queries) GetActiveSession(ctx context.Context, arg GetActiveSessionPara
 const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT s.id, s.user_id, s.token_hash, s.user_agent, s.ip, s.created_at,
        s.last_seen_at, s.expires_at, s.revoked_at,
-       u.role, u.banned_until, u.ban_reason
+       u.role, u.banned_until, u.ban_reason, u.deleted_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1
@@ -100,6 +100,7 @@ type GetSessionByTokenHashRow struct {
 	Role        string
 	BannedUntil pgtype.Timestamptz
 	BanReason   pgtype.Text
+	DeletedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (GetSessionByTokenHashRow, error) {
@@ -118,6 +119,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (
 		&i.Role,
 		&i.BannedUntil,
 		&i.BanReason,
+		&i.DeletedAt,
 	)
 	return i, err
 }

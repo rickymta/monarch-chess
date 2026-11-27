@@ -1,0 +1,11 @@
+# Monarch dev stack, runnable from the repository root:
+#   docker compose up --build      (or ./run.sh)
+#   docker compose down
+#
+# The services live in deploy/compose.dev.yaml (single source of truth, also used by
+# `make dev`); this file only includes it so plain `docker compose` works here.
+# Production stack: deploy/compose.yaml.
+name: monarch-dev
+
+include:
+  - deploy/compose.dev.yaml

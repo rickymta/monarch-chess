@@ -14,6 +14,7 @@ import (
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/internal/apperr"
 	"monarch/backend/internal/audit"
+	"monarch/backend/internal/leaderboard"
 	"monarch/backend/internal/points"
 	"monarch/backend/internal/principal"
 	"monarch/backend/internal/rating"
@@ -62,8 +63,21 @@ func actor(ctx context.Context) (principal.Principal, error) {
 	return p, nil
 }
 
-// lockTarget parses id and locks the user's row; a missing user is NotFound.
+// lockTarget parses id and locks the user's row; a missing user is NotFound
+// and a soft-deleted one is FailedPrecondition (only Delete/Restore may touch it).
 func (s *UserService) lockTarget(ctx context.Context, q *store.Queries, id string) (store.User, error) {
+	u, err := s.lockTargetAny(ctx, q, id)
+	if err != nil {
+		return store.User{}, err
+	}
+	if u.DeletedAt.Valid {
+		return store.User{}, apperr.New(connect.CodeFailedPrecondition, apperr.MsgTargetDeleted)
+	}
+	return u, nil
+}
+
+// lockTargetAny is lockTarget without the soft-delete check.
+func (s *UserService) lockTargetAny(ctx context.Context, q *store.Queries, id string) (store.User, error) {
 	uid, err := uuid.Parse(id)
 	if err != nil {
 		return store.User{}, notFound()
@@ -107,6 +121,14 @@ func (s *UserService) afterCommit(ctx context.Context, what string, fn func(ctx 
 	if err := fn(bg); err != nil {
 		s.d.Log.Error("admin user side effect", "what", what, "err", err)
 	}
+}
+
+// dropLeaderboardCache makes a delete/restore visible on the public
+// leaderboards at once instead of after the cache TTL.
+func (s *UserService) dropLeaderboardCache(ctx context.Context) {
+	s.afterCommit(ctx, "leaderboard cache", func(c context.Context) error {
+		return leaderboard.InvalidateCache(c, s.d.Redis)
+	})
 }
 
 func (s *UserService) disconnect(ctx context.Context, id uuid.UUID) {
@@ -400,6 +422,11 @@ func (s *UserService) ResetRating(ctx context.Context, req *connect.Request[mona
 		if err := q.ResetRating(ctx, store.ResetRatingParams{UserID: u.ID, Category: string(cat), Rating: rating.Initial, Now: tsPG(now)}); err != nil {
 			return err
 		}
+		// Mark the games already counted in the old rating (under the ratings
+		// lock), so annulling them later does not touch the reset rating.
+		if err := q.SupersedeRatingChanges(ctx, store.SupersedeRatingChangesParams{UserID: u.ID, Category: string(cat), Now: tsPG(now)}); err != nil {
+			return err
+		}
 		if err := audit.Record(ctx, q, now, audit.Entry{
 			Action: audit.ActionUserResetRating, TargetType: audit.TargetUser, TargetID: m.UserId,
 			Before: ratingState{string(cat), before.Rating, before.Games},
@@ -500,6 +527,9 @@ func (s *UserService) SetUserRole(ctx context.Context, req *connect.Request[mona
 			return apperr.New(connect.CodePermissionDenied, apperr.MsgForbidden)
 		}
 		u := locked[uid]
+		if u.DeletedAt.Valid {
+			return apperr.New(connect.CodeFailedPrecondition, apperr.MsgTargetDeleted)
+		}
 		if u.Role != newRole {
 			if u.Role == string(principal.RoleAdmin) {
 				n, err := q.CountAdmins(ctx)
@@ -532,4 +562,135 @@ func (s *UserService) SetUserRole(ctx context.Context, req *connect.Request[mona
 		s.disconnect(ctx, uid)
 	}
 	return connect.NewResponse(&monarchv1.SetUserRoleResponse{User: out}), nil
+}
+
+type deletedState struct {
+	DeletedAt *string `json:"deleted_at"`
+}
+
+func deletedStateOf(u store.User) deletedState {
+	if !u.DeletedAt.Valid {
+		return deletedState{}
+	}
+	v := u.DeletedAt.Time.UTC().Format(time.RFC3339)
+	return deletedState{DeletedAt: &v}
+}
+
+// DeleteUser soft-deletes an account: it is hidden from the public side,
+// cannot sign in, loses every session and socket and leaves the matchmaking
+// queue. Same hierarchy as banning: not yourself, only a strictly lower role.
+//
+// Lock order: the user row first, then the user's waiting games rows taken with
+// FOR NO KEY UPDATE SKIP LOCKED. The rest of the code locks games before users,
+// so this call never waits for a games row: a room being joined, aborted or
+// swept at the same moment is skipped (it stays and is handled by that flow).
+func (s *UserService) DeleteUser(ctx context.Context, req *connect.Request[monarchv1.DeleteUserRequest]) (*connect.Response[monarchv1.DeleteUserResponse], error) {
+	p, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	now := s.d.Now()
+	var (
+		out    *monarchv1.AdminUser
+		target uuid.UUID
+	)
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		u, err := s.lockTargetAny(ctx, q, m.UserId)
+		if err != nil {
+			return err
+		}
+		if err := canActOn(p, u); err != nil {
+			return err
+		}
+		if u.DeletedAt.Valid {
+			return apperr.New(connect.CodeFailedPrecondition, apperr.MsgAlreadyDeleted)
+		}
+		target = u.ID.Bytes
+		if err := q.SoftDeleteUser(ctx, store.SoftDeleteUserParams{ID: u.ID, Now: tsPG(now)}); err != nil {
+			return err
+		}
+		if _, err := q.RevokeAllUserSessions(ctx, store.RevokeAllUserSessionsParams{UserID: u.ID, At: tsPG(now), Now: tsPG(now)}); err != nil {
+			return err
+		}
+		// Their open (waiting) rooms disappear so nobody can join a ghost.
+		// Games rows are locked without waiting (SKIP LOCKED) so this user->games
+		// order cannot deadlock with the games->users order used elsewhere.
+		locked, err := q.LockWaitingRoomsByCreator(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		rooms, err := q.AbortWaitingRooms(ctx, store.AbortWaitingRoomsParams{Ids: locked, Now: tsPG(now)})
+		if err != nil {
+			return err
+		}
+		for _, id := range rooms {
+			if u.CurrentGameID == id {
+				if err := q.SetUserCurrentGame(ctx, store.SetUserCurrentGameParams{ID: u.ID}); err != nil {
+					return err
+				}
+			}
+		}
+		after := deletedStateOf(store.User{DeletedAt: tsPG(now)})
+		if err := audit.Record(ctx, q, now, audit.Entry{
+			Action: audit.ActionUserDelete, TargetType: audit.TargetUser, TargetID: m.UserId,
+			Before: deletedStateOf(u), After: after, Reason: m.Reason,
+		}); err != nil {
+			return err
+		}
+		out, err = s.view(ctx, q, u.ID, now)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.disconnect(ctx, target)
+	if s.d.Queue != nil {
+		s.afterCommit(ctx, "leave queue", func(c context.Context) error {
+			_, err := s.d.Queue.Leave(c, target)
+			return err
+		})
+	}
+	s.dropLeaderboardCache(ctx)
+	return connect.NewResponse(&monarchv1.DeleteUserResponse{User: out}), nil
+}
+
+// RestoreUser undoes a soft delete. Sessions ended by the delete stay ended:
+// the user signs in again.
+func (s *UserService) RestoreUser(ctx context.Context, req *connect.Request[monarchv1.RestoreUserRequest]) (*connect.Response[monarchv1.RestoreUserResponse], error) {
+	p, err := actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	now := s.d.Now()
+	var out *monarchv1.AdminUser
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		u, err := s.lockTargetAny(ctx, q, m.UserId)
+		if err != nil {
+			return err
+		}
+		if err := canActOn(p, u); err != nil {
+			return err
+		}
+		if !u.DeletedAt.Valid {
+			return apperr.New(connect.CodeFailedPrecondition, apperr.MsgNotDeleted)
+		}
+		if err := q.RestoreDeletedUser(ctx, store.RestoreDeletedUserParams{ID: u.ID, Now: tsPG(now)}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, q, now, audit.Entry{
+			Action: audit.ActionUserRestore, TargetType: audit.TargetUser, TargetID: m.UserId,
+			Before: deletedStateOf(u), After: deletedState{}, Reason: m.Reason,
+		}); err != nil {
+			return err
+		}
+		out, err = s.view(ctx, q, u.ID, now)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.dropLeaderboardCache(ctx)
+	return connect.NewResponse(&monarchv1.RestoreUserResponse{User: out}), nil
 }

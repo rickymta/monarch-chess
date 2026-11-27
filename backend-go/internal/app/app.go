@@ -188,7 +188,7 @@ func New(o Options) (*App, error) {
 		AdminProgression: progression.NewAdminService(progDeps),
 		AdminStats:       admin.NewStatsService(statsDeps),
 		AdminAudit:       audit.NewService(queries, o.Log),
-		AdminUser:        admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
+		AdminUser:        admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Redis: o.Redis, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
 		Realtime:         realtime.NewService(tickets),
 		WS:               hub,
 		Origins:          o.PublicOrigins,

@@ -111,3 +111,17 @@ it("labels sub-minute time controls in seconds", async () => {
   );
   expect(await screen.findByText("30s+0")).toBeInTheDocument();
 });
+
+it("shows a deleted opponent as plain text without a profile link", async () => {
+  const deleted = create(GameSchema, {
+    ...game,
+    black: create(UserSummarySchema, { id: "u2", displayName: "Tài khoản đã xoá", deleted: true }),
+  });
+  const listMyGames = vi.fn(() => ({
+    games: [deleted],
+    page: { page: 1, pageSize: 20, total: 1 },
+  }));
+  renderApp("/lich-su", transport(listMyGames));
+  expect(await screen.findByText("Tài khoản đã xoá")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Tài khoản đã xoá" })).not.toBeInTheDocument();
+});

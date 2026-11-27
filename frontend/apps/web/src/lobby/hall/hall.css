@@ -1,0 +1,268 @@
+/* Layout of the 3D lobby: a full-bleed stage with HTML overlays on top of the canvas. */
+.lobby-hall {
+  --hall-chrome: 3.5rem + var(--mk-banner-h, 0px) + 6rem;
+  position: relative;
+  /* --hall-vw is the viewport width without a classic scrollbar (set by lobby-hall.tsx). */
+  width: var(--hall-vw, 100vw);
+  max-width: var(--hall-vw, 100vw);
+  margin-inline: calc(50% - var(--hall-vw, 100vw) / 2);
+  height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
+  height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem));
+  overflow: hidden;
+  border-block: 1px solid var(--color-border);
+  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
+  isolation: isolate;
+}
+
+@media (max-width: 767px) {
+  .lobby-hall {
+    height: max(22rem, calc(100vh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
+    height: max(22rem, calc(100dvh - 3.5rem - var(--mk-banner-h, 0px) - 6rem - 4rem));
+  }
+}
+
+.lobby-hall canvas:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.lobby-hall__loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+  background: radial-gradient(ellipse at 50% 40%, #16302f 0%, #0a1213 70%);
+}
+
+/* Floating labels and name tag: positioned each frame through `transform`. */
+.lobby-hall__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.lobby-hall__label,
+.lobby-hall__name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.lobby-hall__label {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--zone) 70%, white 20%);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zone) 55%, #0a1213 45%);
+  color: var(--color-foreground);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.45);
+}
+
+.lobby-hall__label strong {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.lobby-hall__label span {
+  display: none;
+  font-size: 0.7rem;
+  color: var(--color-muted-foreground);
+}
+
+.lobby-hall__label:hover span,
+.lobby-hall__label:focus-visible span {
+  display: block;
+}
+
+.lobby-hall__label[data-active="true"] {
+  border-color: var(--color-primary);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-primary) 60%, transparent),
+    0 2px 12px rgb(0 0 0 / 0.5);
+}
+
+.lobby-hall__name {
+  padding: 0.1rem 0.5rem;
+  border-radius: 0.4rem;
+  background: rgb(10 18 19 / 0.7);
+  color: var(--color-foreground);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* HUD card, top left. */
+.lobby-hall__hud {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: min(16rem, calc(100% - 1.5rem));
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  background: rgb(19 13 14 / 0.82);
+  backdrop-filter: blur(4px);
+  font-size: 0.8rem;
+}
+
+.lobby-hall__hud button {
+  cursor: pointer;
+  color: var(--color-foreground);
+  text-align: left;
+}
+
+.lobby-hall__hud-toggle {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-family: var(--font-heading);
+  color: var(--color-primary) !important;
+}
+
+.lobby-hall__hud-list {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lobby-hall__hud-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.25rem 0.4rem;
+  border-radius: 0.4rem;
+}
+
+.lobby-hall__hud-list button:hover,
+.lobby-hall__hud-list button[data-active="true"] {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.lobby-hall__swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  flex: none;
+}
+
+.lobby-hall__hint {
+  margin: 0;
+  color: var(--color-muted-foreground);
+  font-size: 0.72rem;
+}
+
+.lobby-hall__reopen {
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.4rem;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground) !important;
+  font-weight: 600;
+}
+
+.lobby-hall button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Zone panel: right drawer on wide screens, bottom sheet on phones. */
+.lobby-hall__panel {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-card);
+  color: var(--color-foreground);
+  box-shadow: 0 0 24px rgb(0 0 0 / 0.5);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(25rem, 100%);
+  border-left: 1px solid var(--color-border);
+  animation: lobby-hall-slide-in 0.22s ease-out;
+}
+
+.lobby-hall__panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.lobby-hall__panel-head button {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.4rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--color-muted-foreground);
+}
+
+.lobby-hall__panel-head button:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--color-foreground);
+}
+
+.lobby-hall__panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+}
+
+@media (max-width: 767px) {
+  .lobby-hall__panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    max-height: 62%;
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0.9rem 0.9rem 0 0;
+    animation-name: lobby-hall-slide-up;
+  }
+}
+
+@keyframes lobby-hall-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes lobby-hall-slide-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lobby-hall__panel {
+    animation: none;
+  }
+}

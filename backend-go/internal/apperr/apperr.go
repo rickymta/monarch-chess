@@ -42,6 +42,7 @@ const (
 
 	MsgOutboxNotFound  = "Không tìm thấy dòng outbox."
 	MsgOutboxProcessed = "Dòng này đã được xử lý."
+	MsgOutboxNotFailed = "Dòng này chưa lỗi, worker vẫn đang thử lại."
 
 	MsgUnlimitedCasual = "Ván không giới hạn thời gian luôn là ván thường."
 	MsgBadTimeControl  = "Thể thức thời gian không hợp lệ."
@@ -70,6 +71,9 @@ const (
 	MsgStatsRange      = "Khoảng thời gian không hợp lệ (tối đa 366 ngày)."
 	MsgBalanceNegative = "Số dư không đủ để trừ."
 	MsgLastAdmin       = "Không thể hạ vai trò của admin cuối cùng."
+	MsgAlreadyDeleted  = "Tài khoản này đã bị xoá."
+	MsgNotDeleted      = "Tài khoản này chưa bị xoá."
+	MsgTargetDeleted   = "Tài khoản này đã bị xoá, hãy khôi phục trước khi thao tác."
 
 	// MsgSettingInvalidFmt rejects a settings update; the argument is the key.
 	MsgSettingInvalidFmt = "Cài đặt %q không hợp lệ."

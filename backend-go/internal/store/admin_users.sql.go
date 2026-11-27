@@ -19,14 +19,16 @@ WHERE ($1::uuid IS NULL OR id = $1::uuid)
        OR display_name ILIKE $2::text)
   AND ($3::text IS NULL OR role = $3::text)
   AND (NOT $4::boolean OR banned_until > $5::timestamptz)
+  AND (NOT $6::boolean OR deleted_at IS NOT NULL)
 `
 
 type AdminCountUsersParams struct {
-	ID         pgtype.UUID
-	Pattern    pgtype.Text
-	Role       pgtype.Text
-	BannedOnly bool
-	Now        pgtype.Timestamptz
+	ID          pgtype.UUID
+	Pattern     pgtype.Text
+	Role        pgtype.Text
+	BannedOnly  bool
+	Now         pgtype.Timestamptz
+	DeletedOnly bool
 }
 
 func (q *Queries) AdminCountUsers(ctx context.Context, arg AdminCountUsersParams) (int64, error) {
@@ -36,6 +38,7 @@ func (q *Queries) AdminCountUsers(ctx context.Context, arg AdminCountUsersParams
 		arg.Role,
 		arg.BannedOnly,
 		arg.Now,
+		arg.DeletedOnly,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -213,25 +216,27 @@ func (q *Queries) AdminListUserSessions(ctx context.Context, userID pgtype.UUID)
 }
 
 const adminListUsers = `-- name: AdminListUsers :many
-SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp FROM users
+SELECT id, email, password_hash, display_name, role, avatar, points, loadout_pieces3d, loadout_pieces2d, loadout_board, email_verified_at, banned_until, ban_reason, created_at, updated_at, current_game_id, xp, deleted_at FROM users
 WHERE ($1::uuid IS NULL OR id = $1::uuid)
   AND ($2::text IS NULL
        OR email ILIKE $2::text
        OR display_name ILIKE $2::text)
   AND ($3::text IS NULL OR role = $3::text)
   AND (NOT $4::boolean OR banned_until > $5::timestamptz)
+  AND (NOT $6::boolean OR deleted_at IS NOT NULL)
 ORDER BY created_at DESC, id DESC
-LIMIT $7 OFFSET $6
+LIMIT $8 OFFSET $7
 `
 
 type AdminListUsersParams struct {
-	ID         pgtype.UUID
-	Pattern    pgtype.Text
-	Role       pgtype.Text
-	BannedOnly bool
-	Now        pgtype.Timestamptz
-	PageOffset int32
-	PageLimit  int32
+	ID          pgtype.UUID
+	Pattern     pgtype.Text
+	Role        pgtype.Text
+	BannedOnly  bool
+	Now         pgtype.Timestamptz
+	DeletedOnly bool
+	PageOffset  int32
+	PageLimit   int32
 }
 
 func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) ([]User, error) {
@@ -241,6 +246,7 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 		arg.Role,
 		arg.BannedOnly,
 		arg.Now,
+		arg.DeletedOnly,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -269,6 +275,7 @@ func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) 
 			&i.UpdatedAt,
 			&i.CurrentGameID,
 			&i.Xp,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -98,7 +98,7 @@ ON CONFLICT (game_id, user_id) DO NOTHING;
 SELECT * FROM seasons WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: LockSeasonUsers :many
-SELECT id, banned_until FROM users
+SELECT id, banned_until, deleted_at FROM users
 WHERE id IN (SELECT user_id FROM season_ranks WHERE season_id = @season_id)
 ORDER BY id
 FOR NO KEY UPDATE;

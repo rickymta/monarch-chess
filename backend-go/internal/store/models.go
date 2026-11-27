@@ -165,6 +165,7 @@ type RatingChange struct {
 	Delta        int32
 	CreatedAt    pgtype.Timestamptz
 	AnnulledAt   pgtype.Timestamptz
+	SupersededAt pgtype.Timestamptz
 }
 
 type Report struct {
@@ -237,6 +238,7 @@ type User struct {
 	UpdatedAt       pgtype.Timestamptz
 	CurrentGameID   pgtype.UUID
 	Xp              int64
+	DeletedAt       pgtype.Timestamptz
 }
 
 type XpAward struct {

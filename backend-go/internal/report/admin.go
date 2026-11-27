@@ -86,7 +86,7 @@ func (s *AdminService) summaries(ctx context.Context, q *store.Queries, refs []p
 		return nil, err
 	}
 	for _, u := range rows {
-		out[u.ID] = account.Summary(u)
+		out[u.ID] = account.FullSummary(u)
 	}
 	return out, nil
 }

@@ -129,18 +129,16 @@ func TestRetryOutbox(t *testing.T) {
 	}
 }
 
-func TestRetryOutboxPendingIsNoop(t *testing.T) {
+func TestRetryOutboxPendingRejected(t *testing.T) {
 	f := start(t)
 	admin := f.staff(t, "NoopAdmin", "admin")
 	w, b := f.players(t, false)
 	gid := playMate(t, w, b, false)
 	f.exec(t, `UPDATE progression_outbox SET attempts = 3, last_error = 'x' WHERE game_id = $1`, uuid.MustParse(gid))
-	res, err := admin.Staff.Progression.RetryOutbox(context.Background(), connect.NewRequest(&monarchv1.RetryOutboxRequest{GameId: gid, Kind: "finish"}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Msg.Row.Attempts != 3 {
-		t.Errorf("attempts = %d, a pending row must be left alone", res.Msg.Row.Attempts)
+	_, err := admin.Staff.Progression.RetryOutbox(context.Background(), connect.NewRequest(&monarchv1.RetryOutboxRequest{GameId: gid, Kind: "finish"}))
+	wantErr(t, err, connect.CodeFailedPrecondition, apperr.MsgOutboxNotFailed)
+	if n := f.count(t, `SELECT count(*) FROM progression_outbox WHERE game_id = $1 AND attempts = 3 AND last_error = 'x'`, uuid.MustParse(gid)); n != 1 {
+		t.Errorf("a pending row must be left alone, matching rows = %d", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM admin_audit_log`); n != 0 {
 		t.Errorf("audit rows = %d, want 0", n)
@@ -175,7 +173,9 @@ func TestAdminProgressionAuthz(t *testing.T) {
 		if err := call(mod.Staff.Progression); connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Errorf("%s moderator: %v", name, err)
 		}
-		if err := call(admin.Staff.Progression); err != nil {
+		// The admin passes authorisation; the pending row makes RetryOutbox
+		// itself answer FailedPrecondition.
+		if err := call(admin.Staff.Progression); err != nil && connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("%s admin: %v", name, err)
 		}
 	}

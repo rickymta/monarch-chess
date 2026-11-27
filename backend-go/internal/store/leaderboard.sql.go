@@ -17,6 +17,7 @@ FROM ratings r JOIN users u ON u.id = r.user_id
 WHERE r.category = $1
   AND r.games >= $2
   AND r.updated_at >= $3
+  AND u.deleted_at IS NULL
   AND (u.banned_until IS NULL OR u.banned_until <= $4)
 ORDER BY r.rating DESC, r.games DESC, r.user_id
 LIMIT $5
@@ -78,6 +79,7 @@ FROM season_ranks s JOIN users u ON u.id = s.user_id
 WHERE s.season_id = $1
   AND s.category = $2
   AND s.games >= 1
+  AND u.deleted_at IS NULL
   AND (u.banned_until IS NULL OR u.banned_until <= $3)
 ORDER BY s.points DESC, s.games DESC, s.user_id
 LIMIT $4

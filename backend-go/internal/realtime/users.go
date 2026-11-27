@@ -19,7 +19,7 @@ type UserLookup interface {
 	SessionActive(ctx context.Context, sessionID uuid.UUID) (bool, error)
 }
 
-// StoreUsers is the PostgreSQL-backed UserLookup. Unknown users count as banned.
+// StoreUsers is the PostgreSQL-backed UserLookup. Unknown and soft-deleted users count as banned.
 type StoreUsers struct {
 	Queries *store.Queries
 	Now     func() time.Time // nil means time.Now
@@ -33,6 +33,9 @@ func (s StoreUsers) IsBanned(ctx context.Context, id uuid.UUID) (bool, error) {
 	}
 	if err != nil {
 		return false, err
+	}
+	if u.DeletedAt.Valid {
+		return true, nil // a soft-deleted account is treated like a banned one
 	}
 	if !u.BannedUntil.Valid {
 		return false, nil
