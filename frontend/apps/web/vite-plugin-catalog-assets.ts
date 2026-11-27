@@ -3,8 +3,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, extname, isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
-import { buildManifest } from "./src/catalog/assets";
-import type { SeedItem } from "./src/catalog/types";
+import { buildManifest } from "./src/catalog/manifest.ts";
+import type { SeedItem } from "./src/catalog/types.ts";
 
 const PREFIX = "/catalog-assets/";
 const CATALOG_JSON = "backend-go/db/assetseed/catalog.json";

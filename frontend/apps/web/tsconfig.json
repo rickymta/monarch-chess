@@ -3,6 +3,7 @@
   "compilerOptions": {
     "types": ["vite/client", "vitest/globals", "node", "@testing-library/jest-dom"],
     "baseUrl": ".",
+    "allowImportingTsExtensions": true,
     "paths": { "@/*": ["src/*"] }
   },
   "include": [
