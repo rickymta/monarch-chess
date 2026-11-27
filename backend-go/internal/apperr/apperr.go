@@ -68,6 +68,7 @@ const (
 	MsgCannotActOnSelf = "Bạn không thể thao tác với tài khoản của chính mình."
 	MsgBanUntilPast    = "Thời hạn khoá phải ở tương lai."
 	MsgNotBanned       = "Người này không bị khoá."
+	MsgStatsRange      = "Khoảng thời gian không hợp lệ (tối đa 366 ngày)."
 	MsgBalanceNegative = "Số dư không đủ để trừ."
 	MsgLastAdmin       = "Không thể hạ vai trò của admin cuối cùng."
 

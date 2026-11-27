@@ -92,6 +92,8 @@ type App struct {
 	Progression *progression.Worker
 	// Seasons closes expired seasons and grants season rewards.
 	Seasons *progression.RolloverWorker
+	// AdminStats publishes live dashboard numbers to the admin topic (leader-only).
+	AdminStats *admin.StatsWorker
 
 	workers        []Worker
 	disableWorkers bool
@@ -118,7 +120,7 @@ func New(o Options) (*App, error) {
 		Redis:          o.Redis,
 		Tickets:        tickets,
 		Users:          realtime.StoreUsers{Queries: queries, Now: o.Now},
-		Topics:         game.TopicLookup{Queries: queries},
+		Topics:         admin.StaffTopics{Inner: game.TopicLookup{Queries: queries}, Queries: queries},
 		AllowedOrigins: o.PublicOrigins,
 		Log:            o.Log,
 	})
@@ -162,6 +164,9 @@ func New(o Options) (*App, error) {
 	prog := progression.NewWorker(progDeps, 0)
 	seasons := progression.NewRolloverWorker(progDeps, 0)
 
+	statsDeps := admin.StatsDeps{Queries: queries, Redis: o.Redis, Queue: queue, Now: o.Now, Log: o.Log}
+	adminStats := admin.NewStatsWorker(statsDeps, leader.New(o.Redis, "leader:adminstats", 15*time.Second), 0)
+
 	ctl := system.NewController(settingsStore, bus, o.Now, o.Log)
 	handler := server.NewHandler(server.Deps{
 		Postgres:         server.PingFunc(o.Pool.Ping),
@@ -181,6 +186,7 @@ func New(o Options) (*App, error) {
 		AdminReport:      report.NewAdminService(report.AdminDeps{Pool: o.Pool, Queries: queries, Now: o.Now, Log: o.Log}),
 		AdminSettings:    system.NewAdminSettingsService(system.AdminDeps{Pool: o.Pool, Queries: queries, Store: settingsStore, Controller: ctl, Now: o.Now, Log: o.Log}),
 		AdminProgression: progression.NewAdminService(progDeps),
+		AdminStats:       admin.NewStatsService(statsDeps),
 		AdminAudit:       audit.NewService(queries, o.Log),
 		AdminUser:        admin.NewUserService(admin.UserDeps{Pool: o.Pool, Queries: queries, Bus: bus, Queue: queue, Sessions: sessions, Now: o.Now, Log: o.Log}),
 		Realtime:         realtime.NewService(tickets),
@@ -188,8 +194,8 @@ func New(o Options) (*App, error) {
 		Origins:          o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: ctl, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons,
-		workers: []Worker{sweeper, abandon, matcher, prog, seasons}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Queue: queue, Hub: hub, Bus: bus, Settings: settingsStore, System: ctl, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Matchmaker: matcher, Progression: prog, Seasons: seasons, AdminStats: adminStats,
+		workers: []Worker{sweeper, abandon, matcher, prog, seasons, adminStats}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

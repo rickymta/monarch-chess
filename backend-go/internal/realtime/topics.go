@@ -15,6 +15,9 @@ const watchTopicPrefix = "game:"
 // SystemTopic carries events for every connected client.
 const SystemTopic = "system"
 
+// AdminTopic carries live console numbers; only moderators and admins join it.
+const AdminTopic = "admin"
+
 const (
 	eventChannelPrefix = "rt:ev:"
 	ctlChannel         = "rt:ctl"
