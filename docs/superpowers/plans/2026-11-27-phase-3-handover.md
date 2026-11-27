@@ -1,5 +1,7 @@
 # Giai đoạn 3: ghi chú bàn giao và nhật ký phán quyết
 
+> **Trạng thái (cập nhật 2026-11-27): thực thi xong, chờ review cuối.** 13 task đã có commit trên branch `feature/quandh/matchmaking_community`; việc còn lại là review cả branch, rồi hỏi chủ dự án trước khi merge vào `develop`. Việc tồn đọng: `2026-11-27-phase-3-followups.md`. Phần dưới là ghi chú bàn giao lúc dừng ban đầu.
+
 - **Ngày dừng:** 2026-11-27. Chủ dự án yêu cầu dừng lại sau khoảng 30 phút để bàn giao cho người khác làm tiếp.
 - **Worktree:** `.claude/worktrees/matchmaking-community-12bd7a`
 - **Branch:** `feature/quandh/matchmaking_community`, tách từ `develop` @ `98753e3`. Lưu ý: `develop` local đang đi trước `origin/develop` vì đã merge `atelier_collection`.
