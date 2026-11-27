@@ -20,7 +20,10 @@ import { ResetPasswordPage } from "@/pages/auth/reset-password";
 import { VerifyEmailPage } from "@/pages/auth/verify-email";
 import { GamePage } from "@/game/game-page";
 import { JoinRoomPage } from "@/pages/join-room";
+import { HistoryPage } from "@/pages/history";
 import { LobbyPage } from "@/pages/lobby";
+import { ProfilePage } from "@/pages/profile";
+import { PublicProfilePage } from "@/pages/public-profile";
 import { PlaceholderPage } from "@/pages/placeholder";
 
 export type RouterContext = { queryClient: QueryClient; transport: Transport };
@@ -78,6 +81,11 @@ function GameRoute() {
   return <GamePage key={id} id={id} />;
 }
 
+function PublicProfileRoute() {
+  const { id } = useParams({ strict: false }) as { id: string };
+  return <PublicProfilePage key={id} id={id} />;
+}
+
 const routeTree = rootRoute.addChildren([
   authPage("/dang-nhap", LoginPage),
   authPage("/dang-ky", RegisterPage),
@@ -90,9 +98,9 @@ const routeTree = rootRoute.addChildren([
       route(authedRoute, "/", LobbyPage),
       route(authedRoute, "/phong/$code", JoinRoomPage),
       route(authedRoute, "/van/$id", GameRoute),
-      page(authedRoute, "/lich-su", "Lịch sử"),
-      page(authedRoute, "/ho-so", "Hồ sơ"),
-      page(authedRoute, "/nguoi-choi/$id", "Người chơi"),
+      route(authedRoute, "/lich-su", HistoryPage),
+      route(authedRoute, "/ho-so", ProfilePage),
+      route(authedRoute, "/nguoi-choi/$id", PublicProfileRoute),
       page(authedRoute, "/bo-suu-tap", "Bộ sưu tập"),
     ]),
   ]),
