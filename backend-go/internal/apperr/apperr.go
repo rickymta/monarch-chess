@@ -51,6 +51,9 @@ const (
 	MsgDrawAlreadyOffered = "Bạn đã gửi lời mời hòa."
 	MsgNoDrawOffer        = "Không có lời mời hòa nào."
 	MsgCannotAbort        = "Không thể huỷ ván khi bạn đã đi nước."
+
+	// MsgSeasonStartedFmt announces a new season; the argument is the season id.
+	MsgSeasonStartedFmt = "Mùa %s đã bắt đầu."
 )
 
 // Permanent is the time.Time representation of a permanent ban

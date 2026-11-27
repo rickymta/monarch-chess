@@ -27,6 +27,20 @@ func (q *Queries) AddUserXP(ctx context.Context, arg AddUserXPParams) (int64, er
 	return xp, err
 }
 
+const closeSeason = `-- name: CloseSeason :exec
+UPDATE seasons SET status = 'closed', closed_at = $1 WHERE id = $2
+`
+
+type CloseSeasonParams struct {
+	Now pgtype.Timestamptz
+	ID  string
+}
+
+func (q *Queries) CloseSeason(ctx context.Context, arg CloseSeasonParams) error {
+	_, err := q.db.Exec(ctx, closeSeason, arg.Now, arg.ID)
+	return err
+}
+
 const countRankChangesSince = `-- name: CountRankChangesSince :one
 SELECT count(*) FROM rank_changes
 WHERE user_id = $1 AND opponent_id = $2 AND category = $3
@@ -158,10 +172,27 @@ func (q *Queries) GetSeasonForShare(ctx context.Context, id string) (Season, err
 	return i, err
 }
 
+const getSeasonForUpdate = `-- name: GetSeasonForUpdate :one
+SELECT id, starts_at, ends_at, status, closed_at FROM seasons WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetSeasonForUpdate(ctx context.Context, id string) (Season, error) {
+	row := q.db.QueryRow(ctx, getSeasonForUpdate, id)
+	var i Season
+	err := row.Scan(
+		&i.ID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Status,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
 const insertActiveSeason = `-- name: InsertActiveSeason :exec
 INSERT INTO seasons (id, starts_at, ends_at, status)
 VALUES ($1, $2, $3, 'active')
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT DO NOTHING
 `
 
 type InsertActiveSeasonParams struct {
@@ -269,6 +300,39 @@ func (q *Queries) ListDueProgressionOutbox(ctx context.Context, now pgtype.Times
 	return items, nil
 }
 
+const listSeasonRanks = `-- name: ListSeasonRanks :many
+SELECT season_id, user_id, category, points, peak_points, start_points, games, updated_at FROM season_ranks WHERE season_id = $1 ORDER BY user_id, category
+`
+
+func (q *Queries) ListSeasonRanks(ctx context.Context, seasonID string) ([]SeasonRank, error) {
+	rows, err := q.db.Query(ctx, listSeasonRanks, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SeasonRank
+	for rows.Next() {
+		var i SeasonRank
+		if err := rows.Scan(
+			&i.SeasonID,
+			&i.UserID,
+			&i.Category,
+			&i.Points,
+			&i.PeakPoints,
+			&i.StartPoints,
+			&i.Games,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSeasonRanksForUser = `-- name: ListSeasonRanksForUser :many
 SELECT season_id, user_id, category, points, peak_points, start_points, games, updated_at FROM season_ranks WHERE season_id = $1 AND user_id = $2
 `
@@ -359,6 +423,38 @@ func (q *Queries) LockSeasonRank(ctx context.Context, arg LockSeasonRankParams) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const lockSeasonUsers = `-- name: LockSeasonUsers :many
+SELECT id, banned_until FROM users
+WHERE id IN (SELECT user_id FROM season_ranks WHERE season_id = $1)
+ORDER BY id
+FOR UPDATE
+`
+
+type LockSeasonUsersRow struct {
+	ID          pgtype.UUID
+	BannedUntil pgtype.Timestamptz
+}
+
+func (q *Queries) LockSeasonUsers(ctx context.Context, seasonID string) ([]LockSeasonUsersRow, error) {
+	rows, err := q.db.Query(ctx, lockSeasonUsers, seasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockSeasonUsersRow
+	for rows.Next() {
+		var i LockSeasonUsersRow
+		if err := rows.Scan(&i.ID, &i.BannedUntil); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markProgressionProcessed = `-- name: MarkProgressionProcessed :exec

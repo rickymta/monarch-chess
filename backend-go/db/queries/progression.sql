@@ -47,7 +47,7 @@ SELECT * FROM seasons WHERE status = 'active';
 -- name: InsertActiveSeason :exec
 INSERT INTO seasons (id, starts_at, ends_at, status)
 VALUES (@id, @starts_at, @ends_at, 'active')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- name: ListSeasonRanksForUser :many
 SELECT * FROM season_ranks WHERE season_id = @season_id AND user_id = @user_id;
@@ -79,3 +79,18 @@ WHERE user_id = @user_id AND opponent_id = @opponent_id AND category = @category
 INSERT INTO rank_changes (game_id, user_id, opponent_id, season_id, category, points_before, delta, points_after, created_at)
 VALUES (@game_id, @user_id, @opponent_id, @season_id, @category, @points_before, @delta, @points_after, @created_at)
 ON CONFLICT (game_id, user_id) DO NOTHING;
+
+-- name: GetSeasonForUpdate :one
+SELECT * FROM seasons WHERE id = @id FOR UPDATE;
+
+-- name: LockSeasonUsers :many
+SELECT id, banned_until FROM users
+WHERE id IN (SELECT user_id FROM season_ranks WHERE season_id = @season_id)
+ORDER BY id
+FOR UPDATE;
+
+-- name: ListSeasonRanks :many
+SELECT * FROM season_ranks WHERE season_id = @season_id ORDER BY user_id, category;
+
+-- name: CloseSeason :exec
+UPDATE seasons SET status = 'closed', closed_at = @now WHERE id = @id;

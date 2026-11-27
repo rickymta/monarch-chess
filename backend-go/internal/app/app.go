@@ -75,6 +75,8 @@ type App struct {
 	Abandon *game.AbandonWatcher
 	// Progression turns finished games into XP, rank points and rewards.
 	Progression *progression.Worker
+	// Seasons closes expired seasons and grants season rewards.
+	Seasons *progression.RolloverWorker
 
 	workers        []Worker
 	disableWorkers bool
@@ -135,6 +137,7 @@ func New(o Options) (*App, error) {
 
 	progDeps := progression.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log}
 	prog := progression.NewWorker(progDeps, 0)
+	seasons := progression.NewRolloverWorker(progDeps, 0)
 
 	handler := server.NewHandler(server.Deps{
 		Postgres:     server.PingFunc(o.Pool.Ping),
@@ -150,8 +153,8 @@ func New(o Options) (*App, error) {
 		Origins:      o.PublicOrigins,
 	})
 	return &App{
-		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog,
-		workers: []Worker{sweeper, abandon, prog}, disableWorkers: o.DisableWorkers,
+		Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, Game: gameSvc, Sweeper: sweeper, Abandon: abandon, Progression: prog, Seasons: seasons,
+		workers: []Worker{sweeper, abandon, prog, seasons}, disableWorkers: o.DisableWorkers,
 	}, nil
 }
 

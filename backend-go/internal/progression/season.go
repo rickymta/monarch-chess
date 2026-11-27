@@ -35,7 +35,7 @@ func CategoryProto(c string) monarchv1.RatingCategory {
 }
 
 // CurrentSeason returns the active season, creating the season of now when
-// none is active yet. q may be bound to a transaction.
+// none is active yet. It never fails just because the season of now is closed. q may be bound to a transaction.
 func CurrentSeason(ctx context.Context, q *store.Queries, now time.Time) (store.Season, error) {
 	s, err := q.GetActiveSeason(ctx)
 	if err == nil {
@@ -48,11 +48,24 @@ func CurrentSeason(ctx context.Context, q *store.Queries, now time.Time) (store.
 	if err := q.InsertActiveSeason(ctx, store.InsertActiveSeasonParams{ID: id, StartsAt: ts(start), EndsAt: ts(end)}); err != nil {
 		return store.Season{}, fmt.Errorf("create season: %w", err)
 	}
-	// Re-read: a concurrent creator may have won, and the id may already be closed.
-	if s, err = q.GetActiveSeason(ctx); err != nil {
+	// Re-read: a concurrent creator may have won (the insert is a no-op on any
+	// conflict, including seasons_one_active).
+	s, err = q.GetActiveSeason(ctx)
+	if err == nil {
+		return s, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return store.Season{}, fmt.Errorf("get active season: %w", err)
 	}
-	return s, nil
+	// The season of now exists but is closed and nothing is active (the
+	// rollover owns creating the next one). Serve the season of now anyway.
+	if s, err = q.GetSeason(ctx, id); err == nil {
+		return s, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return store.Season{}, fmt.Errorf("get season: %w", err)
+	}
+	return store.Season{ID: id, StartsAt: ts(start), EndsAt: ts(end), Status: "active"}, nil
 }
 
 // prevSeasonID returns the id of the month before seasonID ("YYYY-MM").
