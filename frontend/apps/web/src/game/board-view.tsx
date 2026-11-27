@@ -80,6 +80,11 @@ export function BoardView({ game, myColor, controllerProps, renderBar }: Props) 
       )}
       {renderBar(bottom)}
       <div className="flex items-center justify-end gap-2">
+        {boardMode.mode === "3d" && (
+          <span className="mr-auto text-xs text-muted-foreground">
+            Giữ chuột phải và kéo để xoay. Cuộn để thu phóng.
+          </span>
+        )}
         <BoardSwitch {...boardMode} />
         <Button variant="ghost" size="sm" onClick={flip}>
           Lật bàn

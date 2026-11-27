@@ -33,12 +33,16 @@ export default function Board3D(props: BoardViewProps) {
     const canvas = s.canvas;
     let down: (PointerSample & { id: number }) | undefined;
     const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) {
+        down = undefined;
+        return;
+      }
       down = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
     };
     const onUp = (e: PointerEvent) => {
       const d = down;
       down = undefined;
-      if (!d || d.id !== e.pointerId) return;
+      if (!d || d.id !== e.pointerId || e.button !== 0) return;
       if (!isClick(d, { x: e.clientX, y: e.clientY, t: e.timeStamp })) return;
       const sq = s.pick(e.clientX, e.clientY);
       const { interactive, onSquareClick } = latest.current;
@@ -64,6 +68,10 @@ export default function Board3D(props: BoardViewProps) {
       hoverAt = undefined;
       s.setHover(undefined);
     };
+    const onCancel = () => {
+      down = undefined;
+    };
+    canvas.addEventListener("pointercancel", onCancel);
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("pointermove", onMove);
@@ -77,6 +85,7 @@ export default function Board3D(props: BoardViewProps) {
     return () => {
       cancelAnimationFrame(hoverFrame);
       ro.disconnect();
+      canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointermove", onMove);

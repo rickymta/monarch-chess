@@ -12,6 +12,7 @@ import {
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
+  MOUSE,
   MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
@@ -65,8 +66,8 @@ const CAMERA = {
   fov: 40,
   distance: 16.5,
   polar: 0.8,
-  minPolar: 0.35,
-  maxPolar: 1.2,
+  minPolar: Math.PI / 2 - 1.49,
+  maxPolar: Math.PI / 2 - 0.28,
   minDistance: 10,
   maxDistance: 24,
   flipMs: 450,
@@ -326,6 +327,11 @@ export class BoardScene {
     this.scene.add(this.pieces.group);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
+    this.controls.mouseButtons = { LEFT: null, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
+    this.controls.rotateSpeed = 0.5;
+    this.controls.addEventListener("start", () => {
+      this.flip = undefined;
+    });
     this.controls.enablePan = false;
     this.controls.enableDamping = false;
     this.controls.minPolarAngle = CAMERA.minPolar;
