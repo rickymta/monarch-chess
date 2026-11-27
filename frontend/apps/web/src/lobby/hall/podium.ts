@@ -105,11 +105,14 @@ export function createPodium(zone: LobbyZone, quality: "low" | "high"): Podium {
         drop(f.rank);
         const spot = spots.find((s) => s.rank === f.rank);
         if (!spot) continue;
-        const character = createCharacter(f.look, { quality, role: "figure" });
+        const character = createCharacter(f.look, {
+          quality,
+          role: "figure",
+          // Out of step with its neighbours.
+          phase: Math.random() * 6,
+        });
         character.root.position.set(spot.x, spot.y, spot.z);
         character.root.rotation.y = spot.yaw;
-        // Out of step with its neighbours.
-        character.update(Math.random() * 6, 0);
         root.add(character.root);
         standing.set(f.rank, {
           figure: f,

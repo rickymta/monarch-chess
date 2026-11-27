@@ -106,10 +106,11 @@ it("makes figures with the figure role and quality given", () => {
   p.dispose();
 });
 
-it("has only the champion celebrate: cheer twice, then dance, then settle", () => {
+it("has only the champion celebrate: cheer twice, then dance, then settle", async () => {
   fakes.length = 0;
   const p = createPodium(zone, "high");
   p.setFigures([fig(1, "a"), fig(2, "b")]);
+  await Promise.all(fakes.map((f) => f.ready));
   const [champ, second] = fakes;
   const cheerAt: number[] = [];
   let t = 0;

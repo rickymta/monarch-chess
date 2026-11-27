@@ -58,6 +58,30 @@ export interface Prop {
   dispose(): void;
 }
 
+/** 8x8 light/dark checker, nearest-filtered, for chessboard tops and screens. Caller disposes. */
+export function checkerTexture(light: number, dark: number): DataTexture {
+  const data = new Uint8Array(8 * 8 * 4);
+  const l = new Color(light);
+  const d = new Color(dark);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const c = (x + y) % 2 === 0 ? l : d;
+      const i = (y * 8 + x) * 4;
+      const rgb = c.clone().convertLinearToSRGB();
+      data[i] = Math.round(rgb.r * 255);
+      data[i + 1] = Math.round(rgb.g * 255);
+      data[i + 2] = Math.round(rgb.b * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const t = new DataTexture(data, 8, 8, RGBAFormat);
+  t.colorSpace = SRGBColorSpace;
+  t.magFilter = NearestFilter;
+  t.minFilter = NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Tracks everything a prop creates so it can be freed together. */
 class Kit {
   readonly group = new Group();
@@ -121,25 +145,7 @@ class Kit {
 
   /** 8x8 light/dark checker, nearest-filtered, for chessboard tops and screens. */
   checker(light: number, dark: number): DataTexture {
-    const data = new Uint8Array(8 * 8 * 4);
-    const l = new Color(light);
-    const d = new Color(dark);
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) {
-        const c = (x + y) % 2 === 0 ? l : d;
-        const i = (y * 8 + x) * 4;
-        const rgb = c.clone().convertLinearToSRGB();
-        data[i] = Math.round(rgb.r * 255);
-        data[i + 1] = Math.round(rgb.g * 255);
-        data[i + 2] = Math.round(rgb.b * 255);
-        data[i + 3] = 255;
-      }
-    }
-    const t = new DataTexture(data, 8, 8, RGBAFormat);
-    t.colorSpace = SRGBColorSpace;
-    t.magFilter = NearestFilter;
-    t.minFilter = NearestFilter;
-    t.needsUpdate = true;
+    const t = checkerTexture(light, dark);
     this.texs.push(t);
     return t;
   }

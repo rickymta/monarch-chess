@@ -1,0 +1,401 @@
+import {
+  Color,
+  type Group,
+  type Material,
+  type Mesh,
+  MeshBasicMaterial,
+  type MeshStandardMaterial,
+  type Object3D,
+  type Texture,
+} from "three";
+import type { Obstacle } from "../hall/controls";
+import {
+  PAD_HEIGHT,
+  PODIUM_STEPS,
+  PODIUM_Z,
+  checkerTexture,
+  padToWorld,
+  padYaw,
+} from "../hall/props";
+import { doorSpot, type DoorSpot } from "../scenes/door";
+import type { LobbyZone, ZoneProp } from "../zones";
+import { type EnvAssets, type Placement, disposeInstances } from "./env-assets";
+import { createBoardTexture, createSignTexture } from "./signs";
+
+/**
+ * Everything standing on and around a zone's pad, derived from the zone's config only (centre,
+ * size, colour, `prop`, `scene`, title): the dais edging, the velvet carpet, the prop set, and for
+ * interior zones the gateway arch with its floating name sign and banners. `zoneDressing` is pure
+ * placement maths (items + blocking circles); `instantiateItems` turns items into scene objects.
+ */
+
+export type Quality = "low" | "high";
+
+/** Per-item look, for pieces that cannot share the library material. */
+export type Special =
+  | { kind: "sign"; title: string; color: number }
+  | { kind: "veil"; color: number; strength: number }
+  | { kind: "screen"; texture: "checker" | "board"; title: string };
+
+export interface DressItem {
+  piece: string;
+  /** World placement (y includes the pad height). */
+  at: Placement;
+  /** Colour multiplied into the piece's velvet / banner cloth (a clone shared by equal tints). */
+  tint?: number;
+  special?: Special;
+  /** Casts and receives shadows on `high`. */
+  shadow?: boolean;
+  /** Skipped on `low`. */
+  extra?: boolean;
+  /** Part of the zone's gateway (arch, sign, banners): hidden while the camera is near it. */
+  gate?: boolean;
+}
+
+export interface ZoneDressing {
+  items: DressItem[];
+  /** World-space circles the player cannot walk into. */
+  obstacles: Obstacle[];
+  /** Interior zones: the gateway at the zone's door. */
+  gate?: { door: DoorSpot; arch: Placement; sign: Placement };
+}
+
+/** The camera hides a gateway when closer than this (horizontally), so it never fills the view. */
+export const GATE_HIDE_DISTANCE = 6.5;
+
+export const ARCH = { width: 4.2, height: 4.6, depth: 0.6, opening: 2.6 } as const;
+export const SIGN_SCALE = 1.5;
+/** Mid-depth of `Kit_SignFrame` (z -0.04..0.07), the plane its back panel mirrors about. */
+const SIGN_MID_Z = 0.015;
+/** Centre of a pier relative to the arch centre, along the arch's width. */
+const PIER_X = (ARCH.width + ARCH.opening) / 4;
+const DAIS_EDGE = 0.3;
+
+const darken = (color: number, k: number) => new Color(color).multiplyScalar(k).getHex();
+
+/** A pad-local frame: local (x, z) with back at -z, mapped to world placements and obstacles. */
+function frame(zone: LobbyZone) {
+  const yaw0 = padYaw(zone);
+  const items: DressItem[] = [];
+  const obstacles: Obstacle[] = [];
+  const put = (
+    piece: string,
+    lx: number,
+    lz: number,
+    o: {
+      y?: number;
+      yaw?: number;
+      scale?: Placement["scale"];
+      tint?: number;
+      special?: Special;
+      shadow?: boolean;
+      extra?: boolean;
+    } = {},
+  ) => {
+    const w = padToWorld(zone, lx, lz);
+    items.push({
+      piece,
+      at: { x: w.x, y: PAD_HEIGHT + (o.y ?? 0), z: w.z, yaw: yaw0 + (o.yaw ?? 0), scale: o.scale },
+      tint: o.tint,
+      special: o.special,
+      shadow: o.shadow,
+      extra: o.extra,
+    });
+  };
+  const block = (lx: number, lz: number, r: number) =>
+    obstacles.push({ ...padToWorld(zone, lx, lz), r });
+  return { items, obstacles, put, block };
+}
+type Frame = ReturnType<typeof frame>;
+
+/** The pad's edging (edge and corner pieces) and the carpet inside it. */
+function dais(zone: LobbyZone, f: Frame) {
+  const [w, d] = zone.size;
+  const sides: { len: number; at: (t: number) => [number, number]; yaw: number }[] = [
+    { len: w - 2 * DAIS_EDGE, at: (t) => [t, -d / 2 + DAIS_EDGE / 2], yaw: Math.PI },
+    { len: w - 2 * DAIS_EDGE, at: (t) => [t, d / 2 - DAIS_EDGE / 2], yaw: 0 },
+    { len: d - 2 * DAIS_EDGE, at: (t) => [-w / 2 + DAIS_EDGE / 2, t], yaw: -Math.PI / 2 },
+    { len: d - 2 * DAIS_EDGE, at: (t) => [w / 2 - DAIS_EDGE / 2, t], yaw: Math.PI / 2 },
+  ];
+  for (const s of sides) {
+    const n = Math.max(1, Math.round(s.len));
+    const step = s.len / n;
+    for (let k = 0; k < n; k++) {
+      const [lx, lz] = s.at(-s.len / 2 + step * (k + 0.5));
+      f.put("Kit_DaisEdge", lx, lz, { yaw: s.yaw, scale: [step, 1, 1] });
+    }
+  }
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      f.put("Kit_DaisCorner", sx * (w / 2 - DAIS_EDGE / 2), sz * (d / 2 - DAIS_EDGE / 2));
+    }
+  }
+  f.put("Kit_Carpet", 0, 0, {
+    scale: [w - 2 * DAIS_EDGE - 0.2, 1, d - 2 * DAIS_EDGE - 0.2],
+    tint: darken(zone.color, 0.8),
+  });
+}
+
+const PROPS: Record<ZoneProp, (zone: LobbyZone, f: Frame) => void> = {
+  portals(_zone, f) {
+    const gates = [
+      { x: -2.8, color: 0x4cc9a0, strength: 1 },
+      { x: 0, color: 0x6b7078, strength: 0.25 },
+      { x: 2.8, color: 0xe0b44c, strength: 1 },
+    ];
+    const s = 1.15;
+    for (const g of gates) {
+      f.put("Kit_PortalGate", g.x, -2.2, {
+        scale: s,
+        special: { kind: "veil", color: g.color, strength: g.strength },
+      });
+      for (const side of [-1, 1]) f.block(g.x + side * 0.95 * s, -2.2, 0.3);
+    }
+    for (const x of [-4.35, 4.35]) {
+      f.put("Prop_CandleStick_Stand", x, -2.2, { scale: 0.95, extra: true });
+      f.block(x, -2.2, 0.25);
+    }
+  },
+  tables(_zone, f) {
+    const spots: [number, number][] = [
+      [-3, -1.6],
+      [3, -1.6],
+      [0, -2.8],
+    ];
+    spots.forEach(([x, z], i) => {
+      f.put("Kit_ChessTable", x, z);
+      f.block(x, z, 0.85);
+      for (const side of [-1, 1]) {
+        f.put("Prop_Chair_1", x + side * 0.98, z, { yaw: (side * Math.PI) / 2, extra: i !== 1 });
+        f.block(x + side * 0.98, z, 0.28);
+      }
+    });
+    for (const x of [-3.4, 3.4]) {
+      f.put("Prop_Bookcase_2", x, -2.95, { extra: true });
+      for (const o of [-0.5, 0.5]) f.block(x + o, -2.95, 0.4);
+    }
+  },
+  podium(zone, f) {
+    for (const s of PODIUM_STEPS) {
+      f.put(`Kit_PodiumStep${s.rank}`, s.x, PODIUM_Z, { shadow: true });
+      f.block(s.x, PODIUM_Z, 0.75);
+    }
+    f.put("Kit_ScreenFrame", 0, -3.05, {
+      scale: 0.55,
+      special: { kind: "screen", texture: "board", title: zone.title.toUpperCase() },
+    });
+    for (const sx of [-1, 1]) {
+      f.block(sx * 2.7, -3.05, 0.3);
+      f.put("Kit_Trophy", sx * 3.3, -1.8, { scale: 1.5 });
+      f.block(sx * 3.3, -1.8, 0.3);
+      f.put("Prop_Banner_2_Cloth", sx * 3.6, -3.0, { scale: 1.3, tint: 0xe0b44c });
+    }
+  },
+  screens(_zone, f) {
+    f.put("Kit_ScreenFrame", 0, -3.0, {
+      scale: 0.62,
+      special: { kind: "screen", texture: "checker", title: "" },
+    });
+    for (const sx of [-1, 1]) {
+      f.block(sx * 3.0, -3.0, 0.35);
+      const x = sx * 3.0;
+      f.put("Kit_DaisEdge", x, -1.3, { scale: [3, 2.2, 3.3] });
+      f.put("Prop_Bench", x, -0.4, { yaw: Math.PI, scale: 0.85, extra: true });
+      f.put("Prop_Bench", x, -1.3, { y: 0.22, yaw: Math.PI, scale: 0.85, extra: true });
+      for (const o of [-0.8, 0, 0.8]) f.block(x + o, -0.85, 0.6);
+    }
+  },
+  kiosk(_zone, f) {
+    f.put("Prop_Stall_Empty", -0.9, -2.45, { scale: 1.2 });
+    for (const x of [-1.7, -0.9, -0.1]) f.block(x, -2.45, 0.5);
+    f.put("Kit_Planter", -3.5, -1.3);
+    f.put("Prop_Chalice", -3.5, -1.3, { y: 0.7, scale: 2.2, extra: true });
+    f.block(-3.5, -1.3, 0.4);
+    f.put("Kit_Planter", 1.6, -2.7);
+    f.put("Prop_Vase_2", 1.6, -2.7, { y: 0.7, extra: true });
+    f.block(1.6, -2.7, 0.4);
+    f.put("Prop_Chest_Wood", 3.4, -3.0, { scale: 1.2, extra: true });
+    f.block(3.4, -3.0, 0.6);
+  },
+  wardrobe(_zone, f) {
+    for (const sx of [-1, 1]) {
+      f.put("Kit_Wardrobe", sx * 2.5, -2.0, { scale: 1.1 });
+      f.block(sx * 2.5, -2.0, 0.75);
+    }
+    f.put("Kit_Mirror", 0, -2.1, { scale: 1.2 });
+    f.block(0, -2.1, 0.6);
+    f.put("Prop_Dummy", 0, -1.2, { yaw: 0.3, extra: true });
+    f.block(0, -1.2, 0.4);
+    f.put("Prop_Plant_7_Big", -3.2, -1.0, { scale: 2, extra: true });
+    f.block(-3.2, -1.0, 0.45);
+  },
+};
+
+/** The gateway arch standing at `doorSpot`, facing the hall centre, with its pier obstacles. */
+export function gateway(zone: LobbyZone, door: DoorSpot = doorSpot(zone)) {
+  const arch: Placement = { x: door.x, z: door.z, yaw: door.yaw };
+  const sign: Placement = {
+    x: door.x,
+    y: ARCH.height + 0.35,
+    z: door.z,
+    yaw: door.yaw,
+    scale: SIGN_SCALE,
+  };
+  // The arch's width runs along its local x: (cos yaw, -sin yaw) in world space.
+  const rx = Math.cos(door.yaw);
+  const rz = -Math.sin(door.yaw);
+  const piers = [-1, 1].map((s) => ({
+    x: door.x + s * PIER_X * rx,
+    z: door.z + s * PIER_X * rz,
+    yaw: door.yaw,
+    side: s,
+  }));
+  const obstacles: Obstacle[] = piers.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
+  return { arch, sign, piers, obstacles };
+}
+
+export function zoneDressing(zone: LobbyZone, quality: Quality = "high"): ZoneDressing {
+  const f = frame(zone);
+  dais(zone, f);
+  PROPS[zone.prop](zone, f);
+  let gate: ZoneDressing["gate"];
+  if (zone.scene === "interior") {
+    const door = doorSpot(zone);
+    const g = gateway(zone, door);
+    f.items.push({ piece: "Kit_Arch", at: g.arch, gate: true });
+    f.items.push({
+      piece: "Kit_SignFrame",
+      gate: true,
+      at: g.sign,
+      special: { kind: "sign", title: zone.title, color: zone.color },
+    });
+    for (const p of g.piers) {
+      f.items.push({
+        piece: "Prop_Banner_1_Cloth",
+        at: { x: p.x, y: 0.8, z: p.z, yaw: p.yaw, scale: 1.1 },
+        tint: zone.color,
+        extra: true,
+        gate: true,
+      });
+    }
+    f.obstacles.push(...g.obstacles);
+    gate = { door, arch: g.arch, sign: g.sign };
+  }
+  const items = quality === "low" ? f.items.filter((i) => !i.extra) : f.items;
+  return { items, obstacles: f.obstacles, gate };
+}
+
+// ---- Instantiation ----------------------------------------------------------------------------
+
+/** Library materials a tint applies to. */
+const TINTABLE = new Set(["M_Velvet", "MP_Banner"]);
+
+/**
+ * Builds scene objects for `items`: plain items are batched into one InstancedMesh set per piece
+ * (and per tint / shadow flag); items with a `special` look are cloned one by one. Everything the
+ * result owns (cloned materials, canvas textures, instance buffers) is freed by `dispose`.
+ */
+export function instantiateItems(
+  assets: EnvAssets,
+  items: readonly DressItem[],
+  into: Group,
+): { dispose(): void } {
+  const disposers: (() => void)[] = [];
+  const tintClones = new Map<string, Material>();
+  const tintOf = (m: Material, tint: number): Material => {
+    const key = `${m.uuid}:${tint}`;
+    let c = tintClones.get(key);
+    if (!c) {
+      c = m.clone();
+      (c as MeshStandardMaterial).color
+        .copy((m as MeshStandardMaterial).color)
+        .multiply(new Color(tint));
+      tintClones.set(key, c);
+      disposers.push(() => c?.dispose());
+    }
+    return c;
+  };
+  const applyTint = (obj: Object3D, tint: number) =>
+    obj.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && !Array.isArray(m.material) && TINTABLE.has(m.material.name)) {
+        m.material = tintOf(m.material, tint);
+      }
+    });
+
+  const batches = new Map<
+    string,
+    { piece: string; tint?: number; shadow: boolean; at: Placement[] }
+  >();
+  for (const it of items) {
+    if (it.special) continue;
+    const key = `${it.piece}|${it.tint ?? ""}|${it.shadow ? 1 : 0}`;
+    let b = batches.get(key);
+    if (!b) batches.set(key, (b = { piece: it.piece, tint: it.tint, shadow: !!it.shadow, at: [] }));
+    b.at.push(it.at);
+  }
+  for (const b of batches.values()) {
+    const g = assets.instances(b.piece, b.at, { shadows: b.shadow });
+    if (b.tint !== undefined) applyTint(g, b.tint);
+    into.add(g);
+    disposers.push(() => disposeInstances(g));
+  }
+
+  for (const it of items) {
+    if (!it.special) continue;
+    const obj = assets.piece(it.piece);
+    const s = it.at.scale ?? 1;
+    const [sx, sy, sz] = typeof s === "number" ? [s, s, s] : s;
+    obj.position.set(it.at.x, it.at.y ?? 0, it.at.z);
+    obj.rotation.y = it.at.yaw ?? 0;
+    obj.scale.set(sx, sy, sz);
+    const sp = it.special;
+    let tex: { texture: Texture; dispose(): void } | undefined;
+    if (sp.kind === "sign") tex = createSignTexture(sp.title, sp.color);
+    else if (sp.kind === "screen") {
+      tex =
+        sp.texture === "board"
+          ? createBoardTexture(sp.title)
+          : (() => {
+              const t = checkerTexture(0x9cc4ec, 0x25456b);
+              return { texture: t as Texture, dispose: () => t.dispose() };
+            })();
+    }
+    const backs: Mesh[] = [];
+    obj.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || Array.isArray(m.material)) return;
+      if (sp.kind === "veil" && m.material.name === "M_Veil") {
+        const c = m.material.clone() as MeshStandardMaterial;
+        c.color.set(sp.color);
+        if (c.emissive) {
+          c.emissive.set(sp.color);
+          c.emissiveIntensity = (c.emissiveIntensity || 1) * sp.strength;
+        }
+        m.material = c;
+        disposers.push(() => c.dispose());
+      } else if (tex && m.material.name === "M_Screen") {
+        const c = new MeshBasicMaterial({
+          map: tex.texture,
+          toneMapped: false,
+          color: sp.kind === "screen" && sp.texture === "checker" ? 0x8a97a6 : 0xffffff,
+        });
+        m.material = c;
+        disposers.push(() => c.dispose());
+        // Signs hang free in the hall: the back reads too (same texture, turned to face away).
+        if (sp.kind === "sign") backs.push(m);
+      }
+      m.castShadow = !!it.shadow;
+    });
+    for (const m of backs) {
+      const b = m.clone();
+      b.rotation.y += Math.PI;
+      b.position.z = SIGN_MID_Z * 2 - m.position.z;
+      m.parent?.add(b);
+    }
+    if (tex) disposers.push(tex.dispose);
+    into.add(obj);
+    disposers.push(() => obj.removeFromParent());
+  }
+  return { dispose: () => disposers.splice(0).forEach((d) => d()) };
+}
