@@ -78,7 +78,9 @@ Thành công = mở hai trình duyệt, hai tài khoản, một người tạo p
 | `/cua-hang` | Cửa hàng | không bắt buộc (catalog công khai; nút Mua cần đăng nhập) |
 | `/bo-suu-tap` | Đồ đang có + chọn loadout | có |
 
-Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-nhap?next=<đường dẫn cũ>`; đăng nhập xong quay lại `next` (chỉ nhận đường dẫn nội bộ bắt đầu bằng `/`). Trạng thái đăng nhập = kết quả `GetMe` (lỗi `Unauthenticated` → coi là khách). Email chưa xác minh: hiện dải nhắc + nút gửi lại; builder kiểm tra backend có chặn chơi khi chưa xác minh không và hiển thị lỗi tương ứng.
+Ghi chú: `GetPublicProfile`, `ListCatalog`, `GetCurrentSeason` là RPC công khai (`backend-go/internal/auth/interceptor.go:26-28`) nên `/nguoi-choi/$id` có thể mở cho khách; MVP vẫn để cần đăng nhập cho gọn (mình chốt, đổi dễ).
+
+Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-nhap?next=<đường dẫn cũ>`; đăng nhập xong quay lại `next` (chỉ nhận đường dẫn nội bộ bắt đầu bằng `/`). Trạng thái đăng nhập = kết quả `GetMe` (lỗi `Unauthenticated` → coi là khách). Email chưa xác minh: hiện dải nhắc + nút gửi lại. Backend **chỉ chặn ván tính Elo**: `CreateRoom`/`JoinRoom` trả `PermissionDenied` (`MsgVerifyForRated`, `backend-go/internal/game/room.go:113,212`); ván casual vẫn chơi được. Sảnh khoá công tắc "Tính Elo" khi chưa xác minh, kèm lời nhắc.
 
 ### 6.2 Khung trang
 - Thanh trên: logo Monarch, liên kết Sảnh / Cửa hàng / Bộ sưu tập / Lịch sử, số điểm, level, avatar → menu (Hồ sơ, Đăng xuất). Trên điện thoại: thanh dưới gồm 4 biểu tượng (mình chốt).
@@ -86,6 +88,7 @@ Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-
 
 ### 6.3 Dữ liệu và realtime
 - **TanStack Query** giữ dữ liệu server; `GetMe` là query gốc (key cố định), các sự kiện đẩy về chỉ cập nhật cache hoặc invalidate.
+- **Đăng ký topic do server tự làm:** `CreateRoom`/`JoinRoom` gắn mọi kết nối của người chơi vào `game:{id}` (`backend-go/internal/game/room.go:161,255`); khi socket mới kết nối, server tự thêm topic ván đang chơi (`backend-go/internal/game/service.go:78-84`). Người tạo phòng đang chờ vẫn nhận `GameStarted`. Client không cần (và không được) gửi gì lên.
 - **Một WebSocket mỗi tab** trong `RealtimeProvider`, mở khi đã đăng nhập: `IssueTicket` → `new WebSocket(<origin ws/wss>/ws?ticket=…)`. Không bao giờ gửi khung nào lên. Reconnect với backoff (1s, 2s, 5s, tối đa ~15s) và vé mới mỗi lần. Đăng xuất → đóng.
 - Parse `ServerEvent` bằng `fromJson(ServerEventSchema, …)` của `@bufbuild/protobuf` (proto-JSON).
 - `Hello.server_time` và mọi `server_time` khác cập nhật **độ lệch đồng hồ** `offset = server_time − Date.now()` (lấy trung bình trượt hoặc giá trị gần nhất; mình chốt: giá trị gần nhất từ phản hồi có độ trễ thấp nhất trong vài lần gần đây — builder có thể đơn giản hoá).
@@ -94,6 +97,8 @@ Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-
   - `GameStarted`, `GameEnded`, `DrawOffered`, `DrawDeclined`: cập nhật cache hoặc refetch (refetch là an toàn mặc định).
   - `OpponentPresence`: state riêng của trang ván.
   - Hụt `seq` theo topic, hoặc vừa reconnect → refetch `GetGame` cho ván đang mở.
+- **Số liệu sau ván chỉ đến qua sự kiện:** `Game`/`ListMyGames` không lưu thay đổi Elo, điểm, XP. `GameEnded` mang `*_rating_delta`, `points_awarded`; `ProgressionUpdated` mang XP/level/rank/đồ. Cách làm (mình chốt): giữ các sự kiện này trong một kho tạm phía client theo `game_id` (bộ nhớ + `sessionStorage`); màn kết quả hiện nếu có, thiếu thì chỉ hiện kết quả + lý do. Lịch sử và xem lại không hiện Elo/điểm. Muốn luôn có → việc backend (§9.2).
+- Elo đối thủ: `UserSummary` không có rating → gọi `GetPublicProfile` cho đối thủ (cache theo user id), lấy rating theo `Game.category`.
 - `ProgressionUpdated` (game_id, XP, level up, rank delta, đồ được/mất) → hiện trong màn kết quả của ván đó và invalidate `GetMe`.
 - `PointsChanged` → cập nhật số điểm trong cache `GetMe` + toast.
 
@@ -113,6 +118,7 @@ Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-
 ### 6.6 Bàn 3D
 - `three` dùng trực tiếp (không react-three-fiber), **lazy-load** thành chunk riêng để ai chỉ dùng 2D không phải tải Three.js.
 - Bàn dựng bằng code từ 4 màu `theme.json` (64 ô + khung + viền) — repo không có model bàn 3D (mình chốt).
+- Bộ quân đang được thiết kế lại → mọi thông số lấy từ dữ liệu, không fix cứng: tên node theo `manifest.nodes`, kích thước chuẩn hoá theo bounding box của từng node (đặt chân đế lên mặt ô, co vào ~80% ô nếu quá rộng). Bàn 3D làm **sau** mốc chơi được 2D (§7).
 - Quân: `GLTFLoader` tải `model.glb` của bộ 3D theo màu; manifest ánh xạ mã quân → tên node gốc (`nodes`); clone node cho từng quân. Model ở thang đơn vị (chân đế rộng ~0,44, cao 0,47–0,8) → mỗi ô kích thước 1. Cache model theo bộ.
 - Camera nhìn chéo từ phía người chơi, cho xoay giới hạn (OrbitControls: khoá góc nghiêng, không cho lật xuống dưới bàn, zoom giới hạn). Ánh sáng ấm hợp tông cung đình.
 - Chọn ô bằng raycast; đánh dấu giống 2D (ô sáng, chấm, nước cuối, chiếu). Animation trượt quân ngắn (~150 ms) là điểm cộng.
@@ -129,6 +135,7 @@ Giải pháp tạm (mình chốt):
   - dev: phục vụ `/catalog-assets/<kind>/<id>/v<n>/…` thẳng từ `assets/`;
   - build: copy các tệp vào `dist/catalog-assets/…` và sinh `dist/catalog-assets/manifest.json` = `{ [id]: { kind, version, format, manifest } }` (đường dẫn đã đổi sang URL).
   - Không dùng tiền tố `/assets/` vì Vite build đã dùng `dist/assets/` và Caddy gắn cache immutable cho nó.
+- Đặt tất cả sau một lớp nhỏ `catalog/assets.ts` (`pieceImageUrl(setId, code)`, `pieceModel(setId)`, `boardTheme(boardId)`) để khi backend có API asset thì chỉ thay lớp này. Danh sách đồ không đổi lúc chạy (admin API không có lệnh tạo đồ, `proto/monarch/v1/admin_catalog.proto:10-12`) nên phản chiếu `catalog.json` lúc build là an toàn.
 - Web tải `manifest.json` một lần (query), từ `id` trong loadout suy ra URL.
 - `deploy/docker/proxy.Dockerfile` hiện chỉ copy `frontend/` → phải thêm copy `assets/` và `backend-go/db/assetseed/catalog.json` vào stage build frontend (sửa được, không thuộc vùng cấm). Dev compose đã mount cả repo nên không cần sửa.
 - Khi backend có API trả manifest (§9) thì bỏ plugin này.
@@ -141,9 +148,9 @@ Giải pháp tạm (mình chốt):
   - Kết thúc: hộp kết quả (thắng/thua/hòa + lý do tiếng Việt theo `Termination`, thay đổi Elo, điểm, XP/level up, rank mùa, đồ thưởng nếu có), nút "Về sảnh", "Xem lại".
   - Xem lại: thanh điều khiển đầu / lùi / tới / cuối, bấm nước trong biên bản để nhảy.
 - **Lịch sử:** danh sách phân trang (đối thủ, màu, thể thức, kết quả, lý do, ngày) → `/van/$id`.
-- **Hồ sơ:** avatar + tên (sửa được), email + trạng thái xác minh, điểm, level + thanh XP, Elo 3 thể thức, rank mùa 3 thể thức (bậc Tốt→Vua + phân hạng + điểm) kèm thời gian mùa (`GetCurrentSeason`), danh sách phiên đăng nhập (thu hồi), lịch sử điểm (`GetPointHistory`). Hồ sơ công khai: phần không riêng tư + số ván.
+- **Hồ sơ:** avatar + tên (sửa được; avatar là một trong `pawn knight bishop rook queen king`, `backend-go/internal/account/normalize.go:17`, repo không có ảnh avatar → vẽ bằng biểu tượng quân), email + trạng thái xác minh, điểm, level + thanh XP, Elo 3 thể thức, rank mùa 3 thể thức (bậc Tốt→Vua + phân hạng + điểm) kèm thời gian mùa (`GetCurrentSeason`), danh sách phiên đăng nhập (thu hồi), lịch sử điểm (`GetPointHistory`). Hồ sơ công khai: phần không riêng tư + số ván.
 - **Cửa hàng:** tab Quân 3D / Quân 2D / Bàn; thẻ có ảnh xem trước (2D: ảnh vua+hậu; bàn: ô màu; 3D: ảnh tĩnh render sẵn hoặc biểu tượng — mình chốt: biểu tượng chung, xem trước 3D sống chỉ khi bấm vào thẻ), giá, trạng thái Đã có / Chỉ nhận qua thưởng (`reward_only`) / Mua. Mua → hộp xác nhận → `Buy` → cập nhật điểm.
-- **Bộ sưu tập:** đồ đã có theo 3 nhóm, đánh dấu đang dùng, bấm để chọn → `SetLoadout`; khung xem trước bàn với loadout đang chọn (2D/3D).
+- **Bộ sưu tập:** đồ đã có lấy từ `ListCatalog` (trường `owned` có khi đã đăng nhập, `backend-go/internal/shop/service.go:62,75`; `GetMe` không có danh sách đồ) , theo 3 nhóm, đánh dấu đang dùng, bấm để chọn → `SetLoadout`; khung xem trước bàn với loadout đang chọn (2D/3D).
 
 ### 6.10 Cấu trúc code (mình chốt, builder chỉnh được)
 ```
@@ -181,4 +188,10 @@ Thư viện thêm: `chess.js`, `three` (+ `@types/three`), các gói đã có �
 
 ## 9. Việc cần backend (không tự làm — báo chủ dự án / phiên giai đoạn 3)
 1. **Asset cho client:** `CatalogItem` (hoặc một RPC mới) trả `version`, `format` và manifest/URL; và một nơi phục vụ tệp asset (route tĩnh ở api hoặc Caddy). Khi có thì bỏ plugin Vite ở §6.8.
-2. (Ghi thêm trong lúc làm nếu phát hiện.)
+2. **Lưu số liệu sau ván:** `Game` (hoặc `ListMyGames`) trả thay đổi Elo, điểm, XP của ván đã xong, để màn kết quả sau khi tải lại trang và lịch sử luôn hiện được. Thêm rating vào `UserSummary` trong `Game` (hoặc rating tại thời điểm ván) để khỏi gọi `GetPublicProfile` cho đối thủ.
+3. (Ghi thêm trong lúc làm nếu phát hiện.)
+
+## 10. Câu hỏi còn mở cho chủ dự án
+1. Duyệt các quyết định "(mình chốt)", nhất là plugin asset tạm (§6.8) và việc sửa `deploy/docker/proxy.Dockerfile`.
+2. Bàn 3D làm ngay với bộ GLB hiện tại (đã tính chuẩn hoá theo manifest), hay chờ bộ quân thiết kế lại xong? Mặc định nếu không ai trả lời: làm ngay, sau mốc 2D.
+3. Màn kết quả "có thì hiện, thiếu thì thôi" cho Elo/điểm/XP (§6.3) có chấp nhận được không, hay cần backend lưu lại (§9.2)?
