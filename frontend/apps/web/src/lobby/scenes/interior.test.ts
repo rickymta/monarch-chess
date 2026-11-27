@@ -88,11 +88,14 @@ describe("buildInterior", () => {
     room.dispose();
   });
 
-  it("builds the NPC at full detail, and the player at the scene's quality", () => {
+  it("builds the NPC at full detail on high, LOD1 on low, and the player at the scene's quality", () => {
     const zone = ZONES[0] as LobbyZone;
+    buildInterior(zone, DEFAULT_LOOK, "high").dispose();
+    expect(fakes[0]?.opts).toMatchObject({ role: "npc", lod: 0, quality: "high" });
+    fakes.length = 0;
     const room = buildInterior(zone, DEFAULT_LOOK, "low");
     const [npc, player] = fakes;
-    expect(npc?.opts).toMatchObject({ role: "npc", lod: 0, quality: "low" });
+    expect(npc?.opts).toMatchObject({ role: "npc", lod: 1, quality: "low" });
     expect(player?.opts).toMatchObject({ quality: "low" });
     expect(player?.look).toBe(DEFAULT_LOOK);
     room.setLook({ ...DEFAULT_LOOK, body: "nu" });
