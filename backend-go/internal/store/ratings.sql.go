@@ -133,6 +133,22 @@ func (q *Queries) LockRating(ctx context.Context, arg LockRatingParams) (Rating,
 	return i, err
 }
 
+const resetRating = `-- name: ResetRating :exec
+UPDATE ratings SET rating = 1200, games = 0, updated_at = $1
+WHERE user_id = $2 AND category = $3
+`
+
+type ResetRatingParams struct {
+	Now      pgtype.Timestamptz
+	UserID   pgtype.UUID
+	Category string
+}
+
+func (q *Queries) ResetRating(ctx context.Context, arg ResetRatingParams) error {
+	_, err := q.db.Exec(ctx, resetRating, arg.Now, arg.UserID, arg.Category)
+	return err
+}
+
 const updateRating = `-- name: UpdateRating :exec
 UPDATE ratings SET rating = $1, games = games + 1, updated_at = $2
 WHERE user_id = $3 AND category = $4

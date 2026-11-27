@@ -22,3 +22,7 @@ VALUES (@game_id, @user_id, @category, @rating_before, @rating_after, @delta, @n
 SELECT count(*) FROM rating_changes rc JOIN games g ON g.id = rc.game_id
 WHERE rc.user_id = @user_id AND rc.category = @category AND rc.created_at >= @since
   AND (g.white_id = @opponent_id OR g.black_id = @opponent_id);
+
+-- name: ResetRating :exec
+UPDATE ratings SET rating = 1200, games = 0, updated_at = @now
+WHERE user_id = @user_id AND category = @category;

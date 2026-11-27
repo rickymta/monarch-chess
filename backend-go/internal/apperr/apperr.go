@@ -58,6 +58,12 @@ const (
 
 	MsgForbidden = "Bạn không có quyền thực hiện thao tác này."
 
+	MsgCannotActOnSelf = "Bạn không thể thao tác với tài khoản của chính mình."
+	MsgBanUntilPast    = "Thời hạn khoá phải ở tương lai."
+	MsgNotBanned       = "Người này không bị khoá."
+	MsgBalanceNegative = "Số dư không đủ để trừ."
+	MsgLastAdmin       = "Không thể hạ vai trò của admin cuối cùng."
+
 	MsgMaintenance = "Hệ thống đang bảo trì, tạm thời chưa thể bắt đầu ván mới."
 
 	// MsgSeasonStartedFmt announces a new season; the argument is the season id.

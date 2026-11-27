@@ -198,16 +198,17 @@ func (q *Queries) SetUserPassword(ctx context.Context, arg SetUserPasswordParams
 }
 
 const setUserRole = `-- name: SetUserRole :exec
-UPDATE users SET role = $1, updated_at = now() WHERE id = $2
+UPDATE users SET role = $1, updated_at = $2 WHERE id = $3
 `
 
 type SetUserRoleParams struct {
 	Role string
+	Now  pgtype.Timestamptz
 	ID   pgtype.UUID
 }
 
 func (q *Queries) SetUserRole(ctx context.Context, arg SetUserRoleParams) error {
-	_, err := q.db.Exec(ctx, setUserRole, arg.Role, arg.ID)
+	_, err := q.db.Exec(ctx, setUserRole, arg.Role, arg.Now, arg.ID)
 	return err
 }
 
