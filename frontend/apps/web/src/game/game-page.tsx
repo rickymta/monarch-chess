@@ -12,6 +12,7 @@ import { usePostGame } from "@/realtime/post-game-store";
 import { BoardView } from "./board-view";
 import { displayClock } from "./clock";
 import { GameActions, WaitingPanel } from "./game-actions";
+import { GameChat } from "./game-chat";
 import { terminationLabel } from "./labels";
 import { MoveList } from "./move-list";
 import { myColorIn } from "./permissions";
@@ -150,6 +151,7 @@ export function GamePage({ id }: { id: string }) {
             <MoveList moves={game.moves} current={ply} onSelect={over ? setReplayPly : undefined} />
           )}
         </Card>
+        <GameChat game={game} spectator={spectator} />
         {over ? (
           <div className="space-y-3">
             <ReplayControls ply={ply} total={total} onChange={setReplayPly} />

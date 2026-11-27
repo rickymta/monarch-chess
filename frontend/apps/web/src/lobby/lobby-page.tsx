@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useMe } from "@/lib/auth";
 import { useMaintenance } from "@/system/system-status";
+import { LobbyChat } from "./chat/lobby-chat";
 import { ZonePanelFrame } from "./zone-panel-frame";
 import { LOBBY_ZONES, validateLobbySearch, type ZoneId } from "./zones";
 import { loadHall } from "./hall-loader";
@@ -162,6 +163,7 @@ export function LobbyPage() {
           </Suspense>
         </HallBoundary>
       )}
+      <LobbyChat />
     </div>
   );
 }

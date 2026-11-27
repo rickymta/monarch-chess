@@ -1,0 +1,18 @@
+/* Bottom left, clear of the zone panel/drawer on the right. */
+.lobby-chat {
+  position: fixed;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 20;
+  width: min(20rem, calc(100vw - 1.5rem));
+  --chat-list-height: 12rem;
+}
+/* Collapsed it is just a small tab. */
+.lobby-chat:has(.chat-panel__toggle[aria-expanded="false"]) {
+  width: auto;
+}
+@media (max-width: 40rem) {
+  .lobby-chat {
+    --chat-list-height: 9rem;
+  }
+}

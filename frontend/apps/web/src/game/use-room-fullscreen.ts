@@ -16,10 +16,11 @@ export function useRoomFullscreen() {
     if (!expanded) return;
     function keyDown(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      // The visible dialog or loadout picker owns the first Escape.
+      // The visible dialog or loadout picker owns the first Escape (a plain disclosure such as
+      // the chat's collapse button, marked `data-escape-passthrough`, does not).
       if (
         document.querySelector(
-          '.room-expanded [role="dialog"], .room-expanded [aria-expanded="true"]',
+          '.room-expanded [role="dialog"], .room-expanded [aria-expanded="true"]:not([data-escape-passthrough])',
         )
       )
         return;
