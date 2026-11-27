@@ -42,6 +42,7 @@ const (
 
 	MsgOutboxNotFound  = "Không tìm thấy dòng outbox."
 	MsgOutboxProcessed = "Dòng này đã được xử lý."
+	MsgOutboxNotFailed = "Dòng này chưa lỗi, worker vẫn đang thử lại."
 
 	MsgUnlimitedCasual = "Ván không giới hạn thời gian luôn là ván thường."
 	MsgBadTimeControl  = "Thể thức thời gian không hợp lệ."
