@@ -24,16 +24,32 @@ type Controller struct {
 	log   *slog.Logger
 }
 
-// NewController returns a Controller. now is reserved for callers that need a
-// deterministic clock; timestamps are written by the settings store.
-func NewController(store *settings.Store, bus *realtime.Bus, now func() time.Time) *Controller {
-	return &Controller{store: store, bus: bus, now: now, log: slog.Default()}
+// NewController returns a Controller logging to log (nil means slog.Default).
+// now is reserved for callers that need a deterministic clock; timestamps are
+// written by the settings store.
+func NewController(store *settings.Store, bus *realtime.Bus, now func() time.Time, log *slog.Logger) *Controller {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Controller{store: store, bus: bus, now: now, log: log}
 }
 
+// Invalidate drops the settings cache; call it after writing settings outside
+// the controller.
+func (c *Controller) Invalidate() { c.store.Invalidate() }
+
 // SetMaintenance turns maintenance mode on or off with a message (<= 500
-// chars), then announces the new state. by is the acting user (uuid.Nil for
-// the CLI).
+// chars), then announces the new state. An empty message while turning
+// maintenance off keeps the previous message. by is the acting user (uuid.Nil
+// for the CLI).
 func (c *Controller) SetMaintenance(ctx context.Context, enabled bool, message string, by uuid.UUID) error {
+	if !enabled && message == "" {
+		snap, err := c.store.Get(ctx)
+		if err != nil {
+			return err
+		}
+		message = snap.MaintenanceMessage
+	}
 	raw, err := json.Marshal(struct {
 		Enabled bool   `json:"enabled"`
 		Message string `json:"message"`

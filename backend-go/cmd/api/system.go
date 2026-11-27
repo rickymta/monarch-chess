@@ -92,7 +92,7 @@ func systemCmd(args []string, stdout io.Writer) error {
 	slog.SetDefault(logger)
 	now := func() time.Time { return time.Now().UTC() }
 	st := settings.NewStore(store.New(pool), 0, logger).WithClock(now)
-	ctl := system.NewController(st, realtime.NewBus(rdb), now)
+	ctl := system.NewController(st, realtime.NewBus(rdb), now, logger)
 
 	switch act.kind {
 	case "maintenance":

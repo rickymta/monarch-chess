@@ -68,6 +68,9 @@ const (
 	MsgBalanceNegative = "Số dư không đủ để trừ."
 	MsgLastAdmin       = "Không thể hạ vai trò của admin cuối cùng."
 
+	// MsgSettingInvalidFmt rejects a settings update; the argument is the key.
+	MsgSettingInvalidFmt = "Cài đặt %q không hợp lệ."
+
 	MsgMaintenance = "Hệ thống đang bảo trì, tạm thời chưa thể bắt đầu ván mới."
 
 	// MsgSeasonStartedFmt announces a new season; the argument is the season id.
