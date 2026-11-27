@@ -29,7 +29,8 @@ const PROFILES: Record<string, Profile> = {
   mobile: { width: 390, height: 844, dpr: 3, mobile: true, cpuThrottle: 4 },
 };
 
-const COUNTER = `(() => {
+const counter = (extraReady: string) => `(() => {
+  performance.setResourceTimingBufferSize(10000);
   const st = (window.__perf = { draws: 0, tris: 0, ticks: [], firstHallFrame: null });
   const tri = (mode, count) => (mode === 4 ? count / 3 : mode === 5 || mode === 6 ? Math.max(0, count - 2) : 0);
   for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
@@ -46,7 +47,7 @@ const COUNTER = `(() => {
   }
   const rec = (ts) => {
     st.ticks.push([ts, st.draws, st.tris]);
-    if (st.firstHallFrame === null && st.draws > 0 && document.querySelector('canvas[role="application"]')) st.firstHallFrame = ts;
+    if (st.firstHallFrame === null && st.draws > 0 && document.querySelector('canvas[role="application"]') && !document.querySelector('.lobby-hall__loading') && (${extraReady})) st.firstHallFrame = ts;
     st.draws = 0; st.tris = 0;
     requestAnimationFrame(rec);
   };
@@ -113,6 +114,7 @@ async function runOnce(
   name: string,
   creds: Creds,
   gpu: "metal" | "swiftshader",
+  opts: { path: string; walk: boolean },
 ) {
   const p = PROFILES[name]!;
   const dir = mkdtempSync(join(tmpdir(), "perf-"));
@@ -135,19 +137,14 @@ async function runOnce(
     });
     await page.send("Network.enable");
     await page.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: COUNTER });
-    await page.goto(`${base}/`);
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: counter(
+        opts.path.includes("khu=") ? "document.querySelector('.lobby-interior__name')" : "true",
+      ),
+    });
+    await page.goto(`${base}${opts.path}`);
     await page.waitFor(`window.__perf && window.__perf.firstHallFrame !== null`, 90000);
-    const sawModels = await page
-      .waitFor(
-        `performance.getEntriesByType('resource').some(e => /\\/models\\/characters\\/anims\\.glb/.test(e.name))`,
-        8000,
-      )
-      .then(
-        () => true,
-        () => false,
-      );
-    await sleep(sawModels ? 1500 : 500);
+    await sleep(3000);
     await sleep(2000);
 
     const now = () => page.evaluate<number>("performance.now()");
@@ -164,14 +161,17 @@ async function runOnce(
     );
     await page.key("keyDown", "KeyW", "w", 87);
     const walk0 = await now();
-    await sleep(10000);
+    await sleep(opts.walk ? 10000 : 1000);
     const walk1 = await now();
     await page.key("keyUp", "KeyW", "w", 87);
 
     const ticks = await page.evaluate<Tick[]>("window.__perf.ticks");
     const hallFrame = await page.evaluate<number>("window.__perf.firstHallFrame");
     const res = await page.evaluate<{ name: string; end: number; transfer: number; enc: number }[]>(
-      `performance.getEntriesByType('resource').filter(e => e.name.includes('/models/characters/')).map(e => ({ name: e.name, end: e.responseEnd, transfer: e.transferSize, enc: e.encodedBodySize }))`,
+      `performance.getEntriesByType('resource').filter(e => /\\/models\\/(characters|env)\\/[^?]*\\.(glb|hdr|json)/.test(e.name)).map(e => ({ name: e.name, end: e.responseEnd, transfer: e.transferSize, enc: e.encodedBodySize }))`,
+    );
+    const pageTotal = await page.evaluate<number>(
+      "performance.getEntriesByType('resource').reduce((a, e) => a + e.transferSize, 0) + (performance.getEntriesByType('navigation')[0]?.transferSize ?? 0)",
     );
     const modelsEnd = res.length ? Math.max(...res.map((r) => r.end)) : 0;
     const charFrame = ticks.find((t) => t[0] >= modelsEnd && t[1] > 0)?.[0] ?? hallFrame;
@@ -192,10 +192,18 @@ async function runOnce(
       firstHallFrameMs: hallFrame,
       charReadyMs: res.length ? charFrame : hallFrame,
       modelsFiles: res.map((r) => ({
-        file: r.name.split("/models/characters/")[1],
+        file: r.name.split("/models/")[1],
         transfer: r.transfer,
         encoded: r.enc,
       })),
+      charactersKB:
+        res
+          .filter((r) => r.name.includes("/models/characters/"))
+          .reduce((a, r) => a + r.transfer, 0) / 1024,
+      envKB:
+        res.filter((r) => r.name.includes("/models/env/")).reduce((a, r) => a + r.transfer, 0) /
+        1024,
+      pageTotalKB: pageTotal / 1024,
       modelsTransferBytes: res.reduce((a, r) => a + r.transfer, 0),
       modelsEncodedBytes: res.reduce((a, r) => a + r.enc, 0),
       idle: phaseStats(ticks, idle0, idle1),
@@ -209,7 +217,6 @@ async function runOnce(
 }
 
 const f1 = (x: number) => (Number.isFinite(x) ? x.toFixed(1) : "-");
-const kb = (x: number) => (x / 1024).toFixed(0);
 
 type Run = Awaited<ReturnType<typeof runOnce>>;
 type Summary = ReturnType<typeof summarise>;
@@ -222,6 +229,9 @@ function summarise(runs: Run[]) {
     firstHallFrameMs: m((r) => r.firstHallFrameMs),
     modelsEncodedKB: m((r) => r.modelsEncodedBytes) / 1024,
     modelsTransferKB: m((r) => r.modelsTransferBytes) / 1024,
+    charactersKB: m((r) => r.charactersKB),
+    envKB: m((r) => r.envKB),
+    pageTotalKB: m((r) => r.pageTotalKB),
     idleFps: m((r) => r.idle.fps),
     idleRenderedFps: m((r) => r.idle.renderedFps),
     idleP95: m((r) => r.idle.frameP95Ms),
@@ -246,9 +256,10 @@ function table(files: string[]) {
     console.log(`|---|${data.map(() => "---").join("|")}|`);
     const rows: [string, (s: Summary) => string][] = [
       ["character ready (ms from nav start)", (s) => f1(s.charReadyMs)],
-      ["first hall frame (ms)", (s) => f1(s.firstHallFrameMs)],
-      ["/models/characters encoded bytes (KB)", (s) => kb(s.modelsEncodedKB * 1024)],
-      ["/models/characters transfer bytes (KB)", (s) => kb(s.modelsTransferKB * 1024)],
+      ["first drawn frame, env ready (ms)", (s) => f1(s.firstHallFrameMs)],
+      ["/models/characters KB (transfer)", (s) => f1(s.charactersKB)],
+      ["/models/env KB (transfer)", (s) => f1(s.envKB)],
+      ["page total transfer KB (incl. dev modules)", (s) => f1(s.pageTotalKB)],
       ["FPS idle (rAF)", (s) => f1(s.idleFps)],
       ["rendered frames/s idle", (s) => f1(s.idleRenderedFps)],
       ["p95 frame ms idle", (s) => f1(s.idleP95)],
@@ -282,6 +293,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const runs = Number(arg(a, "--runs") ?? 2);
     const port = Number(arg(a, "--port") ?? 9444);
     const gpu = (arg(a, "--gpu") ?? "metal") as "metal" | "swiftshader";
+    const path = arg(a, "--path") ?? "/";
     const profiles = (arg(a, "--profiles") ?? "desktop,mobile").split(",");
     const creds = existsSync(credsPath)
       ? { ...JSON.parse(readFileSync(credsPath, "utf8")), created: true }
@@ -307,7 +319,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const rs = [];
       for (let i = 0; i < runs; i++) {
         console.error(`[${label}] ${name} run ${i + 1}/${runs}`);
-        rs.push(await runOnce(base, port, name, creds, gpu));
+        rs.push(
+          await runOnce(base, port, name, creds, gpu, { path, walk: !a.includes("--no-walk") }),
+        );
       }
       result.profiles[name] = { runs: rs, summary: summarise(rs) };
     }
