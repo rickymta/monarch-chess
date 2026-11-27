@@ -18,6 +18,9 @@ import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 export const LEADERBOARD_PAGE_SIZE = 50;
+/** Only the top 100 are ranked. */
+export const LEADERBOARD_MAX = 100;
+const LAST_PAGE = Math.ceil(LEADERBOARD_MAX / LEADERBOARD_PAGE_SIZE);
 
 export type LeaderboardSearch = {
   loai?: "elo" | "mua";
@@ -50,7 +53,7 @@ export function validateLeaderboardSearch(s: Record<string, unknown>): Leaderboa
   const control = CONTROLS.find((c) => c === s.the_thuc);
   if (control && control !== "blitz") out.the_thuc = control;
   const page = Number(s.trang);
-  if (Number.isInteger(page) && page > 1) out.trang = page;
+  if (Number.isInteger(page) && page > 1) out.trang = Math.min(page, LAST_PAGE);
   return out;
 }
 
@@ -104,8 +107,8 @@ export function LeaderboardPage({
     page: { page, pageSize: LEADERBOARD_PAGE_SIZE },
   });
   const entries = q.data?.entries ?? [];
-  // Only the top 100 are ranked, whatever the server counts.
-  const total = Math.min(q.data?.page?.total ?? 0, 100);
+  // Whatever the server counts, only the top 100 are ranked.
+  const total = Math.min(q.data?.page?.total ?? 0, LEADERBOARD_MAX);
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-xl text-primary">Bảng xếp hạng</h1>

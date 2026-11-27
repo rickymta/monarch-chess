@@ -2,7 +2,7 @@ import { useMutation, useTransport } from "@connectrpc/connect-query";
 import { AuthService } from "@monarch/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Crown, History, Home, Store, Trophy, User } from "lucide-react";
+import { BookOpen, Crown, Eye, History, Home, Store, Trophy, User } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useToast } from "@/components/toast";
 import { VerifyBanner } from "@/components/verify-banner";
@@ -17,12 +17,13 @@ import { cn } from "@/lib/utils";
 
 const links = [
   { to: "/", label: "Sảnh", icon: Home },
+  { to: "/xem", label: "Xem live", icon: Eye },
   { to: "/bang-xep-hang", label: "Xếp hạng", icon: Trophy },
   { to: "/cua-hang", label: "Cửa hàng", icon: Store },
   { to: "/bo-suu-tap", label: "Bộ sưu tập", icon: BookOpen },
   { to: "/lich-su", label: "Lịch sử", icon: History },
 ] as const;
-// "Bộ sưu tập" lives in the avatar menu on phones to keep the bottom bar to four items.
+// "Bộ sưu tập" lives in the avatar menu on phones to keep the bottom bar to five items.
 const tabLinks = links.filter((l) => l.to !== "/bo-suu-tap");
 
 function AvatarMenu({ name }: { name: string }) {

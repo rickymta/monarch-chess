@@ -167,3 +167,17 @@ it("guest can open public profile", async () => {
   expect(await screen.findByRole("heading", { name: "Lan" })).toBeInTheDocument();
   expect(router.state.location.pathname).toBe("/nguoi-choi/u9");
 });
+
+it("clamps an out-of-range page to the last of the top 100", async () => {
+  const getLeaderboard = vi.fn(() => ({
+    entries,
+    page: create(PageInfoSchema, { total: 100 }),
+  }));
+  renderApp("/bang-xep-hang?trang=5", transport({ getLeaderboard }));
+  await screen.findByText("Lan");
+  expect(getLeaderboard).toHaveBeenCalledWith(
+    expect.objectContaining({ page: expect.objectContaining({ page: 2, pageSize: 50 }) }),
+    expect.anything(),
+  );
+  expect(screen.getByText("Trang 2/2")).toBeInTheDocument();
+});

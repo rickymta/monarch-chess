@@ -26,6 +26,7 @@ import { HistoryPage } from "@/pages/history";
 import { LobbyPage } from "@/pages/lobby";
 import { ProfilePage } from "@/pages/profile";
 import { PublicProfilePage } from "@/pages/public-profile";
+import { LivePage } from "@/pages/live";
 import { LeaderboardPage, validateLeaderboardSearch } from "@/pages/leaderboard";
 import { CollectionPage } from "@/pages/collection";
 import { ShopPage } from "@/pages/shop";
@@ -115,6 +116,7 @@ const routeTree = rootRoute.addChildren([
     route(layoutRoute, "/cua-hang", ShopPage),
     // Anyone may watch a game; seated players are recognised by `GetMe`, not by a guard.
     route(layoutRoute, "/van/$id", GameRoute),
+    route(layoutRoute, "/xem", LivePage),
     leaderboardRoute,
     route(layoutRoute, "/nguoi-choi/$id", PublicProfileRoute),
     authedRoute.addChildren([

@@ -56,7 +56,7 @@ export function GamePage({ id }: { id: string }) {
             ? errorMessage(error)
             : "Không tìm thấy ván này. Ván có thể chưa bắt đầu hoặc không tồn tại."}
         </p>
-        <Link to="/" className="text-primary">
+        <Link to="/xem" className="text-primary">
           Xem các ván đang diễn ra
         </Link>
       </Card>

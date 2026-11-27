@@ -528,7 +528,7 @@ it("guest opening a waiting game sees not found", async () => {
   ).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Xem các ván đang diễn ra" })).toHaveAttribute(
     "href",
-    "/",
+    "/xem",
   );
   expect(router.state.location.pathname).toBe("/van/g1");
 });
