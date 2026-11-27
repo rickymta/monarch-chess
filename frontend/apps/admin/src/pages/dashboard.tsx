@@ -25,6 +25,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/format";
 import { useAdminStats } from "@/realtime/use-admin-stats";
+import { OperationsOverview } from "./operations-overview";
 
 const RANGES = [7, 30, 90] as const;
 const DAY_MS = 24 * 3600 * 1000;
@@ -253,6 +254,7 @@ export function DashboardPage() {
           error={statsMsg}
         />
       </div>
+      <OperationsOverview admin={hasRole(role, Role.ADMIN)} />
       <div className="grid gap-4 lg:grid-cols-2">
         <BarCard title="Đăng ký mới mỗi ngày" label="Đăng ký" query={signups} />
         <BarCard title="Ván mỗi ngày" label="Ván" query={games} />
