@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 import { MatchmakingCard } from "@/matchmaking/matchmaking-card";
 import { useMaintenance } from "@/system/system-status";
 
+import { LobbyHall } from "./lobby-hall";
+
 type Choice = { initialSeconds: number; incrementSeconds: number; label: string };
 
 const COLORS = [
@@ -202,7 +204,13 @@ export function LobbyPage() {
           Đang bảo trì, tạm thời chưa thể bắt đầu ván mới.
         </p>
       ) : null}
-      <MatchmakingCard />
+      <section className="lobby-gallery" aria-labelledby="lobby-title">
+        <div className="lobby-intro">
+          <h1 id="lobby-title">Đại sảnh Monarch</h1>
+          <MatchmakingCard />
+        </div>
+        <LobbyHall pieceSet={me?.loadout?.pieces3d} />
+      </section>
       <div className="grid gap-4 md:grid-cols-2">
         <CreateRoomCard />
         <JoinCard />
