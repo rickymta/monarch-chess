@@ -7,7 +7,9 @@ import { useCallback } from "react";
 import { isUnauthenticated } from "./session";
 
 export function useMe() {
-  const query = useQuery(AccountService.method.getMe, {}, { retry: false });
+  // retryOnMount: false — a failed getMe is refetched by invalidation, not by every new
+  // observer (a page re-mounting its player bars would otherwise refetch without end).
+  const query = useQuery(AccountService.method.getMe, {}, { retry: false, retryOnMount: false });
   const isGuest = isUnauthenticated(query.error);
   // React Query keeps the last data after an error: an expired session must not look signed in.
   return { me: isGuest ? undefined : query.data?.me, isLoading: query.isLoading, isGuest };

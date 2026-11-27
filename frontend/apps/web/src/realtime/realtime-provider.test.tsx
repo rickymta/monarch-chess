@@ -1,10 +1,9 @@
 import { create, toJson } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs } from "@bufbuild/protobuf/wkt";
-import { createRouterTransport } from "@connectrpc/connect";
+import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { createQueryOptions, TransportProvider } from "@connectrpc/connect-query";
 import {
   AccountService,
-  AnnouncementSchema,
   ClockSchema,
   GameSchema,
   GameService,
@@ -22,13 +21,21 @@ import {
   Color,
   GameEndedSchema,
   OpponentPresenceSchema,
+  QueueStatusSchema,
+  type ServerEvent,
   RewardGrantedSchema,
   RewardRevokedSchema,
   ShopService,
 } from "@monarch/api";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
-import { RealtimeProvider, useOpponentPresence } from "./realtime-provider";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  RealtimeProvider,
+  useConnectionId,
+  useGuestRealtime,
+  useOpponentPresence,
+  useServerEvent,
+} from "./realtime-provider";
 import { recordServerTime, serverNow } from "./clock-offset";
 import { postGameStore } from "./post-game-store";
 import { renderApp } from "@/test/render";
@@ -110,7 +117,10 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   postGameStore.reset();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("connects with an encoded ticket and applies a MoveMade frame to the cached game", async () => {
   const { transport, queryClient } = setup();
@@ -157,22 +167,11 @@ it("RF2 refetches getGame when a topic sequence has a gap", async () => {
   expect(ws.send).not.toHaveBeenCalled();
 });
 
-it("drops garbage frames, accepts unknown fields and shows announcements", async () => {
+it("drops garbage frames and accepts unknown fields", async () => {
   setup();
   const ws = await connect();
   act(() => ws.onmessage?.({ data: "not json" }));
   act(() => ws.onmessage?.({ data: JSON.stringify({ topic: "x", seq: "1", mystery: 1 }) }));
-  ws.emit(
-    create(ServerEventSchema, {
-      topic: "broadcast",
-      seq: 1n,
-      payload: {
-        case: "announcement",
-        value: create(AnnouncementSchema, { message: "Bảo trì lúc 2h" }),
-      },
-    }),
-  );
-  expect(await screen.findByText("Bảo trì lúc 2h")).toBeInTheDocument();
 });
 
 it("RF1 reconnects with a fresh ticket after the socket closes", async () => {
@@ -378,4 +377,189 @@ it("clears presence on Hello and when the game ends", async () => {
     }),
   );
   expect(screen.getByTestId("presence")).toHaveTextContent("undefined");
+});
+
+function mount(
+  transport: ReturnType<typeof createRouterTransport>,
+  children: React.ReactNode,
+  onAuthLost?: () => void,
+) {
+  return render(
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={new QueryClient()}>
+        <RealtimeProvider onAuthLost={onAuthLost}>{children}</RealtimeProvider>
+      </QueryClientProvider>
+    </TransportProvider>,
+  );
+}
+
+function helloFrame(seq: bigint, fields: { connectionId?: string; guest?: boolean }) {
+  return create(ServerEventSchema, {
+    topic: "user:u1",
+    seq,
+    payload: { case: "hello", value: create(HelloSchema, fields) },
+  });
+}
+
+function loggedInTransport(issueTicket = vi.fn(() => ({ ticket: "t" }))) {
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => ({ me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }) }),
+    });
+    service(RealtimeService, { issueTicket });
+  });
+  return { transport, issueTicket };
+}
+
+function ConnectionProbe() {
+  return <div data-testid="cid">{String(useConnectionId())}</div>;
+}
+
+function NeedsGuest() {
+  useGuestRealtime(true);
+  return null;
+}
+
+it("guest socket opens only on demand", async () => {
+  const issueTicket = vi.fn(() => ({ ticket: "g" }));
+  const getMe = vi.fn(() => {
+    throw new ConnectError("no session", Code.Unauthenticated);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket });
+  });
+  const first = mount(transport, null);
+  await waitFor(() => expect(getMe).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(issueTicket).not.toHaveBeenCalled();
+  expect(FakeWebSocket.instances).toHaveLength(0);
+  first.unmount();
+
+  const second = mount(transport, <NeedsGuest />);
+  const ws = await connect();
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+  second.unmount();
+  expect(ws.close).toHaveBeenCalled();
+});
+
+it("exposes connection id from hello and clears on close", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { transport } = loggedInTransport();
+  mount(transport, <ConnectionProbe />);
+  const ws = await connect();
+  expect(screen.getByTestId("cid")).toHaveTextContent("undefined");
+  ws.emit(helloFrame(1n, { connectionId: "c1" }));
+  expect(screen.getByTestId("cid")).toHaveTextContent("c1");
+  act(() => ws.onclose?.());
+  expect(screen.getByTestId("cid")).toHaveTextContent("undefined");
+  await act(() => vi.advanceTimersByTimeAsync(1100));
+  expect(FakeWebSocket.instances).toHaveLength(2);
+  FakeWebSocket.instances[1]!.emit(helloFrame(1n, { connectionId: "c2" }));
+  expect(screen.getByTestId("cid")).toHaveTextContent("c2");
+  vi.useRealTimers();
+});
+
+it("logged-in Hello.guest triggers auth lost", async () => {
+  const { transport, issueTicket } = loggedInTransport();
+  const onAuthLost = vi.fn();
+  mount(transport, null, onAuthLost);
+  const ws = await connect();
+  ws.emit(helloFrame(1n, { guest: true }));
+  expect(onAuthLost).toHaveBeenCalledTimes(1);
+  expect(ws.close).toHaveBeenCalled();
+  await new Promise((r) => setTimeout(r, 30));
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+  expect(FakeWebSocket.instances).toHaveLength(1);
+});
+
+it("useServerEvent receives parsed events", async () => {
+  const { transport } = loggedInTransport();
+  const seen: ServerEvent[] = [];
+  function Listener() {
+    useServerEvent((ev) => seen.push(ev));
+    return null;
+  }
+  mount(transport, <Listener />);
+  const ws = await connect();
+  ws.emit(helloFrame(1n, { connectionId: "c1" }));
+  ws.emit(
+    create(ServerEventSchema, {
+      topic: "user:u1",
+      seq: 2n,
+      payload: { case: "queueStatus", value: create(QueueStatusSchema, { inQueue: true }) },
+    }),
+  );
+  expect(seen.map((e) => e.payload.case)).toEqual(["hello", "queueStatus"]);
+});
+
+function guestTransport(issueTicket = vi.fn(() => ({ ticket: "g" }))) {
+  const getMe = vi.fn(() => {
+    throw new ConnectError("no session", Code.Unauthenticated);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe });
+    service(RealtimeService, { issueTicket });
+  });
+  return { transport, issueTicket, getMe };
+}
+
+function tree(
+  transport: ReturnType<typeof createRouterTransport>,
+  qc: QueryClient,
+  kids: React.ReactNode,
+) {
+  return (
+    <TransportProvider transport={transport}>
+      <QueryClientProvider client={qc}>
+        <RealtimeProvider>{kids}</RealtimeProvider>
+      </QueryClientProvider>
+    </TransportProvider>
+  );
+}
+
+it("closes the guest socket when demand returns to zero and stays closed", async () => {
+  const { transport, issueTicket } = guestTransport();
+  const qc = new QueryClient();
+  const view = render(tree(transport, qc, <NeedsGuest />));
+  const ws = await connect();
+  view.rerender(tree(transport, qc, null));
+  await waitFor(() => expect(ws.close).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(FakeWebSocket.instances).toHaveLength(1);
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+});
+
+it("opens exactly one guest socket under StrictMode", async () => {
+  const { transport, issueTicket } = guestTransport();
+  const { StrictMode } = await import("react");
+  render(<StrictMode>{tree(transport, new QueryClient(), <NeedsGuest />)}</StrictMode>);
+  await connect();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(FakeWebSocket.instances).toHaveLength(1);
+  expect(issueTicket).toHaveBeenCalledTimes(1);
+});
+
+it("replaces the guest socket with one for the user after login", async () => {
+  let loggedIn = false;
+  const issueTicket = vi.fn(() => ({ ticket: "t" }));
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: () => {
+        if (!loggedIn) throw new ConnectError("no session", Code.Unauthenticated);
+        return { me: create(MeSchema, { user: create(UserSummarySchema, { id: "u1" }) }) };
+      },
+    });
+    service(RealtimeService, { issueTicket });
+  });
+  const qc = new QueryClient();
+  render(tree(transport, qc, <NeedsGuest />));
+  const guest = await connect();
+  loggedIn = true;
+  await act(() => qc.invalidateQueries());
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+  expect(guest.close).toHaveBeenCalled();
+  await new Promise((r) => setTimeout(r, 30));
+  expect(FakeWebSocket.instances).toHaveLength(2);
+  expect(issueTicket).toHaveBeenCalledTimes(2);
 });

@@ -32,7 +32,7 @@ export function isPermanentError(err: unknown): boolean {
 /**
  * Forgets the signed-in player: every player-specific query goes, `getMe` is reset so its
  * observers (header, realtime provider) see a guest, and the post-game store is cleared.
- * The realtime provider drops presence and announcements once `me` is gone.
+ * The realtime provider drops presence once `me` is gone.
  */
 export function signOut(queryClient: QueryClient, transport: Transport): void {
   queryClient.removeQueries({

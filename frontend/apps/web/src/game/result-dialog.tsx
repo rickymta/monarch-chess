@@ -27,8 +27,56 @@ export function resultHeadline(game: Game, myColor: Color): string {
   return game.result === GameResult.WHITE_WINS ? "Trắng thắng" : "Đen thắng";
 }
 
-function signed(n: number) {
+export function signed(n: number) {
   return n > 0 ? `+${n}` : String(n);
+}
+
+export interface ResultFigures {
+  ratingDelta?: number;
+  points?: number;
+  xp?: number;
+  rank?: { delta: number; tier: RankTier; division: number; points: number };
+  levelUp?: number;
+  items: string[];
+}
+
+/**
+ * What a finished game changed for the player. The stored `game.outcome` wins; XP and season
+ * rank fall back to the live event store until the server has processed progression. Level-ups
+ * and granted items are not stored, so they only ever come from the event store.
+ */
+export function resultFigures(
+  game: Game,
+  myColor: Color,
+  post: PostGame | undefined,
+): ResultFigures {
+  const o = game.outcome;
+  const mine = (w?: number, b?: number) => (myColor === Color.WHITE ? w : b);
+  const figures: ResultFigures = { items: post?.grantedItemIds ?? [] };
+  if (game.rated) {
+    figures.ratingDelta = o
+      ? mine(o.whiteRatingDelta, o.blackRatingDelta)
+      : mine(post?.whiteRatingDelta, post?.blackRatingDelta);
+  }
+  // Only the winner is awarded points.
+  const points = o ? Number(o.pointsAwarded) : Number(post?.pointsAwarded ?? 0);
+  if (points > 0 && resultFor(game, myColor) === "win") figures.points = points;
+  const stored = !!o?.progressionReady;
+  const xp = stored ? Number(o.xpGained) : Number(post?.xpGained ?? 0);
+  if (xp > 0) figures.xp = xp;
+  const rankDelta = stored ? o.rankDelta : (post?.rankDelta ?? 0);
+  if (rankDelta) {
+    figures.rank = stored
+      ? { delta: rankDelta, tier: o.tier, division: o.division, points: o.rankPoints }
+      : {
+          delta: rankDelta,
+          tier: post?.tier ?? RankTier.UNSPECIFIED,
+          division: post?.division ?? 0,
+          points: 0,
+        };
+  }
+  if (post?.levelUp) figures.levelUp = post.level ?? 0;
+  return figures;
 }
 
 interface Props {
@@ -40,19 +88,17 @@ interface Props {
 }
 
 export function ResultDialog({ game, myColor, post, onReplay, onLobby }: Props) {
-  const delta = myColor === Color.WHITE ? post?.whiteRatingDelta : post?.blackRatingDelta;
+  const f = resultFigures(game, myColor, post);
   const lines: string[] = [];
-  if (game.rated && delta !== undefined) lines.push(`Elo: ${signed(delta)}`);
-  // GameEnded carries the winner's award only.
-  if (post?.pointsAwarded && resultFor(game, myColor) === "win")
-    lines.push(`Điểm: +${post.pointsAwarded}`);
-  if (post?.xpGained) lines.push(`Kinh nghiệm: +${post.xpGained}`);
-  if (post?.levelUp) lines.push(`Lên cấp ${post.level ?? ""}`.trim());
-  if (post?.rankDelta) {
-    const tier = post.tier ? TIERS[post.tier] : "";
-    lines.push(`Hạng mùa: ${signed(post.rankDelta)}${tier ? ` (${tier})` : ""}`);
+  if (f.ratingDelta !== undefined) lines.push(`Elo: ${signed(f.ratingDelta)}`);
+  if (f.points) lines.push(`Điểm: +${f.points}`);
+  if (f.xp) lines.push(`Kinh nghiệm: +${f.xp}`);
+  if (f.levelUp !== undefined) lines.push(`Lên cấp ${f.levelUp || ""}`.trim());
+  if (f.rank) {
+    const tier = TIERS[f.rank.tier];
+    lines.push(`Hạng mùa: ${signed(f.rank.delta)}${tier ? ` (${tier})` : ""}`);
   }
-  if (post?.grantedItemIds?.length) lines.push(`Vật phẩm mới: ${post.grantedItemIds.length}`);
+  if (f.items.length) lines.push(`Vật phẩm mới: ${f.items.length}`);
   return (
     <Dialog open title={resultHeadline(game, myColor)} onClose={onReplay}>
       <p className="text-sm text-muted-foreground">Lý do: {terminationLabel(game.termination)}</p>

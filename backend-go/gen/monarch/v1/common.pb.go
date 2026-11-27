@@ -1061,7 +1061,9 @@ type Game struct {
 	Loadout       *GameLoadout           `protobuf:"bytes,18,opt,name=loadout,proto3" json:"loadout,omitempty"`
 	DrawOffer     Color                  `protobuf:"varint,19,opt,name=draw_offer,json=drawOffer,proto3,enum=monarch.v1.Color" json:"draw_offer,omitempty"`
 	// category is UNSPECIFIED for unlimited games.
-	Category      RatingCategory `protobuf:"varint,20,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
+	Category RatingCategory `protobuf:"varint,20,opt,name=category,proto3,enum=monarch.v1.RatingCategory" json:"category,omitempty"`
+	// outcome is set only on finished, non-annulled games.
+	Outcome       *GameOutcome `protobuf:"bytes,21,opt,name=outcome,proto3" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1236,6 +1238,126 @@ func (x *Game) GetCategory() RatingCategory {
 	return RatingCategory_RATING_CATEGORY_UNSPECIFIED
 }
 
+func (x *Game) GetOutcome() *GameOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+// GameOutcome is what a finished game changed. Unset on unfinished,
+// aborted and annulled games.
+type GameOutcome struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	WhiteRatingDelta int32                  `protobuf:"varint,1,opt,name=white_rating_delta,json=whiteRatingDelta,proto3" json:"white_rating_delta,omitempty"`
+	BlackRatingDelta int32                  `protobuf:"varint,2,opt,name=black_rating_delta,json=blackRatingDelta,proto3" json:"black_rating_delta,omitempty"`
+	// Points credited to the winner (0 for draws, early quits, daily cap).
+	PointsAwarded int64 `protobuf:"varint,3,opt,name=points_awarded,json=pointsAwarded,proto3" json:"points_awarded,omitempty"`
+	// The caller's own progression; zero when the caller did not play or
+	// progression has not been processed yet (see progression_ready).
+	XpGained         int64    `protobuf:"varint,4,opt,name=xp_gained,json=xpGained,proto3" json:"xp_gained,omitempty"`
+	RankDelta        int32    `protobuf:"varint,5,opt,name=rank_delta,json=rankDelta,proto3" json:"rank_delta,omitempty"`
+	RankPoints       int32    `protobuf:"varint,6,opt,name=rank_points,json=rankPoints,proto3" json:"rank_points,omitempty"`
+	Tier             RankTier `protobuf:"varint,7,opt,name=tier,proto3,enum=monarch.v1.RankTier" json:"tier,omitempty"`
+	Division         uint32   `protobuf:"varint,8,opt,name=division,proto3" json:"division,omitempty"`
+	ProgressionReady bool     `protobuf:"varint,9,opt,name=progression_ready,json=progressionReady,proto3" json:"progression_ready,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GameOutcome) Reset() {
+	*x = GameOutcome{}
+	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GameOutcome) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GameOutcome) ProtoMessage() {}
+
+func (x *GameOutcome) ProtoReflect() protoreflect.Message {
+	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GameOutcome.ProtoReflect.Descriptor instead.
+func (*GameOutcome) Descriptor() ([]byte, []int) {
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GameOutcome) GetWhiteRatingDelta() int32 {
+	if x != nil {
+		return x.WhiteRatingDelta
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetBlackRatingDelta() int32 {
+	if x != nil {
+		return x.BlackRatingDelta
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetPointsAwarded() int64 {
+	if x != nil {
+		return x.PointsAwarded
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetXpGained() int64 {
+	if x != nil {
+		return x.XpGained
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetRankDelta() int32 {
+	if x != nil {
+		return x.RankDelta
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetRankPoints() int32 {
+	if x != nil {
+		return x.RankPoints
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetTier() RankTier {
+	if x != nil {
+		return x.Tier
+	}
+	return RankTier_RANK_TIER_UNSPECIFIED
+}
+
+func (x *GameOutcome) GetDivision() uint32 {
+	if x != nil {
+		return x.Division
+	}
+	return 0
+}
+
+func (x *GameOutcome) GetProgressionReady() bool {
+	if x != nil {
+		return x.ProgressionReady
+	}
+	return false
+}
+
 type Progress struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Level          uint32                 `protobuf:"varint,1,opt,name=level,proto3" json:"level,omitempty"`
@@ -1248,7 +1370,7 @@ type Progress struct {
 
 func (x *Progress) Reset() {
 	*x = Progress{}
-	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	mi := &file_monarch_v1_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1260,7 +1382,7 @@ func (x *Progress) String() string {
 func (*Progress) ProtoMessage() {}
 
 func (x *Progress) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[11]
+	mi := &file_monarch_v1_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1273,7 +1395,7 @@ func (x *Progress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Progress.ProtoReflect.Descriptor instead.
 func (*Progress) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{11}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Progress) GetLevel() uint32 {
@@ -1317,7 +1439,7 @@ type SeasonRank struct {
 
 func (x *SeasonRank) Reset() {
 	*x = SeasonRank{}
-	mi := &file_monarch_v1_common_proto_msgTypes[12]
+	mi := &file_monarch_v1_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1329,7 +1451,7 @@ func (x *SeasonRank) String() string {
 func (*SeasonRank) ProtoMessage() {}
 
 func (x *SeasonRank) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[12]
+	mi := &file_monarch_v1_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1342,7 +1464,7 @@ func (x *SeasonRank) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeasonRank.ProtoReflect.Descriptor instead.
 func (*SeasonRank) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{12}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SeasonRank) GetCategory() RatingCategory {
@@ -1388,7 +1510,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_monarch_v1_common_proto_msgTypes[13]
+	mi := &file_monarch_v1_common_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1400,7 +1522,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_monarch_v1_common_proto_msgTypes[13]
+	mi := &file_monarch_v1_common_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1413,7 +1535,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_monarch_v1_common_proto_rawDescGZIP(), []int{13}
+	return file_monarch_v1_common_proto_rawDescGZIP(), []int{14}
 }
 
 var File_monarch_v1_common_proto protoreflect.FileDescriptor
@@ -1465,7 +1587,7 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\x03san\x18\x03 \x01(\tR\x03san\x12\x19\n" +
 	"\bclock_ms\x18\x04 \x01(\x03R\aclockMs\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x86\a\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xb9\a\n" +
 	"\x04Game\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12-\n" +
@@ -1491,7 +1613,20 @@ const file_monarch_v1_common_proto_rawDesc = "" +
 	"\aloadout\x18\x12 \x01(\v2\x17.monarch.v1.GameLoadoutR\aloadout\x120\n" +
 	"\n" +
 	"draw_offer\x18\x13 \x01(\x0e2\x11.monarch.v1.ColorR\tdrawOffer\x126\n" +
-	"\bcategory\x18\x14 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\"\x7f\n" +
+	"\bcategory\x18\x14 \x01(\x0e2\x1a.monarch.v1.RatingCategoryR\bcategory\x121\n" +
+	"\aoutcome\x18\x15 \x01(\v2\x17.monarch.v1.GameOutcomeR\aoutcome\"\xe0\x02\n" +
+	"\vGameOutcome\x12,\n" +
+	"\x12white_rating_delta\x18\x01 \x01(\x05R\x10whiteRatingDelta\x12,\n" +
+	"\x12black_rating_delta\x18\x02 \x01(\x05R\x10blackRatingDelta\x12%\n" +
+	"\x0epoints_awarded\x18\x03 \x01(\x03R\rpointsAwarded\x12\x1b\n" +
+	"\txp_gained\x18\x04 \x01(\x03R\bxpGained\x12\x1d\n" +
+	"\n" +
+	"rank_delta\x18\x05 \x01(\x05R\trankDelta\x12\x1f\n" +
+	"\vrank_points\x18\x06 \x01(\x05R\n" +
+	"rankPoints\x12(\n" +
+	"\x04tier\x18\a \x01(\x0e2\x14.monarch.v1.RankTierR\x04tier\x12\x1a\n" +
+	"\bdivision\x18\b \x01(\rR\bdivision\x12+\n" +
+	"\x11progression_ready\x18\t \x01(\bR\x10progressionReady\"\x7f\n" +
 	"\bProgress\x12\x14\n" +
 	"\x05level\x18\x01 \x01(\rR\x05level\x12\x0e\n" +
 	"\x02xp\x18\x02 \x01(\x03R\x02xp\x12\"\n" +
@@ -1569,7 +1704,7 @@ func file_monarch_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_monarch_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_monarch_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_monarch_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_monarch_v1_common_proto_goTypes = []any{
 	(Role)(0),                     // 0: monarch.v1.Role
 	(RatingCategory)(0),           // 1: monarch.v1.RatingCategory
@@ -1589,17 +1724,18 @@ var file_monarch_v1_common_proto_goTypes = []any{
 	(*Rating)(nil),                // 15: monarch.v1.Rating
 	(*Move)(nil),                  // 16: monarch.v1.Move
 	(*Game)(nil),                  // 17: monarch.v1.Game
-	(*Progress)(nil),              // 18: monarch.v1.Progress
-	(*SeasonRank)(nil),            // 19: monarch.v1.SeasonRank
-	(*Empty)(nil),                 // 20: monarch.v1.Empty
-	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(*GameOutcome)(nil),           // 18: monarch.v1.GameOutcome
+	(*Progress)(nil),              // 19: monarch.v1.Progress
+	(*SeasonRank)(nil),            // 20: monarch.v1.SeasonRank
+	(*Empty)(nil),                 // 21: monarch.v1.Empty
+	(*timestamppb.Timestamp)(nil), // 22: google.protobuf.Timestamp
 }
 var file_monarch_v1_common_proto_depIdxs = []int32{
 	7,  // 0: monarch.v1.QueueState.time_control:type_name -> monarch.v1.TimeControl
-	21, // 1: monarch.v1.QueueState.joined_at:type_name -> google.protobuf.Timestamp
+	22, // 1: monarch.v1.QueueState.joined_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: monarch.v1.UserSummary.role:type_name -> monarch.v1.Role
 	1,  // 3: monarch.v1.Rating.category:type_name -> monarch.v1.RatingCategory
-	21, // 4: monarch.v1.Move.created_at:type_name -> google.protobuf.Timestamp
+	22, // 4: monarch.v1.Move.created_at:type_name -> google.protobuf.Timestamp
 	11, // 5: monarch.v1.Game.white:type_name -> monarch.v1.UserSummary
 	11, // 6: monarch.v1.Game.black:type_name -> monarch.v1.UserSummary
 	7,  // 7: monarch.v1.Game.time_control:type_name -> monarch.v1.TimeControl
@@ -1607,21 +1743,23 @@ var file_monarch_v1_common_proto_depIdxs = []int32{
 	3,  // 9: monarch.v1.Game.result:type_name -> monarch.v1.GameResult
 	4,  // 10: monarch.v1.Game.termination:type_name -> monarch.v1.Termination
 	14, // 11: monarch.v1.Game.clock:type_name -> monarch.v1.Clock
-	21, // 12: monarch.v1.Game.turn_started_at:type_name -> google.protobuf.Timestamp
-	21, // 13: monarch.v1.Game.deadline_at:type_name -> google.protobuf.Timestamp
+	22, // 12: monarch.v1.Game.turn_started_at:type_name -> google.protobuf.Timestamp
+	22, // 13: monarch.v1.Game.deadline_at:type_name -> google.protobuf.Timestamp
 	16, // 14: monarch.v1.Game.moves:type_name -> monarch.v1.Move
-	21, // 15: monarch.v1.Game.created_at:type_name -> google.protobuf.Timestamp
-	21, // 16: monarch.v1.Game.updated_at:type_name -> google.protobuf.Timestamp
+	22, // 15: monarch.v1.Game.created_at:type_name -> google.protobuf.Timestamp
+	22, // 16: monarch.v1.Game.updated_at:type_name -> google.protobuf.Timestamp
 	13, // 17: monarch.v1.Game.loadout:type_name -> monarch.v1.GameLoadout
 	5,  // 18: monarch.v1.Game.draw_offer:type_name -> monarch.v1.Color
 	1,  // 19: monarch.v1.Game.category:type_name -> monarch.v1.RatingCategory
-	1,  // 20: monarch.v1.SeasonRank.category:type_name -> monarch.v1.RatingCategory
-	6,  // 21: monarch.v1.SeasonRank.tier:type_name -> monarch.v1.RankTier
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	18, // 20: monarch.v1.Game.outcome:type_name -> monarch.v1.GameOutcome
+	6,  // 21: monarch.v1.GameOutcome.tier:type_name -> monarch.v1.RankTier
+	1,  // 22: monarch.v1.SeasonRank.category:type_name -> monarch.v1.RatingCategory
+	6,  // 23: monarch.v1.SeasonRank.tier:type_name -> monarch.v1.RankTier
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_monarch_v1_common_proto_init() }
@@ -1635,7 +1773,7 @@ func file_monarch_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monarch_v1_common_proto_rawDesc), len(file_monarch_v1_common_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

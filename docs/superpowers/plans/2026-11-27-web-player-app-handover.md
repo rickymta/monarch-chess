@@ -1,6 +1,8 @@
 # Bàn giao: app người chơi `frontend/apps/web`
 
-> Cập nhật: 2026-11-27 — **đã xong cả 11 task của kế hoạch, qua review từng task và review toàn nhánh**. Chưa push, chưa merge.
+> Cập nhật: 2026-11-27 — **đã xong cả 11 task của kế hoạch, qua review từng task và review toàn nhánh**. Đã merge vào `develop`.
+>
+> Cập nhật sau (2026-11-27, nhánh `feature/quandh/web_community`): app đã nối API giai đoạn 3 — ghép trận, bảng xếp hạng, xem live (cả khách), báo cáo, banner/bảo trì, số liệu sau ván đọc từ `Game.outcome`. Chi tiết: [`2026-11-27-web-community-handover.md`](2026-11-27-web-community-handover.md). Các mục đánh dấu **[web-community]** dưới đây đã được xử lý ở nhánh đó.
 
 ## Vị trí
 - Worktree: `.claude/worktrees/frontend-web-bea8cc`, nhánh `feature/quandh/frontend_web`, tách từ `develop` @ 98753e3.
@@ -30,8 +32,8 @@
 
 ## Việc cần backend (thiết kế §9 — chưa làm, thuộc phiên giai đoạn 3 / chủ dự án)
 1. `CatalogItem` (hoặc RPC mới) trả version/format/manifest + nơi phục vụ tệp asset. Khi có thì thay lớp `src/catalog/assets.ts`, bỏ plugin.
-2. Lưu thay đổi Elo/điểm/XP của ván trên `Game`/`ListMyGames` (hiện chỉ có trong sự kiện; tải lại trang là mất ở màn kết quả).
-3. `GetPublicProfile` không điền `ratings`, `games_played` (`backend-go/internal/account/service.go:288`) → thanh đối thủ không có Elo, hồ sơ công khai hiện "—".
+2. **[web-community]** Lưu thay đổi Elo/điểm/XP của ván trên `Game` (`Game.outcome`). Còn lại: `levelUp` và đồ thưởng vẫn chỉ có từ sự kiện.
+3. **[web-community]** `GetPublicProfile` điền `ratings` (mặc định 1200) và `games_played`.
 
 ## Quyết định người làm đã tự chốt (kiểm lại nếu thấy sai)
 1. `useBoardController` nhận thêm `lastUci?` — kế hoạch dùng nhưng chữ ký thiếu. Sai thì: bỏ một tham số tuỳ chọn.
@@ -43,15 +45,15 @@
 7. Theo dữ liệu backend: điểm thưởng sau ván chỉ hiện cho người thắng (`points_awarded` là điểm của người thắng); ván không giới hạn vẫn đếm ngược 30 giây nước đầu (server vẫn áp dụng); phiên hết hạn trên trang công khai cũng chuyển về đăng nhập.
 
 ## Lỗi nhỏ còn để lại (review đánh giá có thể chờ)
-- Truy cập: `Dialog` chưa bẫy focus; menu avatar chưa đóng bằng Escape/bấm ra ngoài; tab cửa hàng thiếu tabpanel/phím mũi tên; bàn không tương tác chưa có `aria-disabled`; chưa có dấu hiệu nhìn thấy khi chưa tới lượt (ván không giới hạn).
+- Truy cập: **[web-community]** `Dialog` bẫy focus (ngăn xếp hộp thoại, `data-autofocus`), menu avatar đóng bằng Escape/bấm ra ngoài, cửa hàng dùng `Tabs` (tabpanel + phím mũi tên), bàn 2D không tương tác có `aria-disabled`. Còn lại: chưa có dấu hiệu nhìn thấy khi chưa tới lượt (ván không giới hạn).
 - Guard chuyển về đăng nhập ngay khi getMe đã lỗi `Unauthenticated` trong cache (trường hợp đăng nhập ở tab khác); đăng xuất khi phiên đã hết hạn về `/dang-nhap` không kèm `next`; `join-room` và `issueTicket` gọi client trực tiếp nên không qua bộ xử lý lỗi chung.
 - Bàn 3D: `dispose()` hình học/texture dùng chung làm bàn khác phải tải lại (chỉ tốn công); template bỏ transform của node cha; `board/three/scene.ts` dài 537 dòng.
-- Đồng hồ: ván ≥ 2 nước thiếu `deadlineAt` hiện 0:00; `formatClock(NaN)`.
+- Đồng hồ: ván ≥ 2 nước thiếu `deadlineAt` hiện 0:00. **[web-community]** `formatClock(NaN)` trả `0:00.0` như số 0.
 - Plugin asset: build chưa kiểm tra đường dẫn là thư mục; kind lạ bị coi là bàn; thiếu `catalog.json` khi dev trả 500.
 - Caddy (có từ trước): thiếu `/assets/*.js` thì trả `index.html` với cache immutable một năm. Admin build còn cảnh báo chunk > 500 kB.
 - Test: một số luồng còn mỏng (preview 3D, số dư sau khi mua, các nhánh lỗi trang auth).
 
 ## Bước tiếp theo
 1. Chủ dự án xem và quyết định push `origin` / mở PR / merge vào `develop`.
-2. Khi merge cùng nhánh giai đoạn 3: xung đột ở `frontend/packages/api/src/gen` thì chạy lại `make gen-ts`. Khi có ghép trận, bảng xếp hạng, xem live thì thay các ô "Sắp có" ở sảnh.
-3. Khi backend làm xong 3 việc ở trên: bỏ plugin asset, hiện Elo đối thủ, màn kết quả đọc số liệu từ `Game`.
+2. **[web-community]** Ô "Sắp có" ở sảnh đã được thay bằng ghép trận, ván live và bảng xếp hạng; Elo đối thủ và màn kết quả đọc số liệu đã lưu.
+3. Còn lại: khi backend có manifest/route asset (việc 1) thì bỏ plugin asset.

@@ -1,6 +1,6 @@
 import type { Transport } from "@connectrpc/connect";
 import { createConnectQueryKey } from "@connectrpc/connect-query";
-import { AccountService, GameService, ShopService } from "@monarch/api";
+import { AccountService, GameService, ShopService, SystemService } from "@monarch/api";
 import type { QueryKey } from "@tanstack/react-query";
 
 /** The one place that builds cache keys shared between hooks, the realtime provider and pages. */
@@ -26,6 +26,13 @@ export const queryKeys = {
           transport,
           cardinality: "finite",
         }),
+  systemStatus: (transport: Transport) =>
+    createConnectQueryKey({
+      schema: SystemService.method.getSystemStatus,
+      input: {},
+      transport,
+      cardinality: "finite",
+    }),
   catalog: (transport: Transport) =>
     createConnectQueryKey({
       schema: ShopService.method.listCatalog,

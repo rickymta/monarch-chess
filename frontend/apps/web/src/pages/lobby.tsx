@@ -2,18 +2,22 @@ import { useMutation } from "@connectrpc/connect-query";
 import { Color, GameService } from "@monarch/api";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { LivePreview } from "@/components/live-preview";
+import { LeaderboardPreview } from "@/components/leaderboard-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { chip, PresetGrid } from "@/game/preset-grid";
 import { PRESETS, UNLIMITED } from "@/game/presets";
 import { hasTimeLimit } from "@/game/rules";
 import { useMe, useRefetchMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { MatchmakingCard } from "@/matchmaking/matchmaking-card";
+import { useMaintenance } from "@/system/system-status";
 
 type Choice = { initialSeconds: number; incrementSeconds: number; label: string };
 
-const GROUPS = ["Bullet", "Blitz", "Rapid"] as const;
 const COLORS = [
   { label: "Trắng", value: Color.WHITE },
   { label: "Đen", value: Color.BLACK },
@@ -21,17 +25,11 @@ const COLORS = [
 ] as const;
 const DEFAULT_PRESET: Choice = PRESETS.find((p) => p.label === "5+0") ?? UNLIMITED;
 
-function chip(on: boolean) {
-  return cn(
-    "h-9 rounded-md border px-3 text-sm font-semibold",
-    on ? "border-primary bg-primary/15 text-primary" : "hover:border-primary/60",
-  );
-}
-
 function CreateRoomCard() {
   const { me } = useMe();
   const navigate = useNavigate();
   const refetchMe = useRefetchMe();
+  const maintenance = useMaintenance();
   const [choice, setChoice] = useState<Choice>(DEFAULT_PRESET);
   const [rated, setRated] = useState(false);
   const [color, setColor] = useState<Color>(Color.UNSPECIFIED);
@@ -55,27 +53,10 @@ function CreateRoomCard() {
       preferredColor: color,
     });
   return (
-    <Card>
+    <Card role="region" aria-label="Tạo phòng">
       <CardTitle>Tạo phòng</CardTitle>
       <div className="space-y-3">
-        {GROUPS.map((g) => (
-          <div key={g}>
-            <div className="mb-1 text-xs text-muted-foreground">{g}</div>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.filter((p) => p.group === g).map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  aria-pressed={choice.label === p.label}
-                  className={chip(choice.label === p.label)}
-                  onClick={() => setChoice(p)}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+        <PresetGrid value={choice.label} onChange={setChoice} />
         <button
           type="button"
           aria-pressed={unlimited}
@@ -143,7 +124,7 @@ function CreateRoomCard() {
             ) : null}
           </p>
         ) : null}
-        <Button className="w-full" disabled={create.isPending} onClick={submit}>
+        <Button className="w-full" disabled={create.isPending || maintenance} onClick={submit}>
           Tạo phòng
         </Button>
       </div>
@@ -155,6 +136,7 @@ function JoinCard() {
   const { me } = useMe();
   const navigate = useNavigate();
   const refetchMe = useRefetchMe();
+  const maintenance = useMaintenance();
   const [code, setCode] = useState("");
   const join = useMutation(GameService.method.joinRoom, {
     onSuccess: (res) => {
@@ -194,7 +176,7 @@ function JoinCard() {
             ) : null}
           </p>
         ) : null}
-        <Button type="submit" className="w-full" disabled={join.isPending}>
+        <Button type="submit" className="w-full" disabled={join.isPending || maintenance}>
           Vào phòng
         </Button>
       </form>
@@ -204,6 +186,7 @@ function JoinCard() {
 
 export function LobbyPage() {
   const { me } = useMe();
+  const maintenance = useMaintenance();
   return (
     <div className="space-y-4">
       {me?.activeGameId ? (
@@ -218,17 +201,19 @@ export function LobbyPage() {
           </Link>
         </Card>
       ) : null}
+      {maintenance ? (
+        <p className="text-sm text-muted-foreground">
+          Đang bảo trì, tạm thời chưa thể bắt đầu ván mới.
+        </p>
+      ) : null}
+      <MatchmakingCard />
       <div className="grid gap-4 md:grid-cols-2">
         <CreateRoomCard />
         <JoinCard />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {["Ghép trận", "Xem ván live", "Bảng xếp hạng"].map((t) => (
-          <Card key={t} aria-disabled="true" className="opacity-50">
-            <div className="font-semibold">{t}</div>
-            <div className="text-xs text-muted-foreground">Sắp có</div>
-          </Card>
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <LivePreview />
+        <LeaderboardPreview />
       </div>
     </div>
   );

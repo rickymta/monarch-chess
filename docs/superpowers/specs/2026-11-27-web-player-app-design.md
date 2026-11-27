@@ -21,7 +21,7 @@ Thành công = mở hai trình duyệt, hai tài khoản, một người tạo p
 7. **Bàn cờ cả 2D và 3D, có nút chuyển** (chủ dự án chọn phương án C).
 
 ### Ngoài phạm vi (làm sau)
-- Ghép trận, bảng xếp hạng, xem ván live, báo cáo người chơi, chế độ bảo trì: **chưa có backend** → trong sảnh hiện ô "Sắp có" (không bấm được), không gọi RPC. Riêng `Announcement` vẫn hiển thị nếu server đẩy về.
+- ~~Ghép trận, bảng xếp hạng, xem ván live, báo cáo người chơi, chế độ bảo trì: chưa có backend → ô "Sắp có" ở sảnh.~~ **Đã làm (2026-11-27, nhánh `web_community`, kế hoạch [`2026-11-27-web-community.md`](../plans/2026-11-27-web-community.md))** sau khi giai đoạn 3 có API; sảnh không còn ô "Sắp có".
 - Đấu với máy, 2 người cùng máy (spec nền tảng §10 có, nhưng không cần cho mục tiêu "chơi online") (mình chốt).
 - Đăng nhập Google (backend có RPC nhưng dev chưa cấu hình) (mình chốt).
 - Premove, chat, âm thanh, PWA, đa ngôn ngữ.
@@ -71,20 +71,22 @@ Thành công = mở hai trình duyệt, hai tài khoản, một người tạo p
 | `/xac-minh-email?token=` | Xác minh email | không |
 | `/` | Sảnh | có |
 | `/phong/$code` | Link mời: gọi `JoinRoom` rồi chuyển sang `/van/$id` (người tạo phòng mở link của chính mình → chuyển thẳng tới ván) | có |
-| `/van/$id` | Ván đấu (đang chơi, đang chờ, hoặc xem lại khi đã xong) | có |
+| `/van/$id` | Ván đấu (đang chơi, đang chờ, hoặc xem lại khi đã xong); người không ngồi trong ván xem trực tiếp (chế độ khán giả) | không (từ web-community) |
+| `/xem` | Danh sách ván ghép trận đang diễn ra | không (web-community) |
+| `/bang-xep-hang?loai=&the_thuc=&trang=` | Bảng xếp hạng Elo / rank mùa theo thể thức | không (web-community) |
 | `/lich-su` | Lịch sử ván | có |
 | `/ho-so` | Hồ sơ của mình + phiên đăng nhập + lịch sử điểm | có |
-| `/nguoi-choi/$id` | Hồ sơ công khai | có (mình chốt; backend có thể cho xem công khai — builder kiểm tra) |
+| `/nguoi-choi/$id` | Hồ sơ công khai (nút Báo cáo: khách bấm → đăng nhập) | không (từ web-community) |
 | `/cua-hang` | Cửa hàng | không bắt buộc (catalog công khai; nút Mua cần đăng nhập) |
 | `/bo-suu-tap` | Đồ đang có + chọn loadout | có |
 
-Ghi chú: `GetPublicProfile`, `ListCatalog`, `GetCurrentSeason` là RPC công khai (`backend-go/internal/auth/interceptor.go:26-28`) nên `/nguoi-choi/$id` có thể mở cho khách; MVP vẫn để cần đăng nhập cho gọn (mình chốt, đổi dễ).
+Ghi chú: `GetPublicProfile`, `ListCatalog`, `GetCurrentSeason`, `GetLeaderboard`, `ListLiveGames`, `GetGame` (ván không ở trạng thái chờ) là RPC công khai (`backend-go/internal/auth/interceptor.go`). Từ web-community, `/xem`, `/bang-xep-hang`, `/van/$id`, `/nguoi-choi/$id` mở cho khách; sảnh `/` vẫn cần đăng nhập. Khách chỉ mở socket khi đang xem một ván (`useGuestRealtime`).
 
 Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-nhap?next=<đường dẫn cũ>`; đăng nhập xong quay lại `next` (chỉ nhận đường dẫn nội bộ bắt đầu bằng `/`). Trạng thái đăng nhập = kết quả `GetMe` (lỗi `Unauthenticated` → coi là khách). Email chưa xác minh: hiện dải nhắc + nút gửi lại. Backend **chỉ chặn ván tính Elo**: `CreateRoom`/`JoinRoom` trả `PermissionDenied` (`MsgVerifyForRated`, `backend-go/internal/game/room.go:113,212`); ván casual vẫn chơi được. Sảnh khoá công tắc "Tính Elo" khi chưa xác minh, kèm lời nhắc.
 
 ### 6.2 Khung trang
-- Thanh trên: logo Monarch, liên kết Sảnh / Cửa hàng / Bộ sưu tập / Lịch sử, số điểm, level, avatar → menu (Hồ sơ, Đăng xuất). Trên điện thoại: thanh dưới gồm 4 biểu tượng (mình chốt).
-- Dải thông báo hệ thống (`Announcement`) và toast (`PointsChanged`, `RewardGranted`, `RewardRevoked`, lỗi RPC).
+- Thanh trên: logo Monarch, liên kết Sảnh / Xem live / Xếp hạng / Cửa hàng / Bộ sưu tập / Lịch sử, chỉ báo đang tìm trận, số điểm, level, avatar → menu (Hồ sơ, Bộ sưu tập trên điện thoại, Đăng xuất). Trên điện thoại: thanh dưới 5 mục Sảnh, Xem live, Xếp hạng, Cửa hàng, Lịch sử (chủ dự án chốt khi duyệt kế hoạch web-community).
+- Dải bảo trì và banner từ `GetSystemStatus` + topic `system` (`src/system/*`), toast (`PointsChanged`, `RewardGranted`, `RewardRevoked`, thông báo hệ thống chỉ có message, lỗi RPC).
 
 ### 6.3 Dữ liệu và realtime
 - **TanStack Query** giữ dữ liệu server; `GetMe` là query gốc (key cố định), các sự kiện đẩy về chỉ cập nhật cache hoặc invalidate.
@@ -97,7 +99,7 @@ Chưa đăng nhập mà vào trang cần đăng nhập → chuyển về `/dang-
   - `GameStarted`, `GameEnded`, `DrawOffered`, `DrawDeclined`: cập nhật cache hoặc refetch (refetch là an toàn mặc định).
   - `OpponentPresence`: state riêng của trang ván.
   - Hụt `seq` theo topic, hoặc vừa reconnect → refetch `GetGame` cho ván đang mở.
-- **Số liệu sau ván chỉ đến qua sự kiện:** `Game`/`ListMyGames` không lưu thay đổi Elo, điểm, XP. `GameEnded` mang `*_rating_delta`, `points_awarded`; `ProgressionUpdated` mang XP/level/rank/đồ. Cách làm (mình chốt): giữ các sự kiện này trong một kho tạm phía client theo `game_id` (bộ nhớ + `sessionStorage`); màn kết quả hiện nếu có, thiếu thì chỉ hiện kết quả + lý do. Lịch sử và xem lại không hiện Elo/điểm. Muốn luôn có → việc backend (§9.2).
+- **Số liệu sau ván** (cập nhật web-community): `Game.outcome` (`GameOutcome` trong `common.proto`) lưu Elo hai bên, điểm thắng, và XP/rank mùa của chính người xem khi `progression_ready`; đọc từ các bảng sẵn có, không migration. `resultFigures()` (`src/game/result-dialog.tsx`) ưu tiên `outcome`; XP/rank lấy từ kho sự kiện khi progression chưa xong; `levelUp` và đồ thưởng vẫn chỉ có từ kho sự kiện (`GameEnded`, `ProgressionUpdated`, bộ nhớ + `sessionStorage`), nên mất khi tải lại. Lịch sử hiện delta Elo của mình; khán giả thấy delta Elo hai bên.
 - Elo đối thủ: `UserSummary` không có rating → gọi `GetPublicProfile` cho đối thủ (cache theo user id), lấy rating theo `Game.category`.
 - `ProgressionUpdated` (game_id, XP, level up, rank delta, đồ được/mất) → hiện trong màn kết quả của ván đó và invalidate `GetMe`.
 - `PointsChanged` → cập nhật số điểm trong cache `GetMe` + toast.
@@ -188,8 +190,8 @@ Thư viện thêm: `chess.js`, `three` (+ `@types/three`), các gói đã có �
 
 ## 9. Việc cần backend (không tự làm — báo chủ dự án / phiên giai đoạn 3)
 1. **Asset cho client:** `CatalogItem` (hoặc một RPC mới) trả `version`, `format` và manifest/URL; và một nơi phục vụ tệp asset (route tĩnh ở api hoặc Caddy). Khi có thì bỏ plugin Vite ở §6.8.
-2. **Lưu số liệu sau ván:** `Game` (hoặc `ListMyGames`) trả thay đổi Elo, điểm, XP của ván đã xong, để màn kết quả sau khi tải lại trang và lịch sử luôn hiện được. Thêm rating vào `UserSummary` trong `Game` (hoặc rating tại thời điểm ván) để khỏi gọi `GetPublicProfile` cho đối thủ.
-3. **`GetPublicProfile` không trả `ratings` và `games_played`** (`backend-go/internal/account/service.go:288` chỉ điền `user`, `created_at`, `progress`, `season_ranks`), kể cả sau ván tính Elo — phát hiện khi chơi thử 2026-11-27. Hệ quả: thanh người chơi không hiện Elo đối thủ, hồ sơ công khai không có Elo/số ván. Web đã sẵn sàng đọc hai trường này khi backend điền.
+2. **[Đã làm — web-community Task 1]** **Lưu số liệu sau ván:** `Game` (hoặc `ListMyGames`) trả thay đổi Elo, điểm, XP của ván đã xong, để màn kết quả sau khi tải lại trang và lịch sử luôn hiện được. Thêm rating vào `UserSummary` trong `Game` (hoặc rating tại thời điểm ván) để khỏi gọi `GetPublicProfile` cho đối thủ.
+3. **[Đã làm — web-community Task 2]** **`GetPublicProfile` không trả `ratings` và `games_played`** (`backend-go/internal/account/service.go:288` chỉ điền `user`, `created_at`, `progress`, `season_ranks`), kể cả sau ván tính Elo — phát hiện khi chơi thử 2026-11-27. Hệ quả: thanh người chơi không hiện Elo đối thủ, hồ sơ công khai không có Elo/số ván. Web đã sẵn sàng đọc hai trường này khi backend điền.
 4. (Ghi thêm trong lúc làm nếu phát hiện.)
 
 ## 10. Câu hỏi còn mở cho chủ dự án

@@ -59,6 +59,18 @@ export function LoginPage() {
           Tạo tài khoản
         </Link>
       </div>
+      <div className="mt-3 flex justify-between text-sm">
+        <Link to="/xem" className="text-muted-foreground hover:text-foreground">
+          Xem ván đang diễn ra
+        </Link>
+        <Link
+          to="/bang-xep-hang"
+          search={{}}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          Bảng xếp hạng
+        </Link>
+      </div>
     </AuthShell>
   );
 }

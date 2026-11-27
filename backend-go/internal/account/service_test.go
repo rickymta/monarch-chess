@@ -210,3 +210,69 @@ func TestGetMeRatingsAndActiveGame(t *testing.T) {
 		}
 	}
 }
+
+func publicProfile(t *testing.T, c monarchv1connect.AccountServiceClient, id string) *monarchv1.PublicProfile {
+	t.Helper()
+	res, err := c.GetPublicProfile(context.Background(), connect.NewRequest(&monarchv1.GetPublicProfileRequest{UserId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Msg.Profile
+}
+
+func TestPublicProfileNewPlayer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	a := testenv.StartAPI(t, testenv.New(t))
+	p := a.NewPlayer(t, "Newbie")
+	prof := publicProfile(t, p.Account, p.ID.String())
+	if len(prof.Ratings) != 3 || prof.GamesPlayed != 0 {
+		t.Fatalf("profile = %v", prof)
+	}
+	want := []monarchv1.RatingCategory{monarchv1.RatingCategory_RATING_CATEGORY_BULLET, monarchv1.RatingCategory_RATING_CATEGORY_BLITZ, monarchv1.RatingCategory_RATING_CATEGORY_RAPID}
+	for i, r := range prof.Ratings {
+		if r.Category != want[i] || r.Rating != 1200 || r.Games != 0 {
+			t.Fatalf("rating %d = %v", i, r)
+		}
+	}
+}
+
+func TestPublicProfileAfterRatedGame(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	ctx := context.Background()
+	a := testenv.StartAPI(t, testenv.New(t))
+	w := a.NewPlayer(t, "Whitey", testenv.Verified())
+	b := a.NewPlayer(t, "Blacky", testenv.Verified())
+	cr, err := w.Game.CreateRoom(ctx, connect.NewRequest(&monarchv1.CreateRoomRequest{
+		TimeControl: &monarchv1.TimeControl{InitialSeconds: 180}, Rated: true, PreferredColor: monarchv1.Color_COLOR_WHITE,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := cr.Msg.Game
+	if _, err := b.Game.JoinRoom(ctx, connect.NewRequest(&monarchv1.JoinRoomRequest{Code: g.Code})); err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range []struct {
+		p   *testenv.Player
+		uci string
+	}{{w, "f2f3"}, {b, "e7e5"}, {w, "g2g4"}, {b, "d8h4"}} {
+		if _, err := m.p.Game.MakeMove(ctx, connect.NewRequest(&monarchv1.MakeMoveRequest{GameId: g.Id, Uci: m.uci, ExpectedPly: uint32(i)})); err != nil {
+			t.Fatalf("move %s: %v", m.uci, err)
+		}
+	}
+	guest := monarchv1connect.NewAccountServiceClient(a.Guest().HTTP, a.URL)
+	for _, c := range []monarchv1connect.AccountServiceClient{w.Account, guest} {
+		prof := publicProfile(t, c, b.ID.String())
+		if prof.GamesPlayed != 1 || len(prof.Ratings) != 3 {
+			t.Fatalf("profile = %v", prof)
+		}
+		blitz := prof.Ratings[1]
+		if blitz.Category != monarchv1.RatingCategory_RATING_CATEGORY_BLITZ || blitz.Rating == 1200 || blitz.Games != 1 {
+			t.Fatalf("blitz = %v", blitz)
+		}
+	}
+}

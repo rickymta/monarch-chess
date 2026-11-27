@@ -7,6 +7,7 @@ import {
   ClockSchema,
   Color,
   GameLoadoutSchema,
+  GameOutcomeSchema,
   GameResult,
   GameSchema,
   GameService,
@@ -17,6 +18,8 @@ import {
   HelloSchema,
   MoveMadeSchema,
   MoveSchema,
+  RatingCategory,
+  RatingSchema,
   ServerEventSchema,
   Termination,
   TimeControlSchema,
@@ -231,6 +234,45 @@ it("shows points only to the winner", async () => {
   postGameStore.reset();
 });
 
+it("result dialog shows elo after reload", async () => {
+  postGameStore.reset();
+  setup(
+    finishedWhiteWins({
+      rated: true,
+      outcome: create(GameOutcomeSchema, {
+        whiteRatingDelta: 8,
+        blackRatingDelta: -8,
+        pointsAwarded: 10n,
+        xpGained: 30n,
+        progressionReady: true,
+      }),
+    }),
+  );
+  expect(await screen.findByText("Bạn thắng")).toBeInTheDocument();
+  expect(screen.getByText("Elo: +8")).toBeInTheDocument();
+  expect(screen.getByText("Điểm: +10")).toBeInTheDocument();
+  expect(screen.getByText("Kinh nghiệm: +30")).toBeInTheDocument();
+});
+
+it("falls back to event store before progression is ready", async () => {
+  postGameStore.reset();
+  postGameStore.put("g1", { xpGained: 25n, levelUp: true, level: 4 });
+  setup(
+    finishedWhiteWins({
+      rated: true,
+      outcome: create(GameOutcomeSchema, {
+        whiteRatingDelta: 8,
+        blackRatingDelta: -8,
+        progressionReady: false,
+      }),
+    }),
+  );
+  expect(await screen.findByText("Elo: +8")).toBeInTheDocument();
+  expect(screen.getByText("Kinh nghiệm: +25")).toBeInTheDocument();
+  expect(screen.getByText("Lên cấp 4")).toBeInTheDocument();
+  postGameStore.reset();
+});
+
 it("shows the result next to the reason after closing the dialog", async () => {
   setup(finishedWhiteWins());
   fireEvent.click(await screen.findByRole("button", { name: "Xem lại" }));
@@ -422,6 +464,204 @@ it("RF4 clocks follow the server time even when the device clock is minutes off"
   setup(game, { getGame: () => ({ game, serverTime: timestampFromMs(serverNowMs) }) });
   expect(await screen.findByText(/^1:0[45]$/)).toBeInTheDocument();
   expect(screen.queryByText(/^6:0\d$/)).toBeNull();
+});
+
+// --- Spectator mode (viewer not seated in the game) ---
+
+const GUEST_GAME_ID = "g1";
+
+function setupGuest(
+  game: Game | ConnectError,
+  rpc: Record<string, unknown> = {},
+  meGate?: Promise<void>,
+) {
+  const watchGame = vi.fn(() => ({}));
+  const getMe = vi.fn(() => {
+    const fail = () => new ConnectError("no session", Code.Unauthenticated);
+    if (!meGate) throw fail();
+    return meGate.then(() => {
+      throw fail();
+    });
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe,
+      getPublicProfile: (req: { userId: string }) => ({
+        profile: {
+          ratings: [
+            create(RatingSchema, {
+              category: RatingCategory.BLITZ,
+              rating: req.userId === "u1" ? 1500 : 1400,
+            }),
+          ],
+        },
+      }),
+    } as never);
+    service(RealtimeService, { issueTicket: () => ({ ticket: "g" }) });
+    service(GameService, {
+      getGame: () => {
+        if (game instanceof ConnectError) throw game;
+        return { game, serverTime: timestampFromMs(Date.now()) };
+      },
+      watchGame,
+      unwatchGame: () => ({}),
+      ...rpc,
+    } as never);
+  });
+  return { watchGame, getMe, ...renderApp(`/van/${GUEST_GAME_ID}`, transport) };
+}
+
+function helloEvent(connectionId: string, guest: boolean) {
+  return create(ServerEventSchema, {
+    topic: guest ? "guest" : "user:u1",
+    seq: 1n,
+    payload: { case: "hello", value: create(HelloSchema, { connectionId, guest }) },
+  });
+}
+
+const liveGame = (extra: Record<string, unknown> = {}) =>
+  makeGame({
+    moves: OPENING,
+    fen: AFTER_E5,
+    version: 2n,
+    category: RatingCategory.BLITZ,
+    rated: true,
+    ...extra,
+  });
+
+it("guest watches an active game", async () => {
+  const { watchGame, getMe, router } = setupGuest(liveGame());
+  const grid = await screen.findByRole("grid", { name: "Bàn cờ" });
+  expect(grid).toHaveAttribute("aria-disabled", "true");
+  expect(router.state.location.pathname).toBe("/van/g1");
+  expect(screen.getByText("Đang xem trực tiếp")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Đầu hàng" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Xin hòa" })).not.toBeInTheDocument();
+  // Both players' Elo, from their public profiles.
+  expect(await screen.findByText("Elo 1500")).toBeInTheDocument();
+  expect(screen.getByText("Elo 1400")).toBeInTheDocument();
+  // White is at the bottom and the pieces cannot be moved.
+  expect(grid.querySelector("button")).toHaveAccessibleName("a8, Xe đen");
+  fireEvent.click(screen.getByRole("button", { name: "g1, Mã trắng" }));
+  expect(screen.getByRole("button", { name: "g1, Mã trắng" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  const ws = await socket();
+  ws.emit(helloEvent("c1", true));
+  await waitFor(() =>
+    expect(watchGame).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: "g1", connectionId: "c1" }),
+      expect.anything(),
+    ),
+  );
+  ws.emit(moveMade(1n, 3n, { uci: "g1f3", san: "Nf3" }, AFTER_NF3));
+  expect(getMe.mock.calls.length).toBeLessThanOrEqual(2);
+  expect(
+    await within(screen.getByLabelText("Danh sách nước đi")).findByText("Nf3"),
+  ).toBeInTheDocument();
+});
+
+it("guest opening a waiting game sees not found", async () => {
+  const { router } = setupGuest(new ConnectError("không tìm thấy ván", Code.NotFound));
+  expect(
+    await screen.findByText("Không tìm thấy ván này. Ván có thể chưa bắt đầu hoặc không tồn tại."),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Xem các ván đang diễn ra" })).toHaveAttribute(
+    "href",
+    "/xem",
+  );
+  expect(router.state.location.pathname).toBe("/van/g1");
+});
+
+it("player view unchanged", async () => {
+  const watchGame = vi.fn(() => ({}));
+  setup(liveGame(), { watchGame });
+  expect(await screen.findByRole("button", { name: "Đầu hàng" })).toBeInTheDocument();
+  expect(screen.queryByText("Đang xem trực tiếp")).not.toBeInTheDocument();
+  const ws = await socket();
+  ws.emit(helloEvent("c1", false));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(watchGame).not.toHaveBeenCalled();
+  expect(FakeWebSocket.instances).toHaveLength(1);
+});
+
+it("spectator sees the result line and both Elo changes after the game", async () => {
+  setupGuest(
+    liveGame({
+      status: GameStatus.FINISHED,
+      result: GameResult.WHITE_WINS,
+      termination: Termination.RESIGN,
+      outcome: create(GameOutcomeSchema, { whiteRatingDelta: 8, blackRatingDelta: -8 }),
+    }),
+  );
+  expect(await screen.findByText("Trắng thắng · đầu hàng")).toBeInTheDocument();
+  expect(screen.getByText("An: Elo +8")).toBeInTheDocument();
+  expect(screen.getByText("Bình: Elo -8")).toBeInTheDocument();
+  // No player dialog and no button that needs a login.
+  expect(screen.queryByRole("button", { name: "Xem lại" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Về sảnh" })).not.toBeInTheDocument();
+});
+
+it("shows no player UI to a guest while GetMe is still loading", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const getGame = vi.fn();
+  const finished = liveGame({
+    status: GameStatus.FINISHED,
+    result: GameResult.WHITE_WINS,
+    termination: Termination.RESIGN,
+  });
+  getGame.mockImplementation(() => ({ game: finished, serverTime: timestampFromMs(Date.now()) }));
+  setupGuest(finished, { getGame }, gate);
+  await waitFor(() => expect(getGame).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 50));
+  // GetGame has answered, GetMe has not: no result dialog, no player actions.
+  expect(screen.queryByRole("button", { name: "Xem lại" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Đã gửi lời xin hòa/)).not.toBeInTheDocument();
+  await act(async () => release());
+  expect(await screen.findByText("Trắng thắng · đầu hàng")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Xem lại" })).not.toBeInTheDocument();
+});
+
+it("shows no player actions to a guest on an active game while GetMe is loading", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  setupGuest(liveGame(), {}, gate);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText(/Đã gửi lời xin hòa/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Đầu hàng" })).not.toBeInTheDocument();
+  await act(async () => release());
+  expect(await screen.findByText("Đang xem trực tiếp")).toBeInTheDocument();
+});
+
+it("a failing GetMe is not refetched without end and the page does not flicker", async () => {
+  const getMe = vi.fn(() => {
+    throw new ConnectError("down", Code.Unavailable);
+  });
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, { getMe, getPublicProfile: () => ({}) } as never);
+    service(RealtimeService, { issueTicket: () => ({ ticket: "g" }) });
+    service(GameService, {
+      getGame: () => ({ game: liveGame(), serverTime: timestampFromMs(Date.now()) }),
+    } as never);
+  });
+  renderApp("/van/g1", transport);
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  await new Promise((r) => setTimeout(r, 400));
+  expect(getMe.mock.calls.length).toBeLessThanOrEqual(2);
+  expect(screen.getByRole("grid", { name: "Bàn cờ" })).toBeInTheDocument();
+});
+
+it("resign confirmation focuses the least destructive button", async () => {
+  setup(liveGame());
+  fireEvent.click(await screen.findByRole("button", { name: "Đầu hàng" }));
+  expect(await screen.findByRole("button", { name: "Tiếp tục chơi" })).toHaveFocus();
 });
 
 it("toggles the room fullscreen layout from the side panel and Escape leaves it", async () => {

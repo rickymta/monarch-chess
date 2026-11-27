@@ -116,18 +116,7 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 	if err != nil {
 		return nil, err
 	}
-	byCat := make(map[string]store.Rating, len(rows))
-	for _, r := range rows {
-		byCat[r.Category] = r
-	}
-	ratings := make([]*monarchv1.Rating, 0, len(rating.All))
-	for _, c := range rating.All {
-		r := &monarchv1.Rating{Category: categoryProto(c), Rating: rating.Initial}
-		if row, ok := byCat[string(c)]; ok {
-			r.Rating, r.Games = row.Rating, uint32(row.Games)
-		}
-		ratings = append(ratings, r)
-	}
+	ratings := ratingsWithDefaults(rows)
 	m := &monarchv1.Me{
 		User:          Summary(u),
 		Email:         u.Email,
@@ -153,6 +142,24 @@ func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*mona
 		}
 	}
 	return m, nil
+}
+
+// ratingsWithDefaults returns one entry per rating category (BULLET, BLITZ,
+// RAPID order); categories without a row get the initial rating and 0 games.
+func ratingsWithDefaults(rows []store.Rating) []*monarchv1.Rating {
+	byCat := make(map[string]store.Rating, len(rows))
+	for _, r := range rows {
+		byCat[r.Category] = r
+	}
+	ratings := make([]*monarchv1.Rating, 0, len(rating.All))
+	for _, c := range rating.All {
+		r := &monarchv1.Rating{Category: categoryProto(c), Rating: rating.Initial}
+		if row, ok := byCat[string(c)]; ok {
+			r.Rating, r.Games = row.Rating, uint32(row.Games)
+		}
+		ratings = append(ratings, r)
+	}
+	return ratings
 }
 
 func categoryProto(c rating.Category) monarchv1.RatingCategory {
@@ -307,10 +314,22 @@ func (s *Service) GetPublicProfile(ctx context.Context, req *connect.Request[mon
 	if err != nil {
 		return nil, s.internal(err)
 	}
+	rows, err := s.q.ListUserRatings(ctx, u.ID)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	played, err := s.q.CountUserGames(ctx, store.CountUserGamesParams{
+		UserID: u.ID, Status: pgtype.Text{String: "finished", Valid: true},
+	})
+	if err != nil {
+		return nil, s.internal(err)
+	}
 	return connect.NewResponse(&monarchv1.GetPublicProfileResponse{Profile: &monarchv1.PublicProfile{
 		User:        Summary(u),
 		CreatedAt:   timestamppb.New(u.CreatedAt.Time),
 		Progress:    prog,
 		SeasonRanks: ranks,
+		Ratings:     ratingsWithDefaults(rows),
+		GamesPlayed: uint32(played),
 	}}), nil
 }
