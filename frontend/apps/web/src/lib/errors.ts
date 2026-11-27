@@ -13,3 +13,6 @@ export function errorMessage(err: unknown): string {
   }
   return "Có lỗi xảy ra, thử lại sau";
 }
+
+/** Backend message for joining your own room (same status code as "already in a game"). */
+export const MSG_OWN_ROOM = "Bạn không thể vào phòng của chính mình.";

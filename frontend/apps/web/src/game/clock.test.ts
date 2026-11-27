@@ -96,6 +96,27 @@ describe("displayClock", () => {
   });
 });
 
+describe("displayClock for unlimited games", () => {
+  const unlimited = (over = {}) =>
+    makeGame({
+      timeControl: create(TimeControlSchema, { initialSeconds: 0, incrementSeconds: 0 }),
+      ...over,
+    });
+  it("still reports the first-move window before two plies", () => {
+    const g = unlimited({ moves: moves(1), deadlineAt: timestampFromMs(NOW + 20_000) });
+    expect(displayClock(g, NOW)).toEqual({
+      whiteMs: Infinity,
+      blackMs: Infinity,
+      running: null,
+      firstMoveMsLeft: 20_000,
+    });
+  });
+  it("has no countdown once two plies are played", () => {
+    const g = unlimited({ deadlineAt: timestampFromMs(NOW + 20_000) });
+    expect(displayClock(g, NOW).firstMoveMsLeft).toBeUndefined();
+  });
+});
+
 describe("formatClock", () => {
   it("formats by magnitude", () => {
     expect(formatClock(7400)).toBe("0:07.4");

@@ -46,7 +46,7 @@ export function Board2D(props: BoardViewProps) {
 
   return (
     <div
-      className="mx-auto aspect-square w-[min(100%,calc(100dvh-10rem))] rounded-md p-[2%]"
+      className="mx-auto aspect-square w-[min(100%,max(12rem,calc(100dvh-19rem)))] md:w-[min(100%,max(12rem,calc(100dvh-14rem)))] rounded-md p-[2%]"
       style={{ backgroundColor: theme.frame, boxShadow: `inset 0 0 0 2px ${theme.trim}` }}
     >
       <div role="grid" aria-label="Bàn cờ" className="grid h-full w-full grid-cols-8 grid-rows-8">

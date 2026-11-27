@@ -151,12 +151,15 @@ function CreateRoomCard() {
 }
 
 function JoinCard() {
+  const { me } = useMe();
   const navigate = useNavigate();
+  const refetchMe = useRefetchMe();
   const [code, setCode] = useState("");
   const join = useMutation(GameService.method.joinRoom, {
     onSuccess: (res) => {
       if (res.game) void navigate({ to: "/van/$id", params: { id: res.game.id } });
     },
+    onError: () => void refetchMe(),
   });
   return (
     <Card>
@@ -175,6 +178,18 @@ function JoinCard() {
         {join.error ? (
           <p role="alert" className="text-sm text-destructive">
             {errorMessage(join.error)}
+            {me?.activeGameId ? (
+              <>
+                {" "}
+                <Link
+                  to="/van/$id"
+                  params={{ id: me.activeGameId }}
+                  className="font-semibold text-primary"
+                >
+                  Quay lại ván
+                </Link>
+              </>
+            ) : null}
           </p>
         ) : null}
         <Button type="submit" className="w-full" disabled={join.isPending}>

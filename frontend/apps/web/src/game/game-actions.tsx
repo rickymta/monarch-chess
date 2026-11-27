@@ -7,6 +7,7 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useRefetchMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { canAbort, canOfferDraw, canRespondDraw, canResign } from "./permissions";
 import { useGameCache, useNow } from "./use-game";
@@ -132,8 +133,18 @@ export function WaitingPanel({ game, myColor }: { game: Game; myColor: Color }) 
       setShownLink(link);
     }
   };
+  const refetchMe = useRefetchMe();
   const cancel = () =>
-    m.abort.mutate({ gameId: m.gameId }, { onSuccess: () => void navigate({ to: "/" }) });
+    m.abort.mutate(
+      { gameId: m.gameId },
+      {
+        onSuccess: async () => {
+          // Clear activeGameId first so the lobby does not offer the cancelled room.
+          await refetchMe().catch(() => undefined);
+          void navigate({ to: "/" });
+        },
+      },
+    );
   return (
     <div className="mx-auto max-w-md space-y-4 text-center">
       <p className="text-sm text-muted-foreground">

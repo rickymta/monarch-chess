@@ -24,11 +24,14 @@ function sideToMove(game: Game): "white" | "black" {
 
 export function displayClock(game: Game, nowServerMs: number): DisplayClock {
   const tc = game.timeControl;
-  if (tc && tc.initialSeconds === 0 && tc.incrementSeconds === 0) {
+  const unlimited = !!tc && tc.initialSeconds === 0 && tc.incrementSeconds === 0;
+  // The server applies the first-move window even to unlimited games.
+  const firstMoves = game.status === GameStatus.ACTIVE && game.moves.length < 2;
+  if (unlimited && !firstMoves) {
     return { whiteMs: Infinity, blackMs: Infinity, running: null };
   }
-  const whiteMs = Number(game.clock?.whiteMs ?? 0n);
-  const blackMs = Number(game.clock?.blackMs ?? 0n);
+  const whiteMs = unlimited ? Infinity : Number(game.clock?.whiteMs ?? 0n);
+  const blackMs = unlimited ? Infinity : Number(game.clock?.blackMs ?? 0n);
   // For non-active games deadlineAt is not a clock (e.g. waiting-room expiry).
   if (game.status !== GameStatus.ACTIVE) {
     return { whiteMs, blackMs, running: null };

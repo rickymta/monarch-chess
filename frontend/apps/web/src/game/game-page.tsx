@@ -15,7 +15,7 @@ import { MoveList } from "./move-list";
 import { myColorIn } from "./permissions";
 import { PlayerBar } from "./player-bar";
 import { ReplayControls } from "./replay-controls";
-import { ResultDialog } from "./result-dialog";
+import { ResultDialog, resultHeadline } from "./result-dialog";
 import { applyUci, fenAtPly, START_FEN, useGame, useNow } from "./use-game";
 
 export function GamePage({ id }: { id: string }) {
@@ -35,7 +35,7 @@ export function GamePage({ id }: { id: string }) {
   const timed =
     !!game?.timeControl &&
     (game.timeControl.initialSeconds > 0 || game.timeControl.incrementSeconds > 0);
-  const now = useNow(100, active && timed);
+  const now = useNow(100, active && (timed || (game?.moves.length ?? 0) < 2));
 
   if (isLoading) return <p className="text-center text-muted-foreground">Đang tải ván…</p>;
   if (!game) {
@@ -57,8 +57,6 @@ export function GamePage({ id }: { id: string }) {
   const fen = over ? fenAtPly(game.moves, ply) : (optimistic ?? (game.fen || START_FEN));
   const lastUci = over ? game.moves[ply - 1]?.uci : (pendingUci ?? game.moves[total - 1]?.uci);
   const clock = displayClock(game, now);
-  const bottom = myColor === Color.BLACK ? Color.BLACK : Color.WHITE;
-  const top = bottom === Color.WHITE ? Color.BLACK : Color.WHITE;
   const toMove = total % 2 === 0 ? Color.WHITE : Color.BLACK;
 
   const bar = (color: Color) => (
@@ -75,20 +73,17 @@ export function GamePage({ id }: { id: string }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="space-y-2">
-        {bar(top)}
-        <BoardView
-          game={game}
-          myColor={myColor}
-          controllerProps={{
-            fen,
-            canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
-            onMove: makeMove,
-            lastUci,
-          }}
-        />
-        {bar(bottom)}
-      </div>
+      <BoardView
+        game={game}
+        myColor={myColor}
+        renderBar={bar}
+        controllerProps={{
+          fen,
+          canMove: active && !pendingUci && myColor !== Color.UNSPECIFIED,
+          onMove: makeMove,
+          lastUci,
+        }}
+      />
       <div className="space-y-4">
         <Card>
           {waiting ? (
@@ -102,7 +97,7 @@ export function GamePage({ id }: { id: string }) {
             <ReplayControls ply={ply} total={total} onChange={setReplayPly} />
             {!dialogOpen ? (
               <p className="text-center text-sm text-muted-foreground">
-                Kết quả: {terminationLabel(game.termination)}
+                {resultHeadline(game, myColor)} · {terminationLabel(game.termination)}
               </p>
             ) : null}
             <Button className="w-full" variant="outline" onClick={() => void navigate({ to: "/" })}>

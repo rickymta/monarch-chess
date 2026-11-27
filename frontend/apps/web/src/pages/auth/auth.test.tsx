@@ -4,6 +4,7 @@ import {
   AccountService,
   AuthService,
   MeSchema,
+  RealtimeService,
   ProgressSchema,
   UserSummarySchema,
 } from "@monarch/api";
@@ -172,4 +173,27 @@ it("treats an already-expired session as a successful logout", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Tài khoản" }));
   await userEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/dang-nhap"));
+});
+
+it("survives StrictMode when the guard's getMe is still in flight", async () => {
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      send() {}
+      close() {}
+    },
+  );
+  const transport = createRouterTransport(({ service }) => {
+    service(AccountService, {
+      getMe: async () => {
+        await new Promise((r) => setTimeout(r, 30));
+        return { me: makeMe(true) };
+      },
+    });
+    service(RealtimeService, { issueTicket: () => ({ ticket: "t" }) });
+  });
+  renderApp("/lich-su", transport, { strict: true });
+  expect(await screen.findByRole("heading", { name: "Lịch sử" })).toBeInTheDocument();
+  expect(screen.queryByText("Có lỗi xảy ra, thử lại sau")).not.toBeInTheDocument();
+  vi.unstubAllGlobals();
 });

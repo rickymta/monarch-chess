@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
+import { createQueryOptions } from "@connectrpc/connect-query";
 import {
   AccountService,
   ClockSchema,
@@ -12,6 +13,7 @@ import {
   GameStatus,
   MeSchema,
   RealtimeService,
+  GetGameResponseSchema,
   Termination,
   TimeControlSchema,
   UserSummarySchema,
@@ -19,6 +21,7 @@ import {
 } from "@monarch/api";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { postGameStore } from "@/realtime/post-game-store";
 import { renderApp } from "@/test/render";
 
 class FakeWebSocket {
@@ -88,7 +91,7 @@ function setup(game: Game, rpc: Record<string, unknown> = {}) {
       ...rpc,
     } as never);
   });
-  return renderApp("/van/g1", transport);
+  return { transport, ...renderApp("/van/g1", transport) };
 }
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -159,4 +162,74 @@ it("shows an incoming draw offer with accept and decline", async () => {
   setup(makeGame({ moves, drawOffer: Color.BLACK }));
   expect(await screen.findByRole("button", { name: "Đồng ý" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Từ chối" })).toBeInTheDocument();
+});
+
+it("does not let a stale MakeMove response rewind a newer cached game", async () => {
+  const holder: { ctx?: ReturnType<typeof setup> } = {};
+  const keyFor = (c: ReturnType<typeof setup>) =>
+    createQueryOptions(GameService.method.getGame, { gameId: "g1" }, { transport: c.transport })
+      .queryKey;
+  const makeMove = vi.fn(() => {
+    // The provider applied the opponent's reply (v3) before this response (v2) landed.
+    const c = holder.ctx!;
+    c.router.options.context.queryClient.setQueryData(
+      keyFor(c),
+      create(GetGameResponseSchema, { game: makeGame({ version: 3n }) }),
+    );
+    return { game: makeGame({ version: 2n }) };
+  });
+  const ctx = setup(makeGame({ version: 1n }), { makeMove });
+  holder.ctx = ctx;
+  await screen.findByRole("grid", { name: "Bàn cờ" });
+  click("e2, Tốt trắng");
+  click("e4, trống");
+  await waitFor(() => expect(makeMove).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 50));
+  const cached = ctx.router.options.context.queryClient.getQueryData<{ game?: Game }>(keyFor(ctx));
+  expect(cached?.game?.version).toBe(3n);
+});
+
+const finishedWhiteWins = (extra: Record<string, unknown> = {}) =>
+  makeGame({
+    status: GameStatus.FINISHED,
+    result: GameResult.WHITE_WINS,
+    termination: Termination.CHECKMATE,
+    ...extra,
+  });
+
+it("shows points only to the winner", async () => {
+  postGameStore.reset();
+  postGameStore.put("g1", { pointsAwarded: 10n });
+  const lost = setup(finishedWhiteWins({ white: makeGame().black, black: makeGame().white }));
+  expect(await screen.findByText("Bạn thua")).toBeInTheDocument();
+  expect(screen.queryByText(/Điểm: \+10/)).not.toBeInTheDocument();
+  lost.unmount();
+  setup(finishedWhiteWins());
+  expect(await screen.findByText("Bạn thắng")).toBeInTheDocument();
+  expect(screen.getByText("Điểm: +10")).toBeInTheDocument();
+  postGameStore.reset();
+});
+
+it("shows the result next to the reason after closing the dialog", async () => {
+  setup(finishedWhiteWins());
+  fireEvent.click(await screen.findByRole("button", { name: "Xem lại" }));
+  expect(screen.getByText("Bạn thắng · chiếu hết")).toBeInTheDocument();
+});
+
+it("shows the first-move countdown for unlimited games", async () => {
+  setup(
+    makeGame({
+      timeControl: create(TimeControlSchema, { initialSeconds: 0, incrementSeconds: 0 }),
+      deadlineAt: timestampFromMs(Date.now() + 23_000),
+    }),
+  );
+  expect(await screen.findByText(/Đi nước đầu: \d+s/)).toBeInTheDocument();
+});
+
+it("offers a flip button that turns the board", async () => {
+  setup(makeGame());
+  const grid = await screen.findByRole("grid", { name: "Bàn cờ" });
+  expect(grid.querySelector("button")).toHaveAccessibleName("a8, Xe đen");
+  fireEvent.click(screen.getByRole("button", { name: "Lật bàn" }));
+  expect(grid.querySelector("button")).toHaveAccessibleName("h1, Xe trắng");
 });

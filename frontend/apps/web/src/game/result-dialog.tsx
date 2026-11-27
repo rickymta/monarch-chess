@@ -21,7 +21,7 @@ const TIERS: Record<RankTier, string> = {
   [RankTier.KING]: "Vua",
 };
 
-function headline(game: Game, myColor: Color): string {
+export function resultHeadline(game: Game, myColor: Color): string {
   const r = resultFor(game, myColor);
   if (r) return HEADLINES[r];
   return game.result === GameResult.WHITE_WINS ? "Trắng thắng" : "Đen thắng";
@@ -43,7 +43,9 @@ export function ResultDialog({ game, myColor, post, onReplay, onLobby }: Props) 
   const delta = myColor === Color.WHITE ? post?.whiteRatingDelta : post?.blackRatingDelta;
   const lines: string[] = [];
   if (game.rated && delta !== undefined) lines.push(`Elo: ${signed(delta)}`);
-  if (post?.pointsAwarded) lines.push(`Điểm: +${post.pointsAwarded}`);
+  // GameEnded carries the winner's award only.
+  if (post?.pointsAwarded && resultFor(game, myColor) === "win")
+    lines.push(`Điểm: +${post.pointsAwarded}`);
   if (post?.xpGained) lines.push(`Kinh nghiệm: +${post.xpGained}`);
   if (post?.levelUp) lines.push(`Lên cấp ${post.level ?? ""}`.trim());
   if (post?.rankDelta) {
@@ -52,7 +54,7 @@ export function ResultDialog({ game, myColor, post, onReplay, onLobby }: Props) 
   }
   if (post?.grantedItemIds?.length) lines.push(`Vật phẩm mới: ${post.grantedItemIds.length}`);
   return (
-    <Dialog open title={headline(game, myColor)} onClose={onReplay}>
+    <Dialog open title={resultHeadline(game, myColor)} onClose={onReplay}>
       <p className="text-sm text-muted-foreground">Lý do: {terminationLabel(game.termination)}</p>
       {lines.length > 0 ? (
         <ul className="mt-3 space-y-1 text-sm">

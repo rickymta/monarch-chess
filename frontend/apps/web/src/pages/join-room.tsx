@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { useRefetchMe } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, MSG_OWN_ROOM } from "@/lib/errors";
 
 /** `/phong/$code`: joins the room once, then lands on the game. */
 export function JoinRoomPage() {
@@ -15,6 +15,7 @@ export function JoinRoomPage() {
   const refetchMe = useRefetchMe();
   const started = useRef(false);
   const [error, setError] = useState<unknown>();
+  const [activeGameId, setActiveGameId] = useState<string>();
 
   useEffect(() => {
     // StrictMode re-runs effects; a ref keeps the one-shot join to a single call.
@@ -26,16 +27,18 @@ export function JoinRoomPage() {
         const res = await createClient(GameService, transport).joinRoom({ code });
         if (res.game) await toGame(res.game.id);
       } catch (err) {
-        // Own room, or already in a game: continue that game when there is one.
         if (err instanceof ConnectError && err.code === Code.FailedPrecondition) {
           try {
             const { me } = await refetchMe();
-            if (me?.activeGameId) {
+            // Own room: continue that game. Any other precondition (e.g. already in a game)
+            // is shown, with a way back.
+            if (err.rawMessage === MSG_OWN_ROOM && me?.activeGameId) {
               await toGame(me.activeGameId);
               return;
             }
+            setActiveGameId(me?.activeGameId || undefined);
           } catch {
-            // Fall through to the error message below.
+            // Show the original error below.
           }
         }
         setError(err);
@@ -50,6 +53,15 @@ export function JoinRoomPage() {
           <p role="alert" className="mb-3 text-sm text-destructive">
             {errorMessage(error)}
           </p>
+          {activeGameId ? (
+            <Link
+              to="/van/$id"
+              params={{ id: activeGameId }}
+              className="mr-4 font-semibold text-primary"
+            >
+              Quay lại ván
+            </Link>
+          ) : null}
           <Link to="/" className="font-semibold text-primary">
             Về sảnh
           </Link>

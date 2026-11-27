@@ -101,7 +101,9 @@ it("shows an active-game banner with a way back", async () => {
 
 it("join link: joins once and replaces with the game page", async () => {
   const joinRoom = vi.fn(() => ({ game: create(GameSchema, { id: "g2" }) }));
-  const { router } = renderApp("/phong/XYZ", transportWith(makeMe(true), { joinRoom }));
+  const { router } = renderApp("/phong/XYZ", transportWith(makeMe(true), { joinRoom }), {
+    strict: true,
+  });
   await waitFor(() => expect(router.state.location.pathname).toBe("/van/g2"));
   expect(joinRoom).toHaveBeenCalledTimes(1);
 });
@@ -123,4 +125,25 @@ it("join link failure shows the message and a link home", async () => {
     await screen.findByText("Không tìm thấy phòng hoặc phòng đã bắt đầu."),
   ).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Về sảnh" })).toHaveAttribute("href", "/");
+});
+
+it("join link with an unfinished game shows the message and a way back", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Bạn đang có một ván chưa kết thúc.", Code.FailedPrecondition);
+  });
+  const { router } = renderApp("/phong/XYZ", transportWith(makeMe(true, "g5"), { joinRoom }));
+  expect(await screen.findByText("Bạn đang có một ván chưa kết thúc.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Quay lại ván" })).toHaveAttribute("href", "/van/g5");
+  expect(router.state.location.pathname).toBe("/phong/XYZ");
+});
+
+it("lobby join card with an unfinished game links back to it", async () => {
+  const joinRoom = vi.fn(() => {
+    throw new ConnectError("Bạn đang có một ván chưa kết thúc.", Code.FailedPrecondition);
+  });
+  renderApp("/", transportWith(makeMe(true, "g5"), { joinRoom }));
+  fireEvent.change(await screen.findByLabelText("Mã phòng"), { target: { value: "ABC" } });
+  fireEvent.click(screen.getByRole("button", { name: "Vào phòng" }));
+  expect(await screen.findByText(/Bạn đang có một ván chưa kết thúc\./)).toBeInTheDocument();
+  expect(screen.getAllByRole("link", { name: "Quay lại ván" }).length).toBeGreaterThan(0);
 });
