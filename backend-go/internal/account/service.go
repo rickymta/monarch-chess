@@ -9,12 +9,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	monarchv1 "monarch/backend/gen/monarch/v1"
 	"monarch/backend/gen/monarch/v1/monarchv1connect"
 	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/items"
 	"monarch/backend/internal/principal"
+	"monarch/backend/internal/rating"
 	"monarch/backend/internal/store"
 )
 
@@ -37,7 +40,8 @@ func Summary(u store.User) *monarchv1.UserSummary {
 
 // Service implements monarchv1connect.AccountServiceHandler.
 type Service struct {
-	monarchv1connect.UnimplementedAccountServiceHandler // SetLoadout needs the catalog (phase 2)
+	monarchv1connect.UnimplementedAccountServiceHandler // embedded for forward compatibility
+	pool                                                *pgxpool.Pool
 	q                                                   *store.Queries
 	log                                                 *slog.Logger
 }
@@ -45,11 +49,11 @@ type Service struct {
 var _ monarchv1connect.AccountServiceHandler = (*Service)(nil)
 
 // NewService returns a Service; a nil log falls back to slog.Default.
-func NewService(q *store.Queries, log *slog.Logger) *Service {
+func NewService(pool *pgxpool.Pool, q *store.Queries, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{q: q, log: log}
+	return &Service{pool: pool, q: q, log: log}
 }
 
 func (s *Service) internal(err error) error {
@@ -59,14 +63,74 @@ func (s *Service) internal(err error) error {
 
 func pgID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
 
-func me(u store.User) *monarchv1.Me {
-	return &monarchv1.Me{
+// me builds the caller's full account view. Season progress fields are filled
+// by the progression task.
+func (s *Service) me(ctx context.Context, q *store.Queries, u store.User) (*monarchv1.Me, error) {
+	defaults, err := q.ListDefaultItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	loadout := &monarchv1.Loadout{}
+	for _, d := range defaults {
+		switch d.Kind {
+		case items.KindPieces3D:
+			loadout.Pieces_3D = d.ID
+		case items.KindPieces2D:
+			loadout.Pieces_2D = d.ID
+		case items.KindBoard:
+			loadout.Board = d.ID
+		}
+	}
+	if u.LoadoutPieces3d.Valid {
+		loadout.Pieces_3D = u.LoadoutPieces3d.String
+	}
+	if u.LoadoutPieces2d.Valid {
+		loadout.Pieces_2D = u.LoadoutPieces2d.String
+	}
+	if u.LoadoutBoard.Valid {
+		loadout.Board = u.LoadoutBoard.String
+	}
+	rows, err := q.ListUserRatings(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	byCat := make(map[string]store.Rating, len(rows))
+	for _, r := range rows {
+		byCat[r.Category] = r
+	}
+	ratings := make([]*monarchv1.Rating, 0, len(rating.All))
+	for _, c := range rating.All {
+		r := &monarchv1.Rating{Category: categoryProto(c), Rating: rating.Initial}
+		if row, ok := byCat[string(c)]; ok {
+			r.Rating, r.Games = row.Rating, uint32(row.Games)
+		}
+		ratings = append(ratings, r)
+	}
+	m := &monarchv1.Me{
 		User:          Summary(u),
 		Email:         u.Email,
 		EmailVerified: u.EmailVerifiedAt.Valid,
-		Points:        int64(u.Points),
+		Points:        u.Points,
+		Loadout:       loadout,
+		Ratings:       ratings,
 		CreatedAt:     timestamppb.New(u.CreatedAt.Time),
 	}
+	if u.CurrentGameID.Valid {
+		m.ActiveGameId = uuid.UUID(u.CurrentGameID.Bytes).String()
+	}
+	return m, nil
+}
+
+func categoryProto(c rating.Category) monarchv1.RatingCategory {
+	switch c {
+	case rating.Bullet:
+		return monarchv1.RatingCategory_RATING_CATEGORY_BULLET
+	case rating.Blitz:
+		return monarchv1.RatingCategory_RATING_CATEGORY_BLITZ
+	case rating.Rapid:
+		return monarchv1.RatingCategory_RATING_CATEGORY_RAPID
+	}
+	return monarchv1.RatingCategory_RATING_CATEGORY_UNSPECIFIED
 }
 
 func (s *Service) caller(ctx context.Context) (uuid.UUID, error) {
@@ -87,7 +151,75 @@ func (s *Service) GetMe(ctx context.Context, _ *connect.Request[monarchv1.GetMeR
 	if err != nil {
 		return nil, s.internal(err)
 	}
-	return connect.NewResponse(&monarchv1.GetMeResponse{Me: me(u)}), nil
+	m, err := s.me(ctx, s.q, u)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	return connect.NewResponse(&monarchv1.GetMeResponse{Me: m}), nil
+}
+
+// SetLoadout equips owned items; an empty field resets that slot to the
+// default item. Ownership is checked under the user's row lock so a concurrent
+// revoke cannot leave an unowned item equipped.
+func (s *Service) SetLoadout(ctx context.Context, req *connect.Request[monarchv1.SetLoadoutRequest]) (*connect.Response[monarchv1.SetLoadoutResponse], error) {
+	id, err := s.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	if _, err := q.LockUser(ctx, pgID(id)); err != nil {
+		return nil, s.internal(err)
+	}
+	l := req.Msg.GetLoadout()
+	slots := []struct{ id, kind string }{
+		{l.GetPieces_3D(), items.KindPieces3D},
+		{l.GetPieces_2D(), items.KindPieces2D},
+		{l.GetBoard(), items.KindBoard},
+	}
+	var set [3]pgtype.Text
+	for i, sl := range slots {
+		if sl.id == "" {
+			continue
+		}
+		item, err := q.GetCatalogItem(ctx, sl.id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperr.New(connect.CodeNotFound, apperr.MsgItemNotFound)
+		}
+		if err != nil {
+			return nil, s.internal(err)
+		}
+		if item.Kind != sl.kind {
+			return nil, apperr.New(connect.CodeInvalidArgument, apperr.MsgItemWrongKind)
+		}
+		owned, err := items.OwnsItem(ctx, q, id, sl.id)
+		if err != nil {
+			return nil, s.internal(err)
+		}
+		if !owned {
+			return nil, apperr.New(connect.CodeFailedPrecondition, apperr.MsgItemNotOwned)
+		}
+		set[i] = pgtype.Text{String: sl.id, Valid: true}
+	}
+	if err := q.UpdateUserLoadout(ctx, store.UpdateUserLoadoutParams{Pieces3d: set[0], Pieces2d: set[1], Board: set[2], ID: pgID(id)}); err != nil {
+		return nil, s.internal(err)
+	}
+	u, err := q.GetUserByID(ctx, pgID(id))
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	m, err := s.me(ctx, q, u)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, s.internal(err)
+	}
+	return connect.NewResponse(&monarchv1.SetLoadoutResponse{Me: m}), nil
 }
 
 // UpdateProfile applies the non-empty display_name and avatar fields.
@@ -116,7 +248,11 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[monarc
 	if err != nil {
 		return nil, apperr.FromDB(err)
 	}
-	return connect.NewResponse(&monarchv1.UpdateProfileResponse{Me: me(u)}), nil
+	m, err := s.me(ctx, s.q, u)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	return connect.NewResponse(&monarchv1.UpdateProfileResponse{Me: m}), nil
 }
 
 // GetPublicProfile returns another player's public data (never the email).

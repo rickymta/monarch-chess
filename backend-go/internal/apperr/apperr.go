@@ -25,6 +25,13 @@ const (
 	MsgInvalidInput   = "Dữ liệu gửi lên không hợp lệ."
 	MsgPlayerNotFound = "Không tìm thấy người chơi."
 	MsgInternal       = "Máy chủ chưa thể xử lý yêu cầu. Vui lòng thử lại."
+
+	MsgItemNotFound    = "Không tìm thấy vật phẩm."
+	MsgItemOwned       = "Bạn đã sở hữu vật phẩm này."
+	MsgNotEnoughPoints = "Bạn không đủ điểm để mua vật phẩm này."
+	MsgItemNotOwned    = "Bạn chưa sở hữu vật phẩm này."
+	MsgItemWrongKind   = "Vật phẩm không đúng loại."
+	MsgRewardOnly      = "Vật phẩm này chỉ có được qua phần thưởng."
 )
 
 // Permanent is the time.Time representation of a permanent ban

@@ -24,6 +24,7 @@ var PublicProcedures = map[string]bool{
 	monarchv1connect.AuthServiceStartGoogleLoginProcedure:     true,
 	monarchv1connect.AuthServiceCompleteGoogleLoginProcedure:  true,
 	monarchv1connect.AccountServiceGetPublicProfileProcedure:  true,
+	monarchv1connect.ShopServiceListCatalogProcedure:          true,
 }
 
 // NewInterceptor authenticates requests via the session cookie or a Bearer

@@ -24,6 +24,7 @@ import (
 	"monarch/backend/internal/realtime"
 	"monarch/backend/internal/server"
 	"monarch/backend/internal/settings"
+	"monarch/backend/internal/shop"
 	"monarch/backend/internal/store"
 	"monarch/backend/internal/validation"
 )
@@ -120,7 +121,8 @@ func New(o Options) (*App, error) {
 		Redis:        server.PingFunc(func(ctx context.Context) error { return o.Redis.Ping(ctx).Err() }),
 		Interceptors: interceptors,
 		Auth:         authSvc,
-		Account:      account.NewService(queries, o.Log),
+		Account:      account.NewService(o.Pool, queries, o.Log),
+		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
 		Realtime:     realtime.NewService(tickets),
 		WS:           hub,
 		Origins:      o.PublicOrigins,
