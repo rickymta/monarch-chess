@@ -40,10 +40,13 @@ func (c *Controller) Invalidate() { c.store.Invalidate() }
 
 // SetMaintenance turns maintenance mode on or off with a message (<= 500
 // chars), then announces the new state. An empty message while turning
-// maintenance off keeps the previous message. by is the acting user (uuid.Nil
+// maintenance off keeps the previous message (this is the source of truth for
+// that rule; AdminSettingsService mirrors it only to detect no-ops). by is the acting user (uuid.Nil
 // for the CLI).
 func (c *Controller) SetMaintenance(ctx context.Context, enabled bool, message string, by uuid.UUID) error {
 	if !enabled && message == "" {
+		// Read fresh: another process may have changed the stored message.
+		c.store.Invalidate()
 		snap, err := c.store.Get(ctx)
 		if err != nil {
 			return err

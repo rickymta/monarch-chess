@@ -100,10 +100,11 @@ func TestMaintenanceMessageRunes(t *testing.T) {
 
 func TestUpdateSettingsAtomicReject(t *testing.T) {
 	api, admin := startAdmin(t)
+	rewardItems := twoRewardOnly(t, api)
 	bad := []struct{ name, key, raw string }{
 		{"time control 0+0", "time_controls", `[{"initial_seconds":0,"increment_seconds":0}]`},
 		{"duplicate time control", "time_controls", `[{"initial_seconds":60,"increment_seconds":0},{"initial_seconds":60,"increment_seconds":0}]`},
-		{"duplicate level", "level_rewards", `[{"level":3,"item_id":"x"},{"level":3,"item_id":"y"}]`},
+		{"duplicate level", "level_rewards", `[{"level":3,"item_id":"` + rewardItems[0] + `"},{"level":3,"item_id":"` + rewardItems[1] + `"}]`},
 		{"item not reward_only", "level_rewards", `[{"level":3,"item_id":"` + firstItem(t, api) + `"}]`},
 		{"null level rewards", "level_rewards", `null`},
 		{"null season rewards", "season_rewards", `null`},
@@ -149,6 +150,24 @@ func firstItem(t *testing.T, api *testenv.API) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+// twoRewardOnly marks two catalog items reward_only and returns their ids.
+func twoRewardOnly(t *testing.T, api *testenv.API) [2]string {
+	t.Helper()
+	var ids [2]string
+	rows, err := api.Env.Pool.Query(context.Background(),
+		`UPDATE catalog_items SET reward_only = true WHERE id IN (SELECT id FROM catalog_items WHERE NOT reward_only ORDER BY id DESC LIMIT 2) RETURNING id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for i := 0; rows.Next(); i++ {
+		if err := rows.Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ids
 }
 
 var seq atomic.Int32
@@ -376,5 +395,68 @@ func TestAdminSettingsAuthz(t *testing.T) {
 		if err := call(admin); err != nil {
 			t.Errorf("%s admin: %v", name, err)
 		}
+	}
+}
+
+// A change made behind this process's back (CLI, another replica) must not be
+// hidden by the settings cache.
+func TestAdminMaintenanceIgnoresStaleCache(t *testing.T) {
+	api, admin := startAdmin(t)
+	ctx := context.Background()
+	ws := api.NewPlayer(t, "Watcher").Dial(t)
+
+	// Warm the cache with maintenance off.
+	if res, err := api.Guest().System.GetSystemStatus(ctx, connect.NewRequest(&monarchv1.GetSystemStatusRequest{})); err != nil || res.Msg.Maintenance {
+		t.Fatalf("warm: %v %v", res, err)
+	}
+	if _, err := api.Env.Pool.Exec(ctx, `INSERT INTO settings (key, value, updated_at) VALUES
+		('maintenance', '{"enabled":true,"message":"từ CLI"}', now()),
+		('announcement_banner', '"banner cũ"', now())`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := admin.Staff.Settings.SetMaintenance(ctx, connect.NewRequest(&monarchv1.SetMaintenanceRequest{Enabled: false}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Msg.Status.Maintenance || res.Msg.Status.MaintenanceMessage != "từ CLI" {
+		t.Fatalf("status = %v, want off with kept message", res.Msg.Status)
+	}
+	ws.WaitFor(t, func(e *monarchv1.ServerEvent) bool {
+		return e.GetAnnouncement() != nil && !e.GetAnnouncement().Maintenance
+	})
+	var before string
+	if err := api.Env.Pool.QueryRow(ctx,
+		`SELECT before::text FROM admin_audit_log WHERE action = 'system.maintenance'`).Scan(&before); err != nil {
+		t.Fatalf("audit row: %v", err)
+	}
+	if !strings.Contains(before, `"enabled": true`) {
+		t.Fatalf("audit before = %s", before)
+	}
+
+	// Same for the banner: the DB holds "banner cũ", the cache does not know.
+	api.App.Settings.Invalidate()
+	if _, err := api.Guest().System.GetSystemStatus(ctx, connect.NewRequest(&monarchv1.GetSystemStatusRequest{})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.Env.Pool.Exec(ctx, `UPDATE settings SET value = '"banner mới"' WHERE key = 'announcement_banner'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Staff.Settings.SetBanner(ctx, connect.NewRequest(&monarchv1.SetBannerRequest{Banner: "banner mới"})); err != nil {
+		t.Fatal(err)
+	}
+	// Row already holds the requested value: no-op, no audit.
+	if n := auditCount(t, api, "system.banner"); n != 0 {
+		t.Fatalf("banner audit rows = %d, want 0", n)
+	}
+	if _, err := api.Env.Pool.Exec(ctx, `UPDATE settings SET value = '"banner khác"' WHERE key = 'announcement_banner'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Staff.Settings.SetBanner(ctx, connect.NewRequest(&monarchv1.SetBannerRequest{Banner: "banner mới"})); err != nil {
+		t.Fatal(err)
+	}
+	var bb string
+	if err := api.Env.Pool.QueryRow(ctx, `SELECT before::text FROM admin_audit_log WHERE action = 'system.banner'`).Scan(&bb); err != nil || !strings.Contains(bb, "banner khác") {
+		t.Fatalf("banner audit before = %s (%v)", bb, err)
 	}
 }

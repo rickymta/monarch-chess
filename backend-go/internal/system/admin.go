@@ -208,11 +208,13 @@ func (a *AdminSettingsService) SetMaintenance(ctx context.Context, req *connect.
 		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
 	m := req.Msg
-	before, err := a.d.Controller.Status(ctx)
+	before, err := a.freshStatus(ctx)
 	if err != nil {
 		return nil, a.internal(err)
 	}
 	msg := m.Message
+	// Mirrors Controller.SetMaintenance, which owns the rule that an empty
+	// message while turning off keeps the old one; used only to detect no-ops.
 	if !m.Enabled && msg == "" {
 		msg = before.MaintenanceMessage
 	}
@@ -245,7 +247,7 @@ func (a *AdminSettingsService) SetBanner(ctx context.Context, req *connect.Reque
 		return nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
 	}
 	m := req.Msg
-	before, err := a.d.Controller.Status(ctx)
+	before, err := a.freshStatus(ctx)
 	if err != nil {
 		return nil, a.internal(err)
 	}
@@ -268,16 +270,32 @@ func (a *AdminSettingsService) SetBanner(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(&monarchv1.SetBannerResponse{Status: statusOf(after)}), nil
 }
 
+// freshStatus reads the status bypassing the cache, which another replica or
+// the CLI may have made stale.
+func (a *AdminSettingsService) freshStatus(ctx context.Context) (settings.Snapshot, error) {
+	a.d.Controller.Invalidate()
+	return a.d.Controller.Status(ctx)
+}
+
+// audit records e after the Controller already applied the change; a failure is
+// logged with the lost entry so it can be reconstructed.
 func (a *AdminSettingsService) audit(ctx context.Context, e audit.Entry) error {
-	tx, err := a.d.Pool.Begin(ctx)
+	err := func() error {
+		tx, err := a.d.Pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := audit.Record(ctx, store.New(tx), a.d.Now().UTC(), e); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}()
 	if err != nil {
-		return err
+		a.d.Log.Error("audit entry lost after settings write", "action", e.Action, "target", e.TargetID,
+			"before", e.Before, "after", e.After, "reason", e.Reason, "err", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := audit.Record(ctx, store.New(tx), a.d.Now().UTC(), e); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return err
 }
 
 func pgUUID(id [16]byte) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
