@@ -49,6 +49,8 @@ var (
 			{Rule{"resend-verification:user", 3, time.Hour}, byUser},
 		},
 		monarchv1connect.ShopServiceBuyProcedure:             {{Rule{"buy:user", 30, time.Minute}, byUser}},
+		monarchv1connect.GameServiceCreateRoomProcedure:      {{Rule{"create-room:user", 20, time.Minute}, byUser}},
+		monarchv1connect.GameServiceJoinRoomProcedure:        {{Rule{"join-room:user", 30, time.Minute}, byUser}},
 		monarchv1connect.RealtimeServiceIssueTicketProcedure: {{Rule{"issue-ticket:user", 30, time.Minute}, byUser}},
 	}
 )

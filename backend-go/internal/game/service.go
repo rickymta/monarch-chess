@@ -1,0 +1,193 @@
+// Package game serves private rooms and game lookups.
+package game
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	monarchv1 "monarch/backend/gen/monarch/v1"
+	"monarch/backend/gen/monarch/v1/monarchv1connect"
+	"monarch/backend/internal/apperr"
+	"monarch/backend/internal/principal"
+	"monarch/backend/internal/realtime"
+	"monarch/backend/internal/settings"
+	"monarch/backend/internal/store"
+)
+
+// Deps are the Service dependencies.
+type Deps struct {
+	Pool     *pgxpool.Pool
+	Queries  *store.Queries
+	Bus      *realtime.Bus
+	Settings *settings.Store
+	Now      func() time.Time
+	Log      *slog.Logger
+}
+
+// Service implements monarchv1connect.GameServiceHandler. RPCs that are not
+// implemented yet (ListLiveGames, WatchGame, UnwatchGame, ...) answer
+// Unimplemented through the embedded handler.
+type Service struct {
+	monarchv1connect.UnimplementedGameServiceHandler
+	d Deps
+}
+
+var _ monarchv1connect.GameServiceHandler = (*Service)(nil)
+
+// NewService returns a Service; nil Now and Log get defaults.
+func NewService(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = func() time.Time { return time.Now().UTC() }
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	return &Service{d: d}
+}
+
+func (s *Service) internal(err error) error {
+	s.d.Log.Error("game service", "err", err)
+	return apperr.New(connect.CodeInternal, apperr.MsgInternal)
+}
+
+func caller(ctx context.Context) (uuid.UUID, error) {
+	p, ok := principal.From(ctx)
+	if !ok {
+		return uuid.Nil, apperr.New(connect.CodeUnauthenticated, apperr.MsgLoginRequired)
+	}
+	return p.UserID, nil
+}
+
+// TopicLookup subscribes a new connection to the topic of the user's current game.
+type TopicLookup struct{ Queries *store.Queries }
+
+var _ realtime.TopicLookup = TopicLookup{}
+
+// UserTopics implements realtime.TopicLookup.
+func (l TopicLookup) UserTopics(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	id, err := l.Queries.GetUserCurrentGame(ctx, pg(userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !id.Valid {
+		return nil, nil
+	}
+	return []string{realtime.GameTopic(uuid.UUID(id.Bytes))}, nil
+}
+
+// loadPlayers fetches the seated users of g, reusing cache entries.
+func (s *Service) loadPlayers(ctx context.Context, q *store.Queries, g store.Game, cache map[uuid.UUID]*store.User) (white, black *store.User, err error) {
+	fetch := func(id pgtype.UUID) (*store.User, error) {
+		if !id.Valid {
+			return nil, nil
+		}
+		uid := uuid.UUID(id.Bytes)
+		if u, ok := cache[uid]; ok {
+			return u, nil
+		}
+		u, err := q.GetUserByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		cache[uid] = &u
+		return &u, nil
+	}
+	if white, err = fetch(g.WhiteID); err != nil {
+		return nil, nil, err
+	}
+	black, err = fetch(g.BlackID)
+	return white, black, err
+}
+
+// GetGame returns one game with all its moves.
+func (s *Service) GetGame(ctx context.Context, req *connect.Request[monarchv1.GetGameRequest]) (*connect.Response[monarchv1.GetGameResponse], error) {
+	me, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := uuid.Parse(req.Msg.GameId)
+	if err != nil {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	g, err := s.d.Queries.GetGameByID(ctx, pg(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.New(connect.CodeNotFound, apperr.MsgGameNotFound)
+	}
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	moves, err := s.d.Queries.ListGameMoves(ctx, g.ID)
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	white, black, err := s.loadPlayers(ctx, s.d.Queries, g, map[uuid.UUID]*store.User{})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	return connect.NewResponse(&monarchv1.GetGameResponse{
+		Game:       toProto(g, white, black, moves, me),
+		ServerTime: timestamppb.New(s.d.Now()),
+	}), nil
+}
+
+const (
+	defaultPageSize = 20
+	maxPageSize     = 50
+)
+
+// ListMyGames lists the caller's games, newest first, without moves.
+func (s *Service) ListMyGames(ctx context.Context, req *connect.Request[monarchv1.ListMyGamesRequest]) (*connect.Response[monarchv1.ListMyGamesResponse], error) {
+	me, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, size := req.Msg.GetPage().GetPage(), req.Msg.GetPage().GetPageSize()
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = defaultPageSize
+	}
+	if size > maxPageSize {
+		size = maxPageSize
+	}
+	var status pgtype.Text
+	if st, ok := statusString(req.Msg.Status); ok {
+		status = pgtype.Text{String: st, Valid: true}
+	}
+	rows, err := s.d.Queries.ListUserGames(ctx, store.ListUserGamesParams{
+		UserID: pg(me), Status: status, PageLimit: int32(size), PageOffset: int32((page - 1) * size),
+	})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	total, err := s.d.Queries.CountUserGames(ctx, store.CountUserGamesParams{UserID: pg(me), Status: status})
+	if err != nil {
+		return nil, s.internal(err)
+	}
+	cache := map[uuid.UUID]*store.User{}
+	out := make([]*monarchv1.Game, 0, len(rows))
+	for _, g := range rows {
+		white, black, err := s.loadPlayers(ctx, s.d.Queries, g, cache)
+		if err != nil {
+			return nil, s.internal(err)
+		}
+		out = append(out, toProto(g, white, black, nil, me))
+	}
+	return connect.NewResponse(&monarchv1.ListMyGamesResponse{
+		Games: out,
+		Page:  &monarchv1.PageInfo{Page: page, PageSize: size, Total: uint32(total)},
+	}), nil
+}

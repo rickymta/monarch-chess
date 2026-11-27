@@ -32,6 +32,14 @@ const (
 	MsgItemNotOwned    = "Bạn chưa sở hữu vật phẩm này."
 	MsgItemWrongKind   = "Vật phẩm không đúng loại."
 	MsgRewardOnly      = "Vật phẩm này chỉ có được qua phần thưởng."
+
+	MsgUnlimitedCasual = "Ván không giới hạn thời gian luôn là ván thường."
+	MsgBadTimeControl  = "Thể thức thời gian không hợp lệ."
+	MsgVerifyForRated  = "Bạn cần xác minh email để chơi ván tính Elo."
+	MsgHasActiveGame   = "Bạn đang có một ván chưa kết thúc."
+	MsgRoomNotFound    = "Không tìm thấy phòng hoặc phòng đã bắt đầu."
+	MsgOwnRoom         = "Bạn không thể vào phòng của chính mình."
+	MsgGameNotFound    = "Không tìm thấy ván đấu."
 )
 
 // Permanent is the time.Time representation of a permanent ban

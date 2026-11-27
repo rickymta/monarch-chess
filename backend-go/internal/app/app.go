@@ -19,6 +19,7 @@ import (
 
 	"monarch/backend/internal/account"
 	"monarch/backend/internal/auth"
+	"monarch/backend/internal/game"
 	"monarch/backend/internal/platform/mail"
 	"monarch/backend/internal/ratelimit"
 	"monarch/backend/internal/realtime"
@@ -91,6 +92,7 @@ func New(o Options) (*App, error) {
 		Redis:          o.Redis,
 		Tickets:        tickets,
 		Users:          realtime.StoreUsers{Queries: queries, Now: o.Now},
+		Topics:         game.TopicLookup{Queries: queries},
 		AllowedOrigins: o.PublicOrigins,
 		Log:            o.Log,
 	})
@@ -122,10 +124,13 @@ func New(o Options) (*App, error) {
 		Interceptors: interceptors,
 		Auth:         authSvc,
 		Account:      account.NewService(o.Pool, queries, o.Log),
-		Shop:         shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
-		Realtime:     realtime.NewService(tickets),
-		WS:           hub,
-		Origins:      o.PublicOrigins,
+		Game: game.NewService(game.Deps{
+			Pool: o.Pool, Queries: queries, Bus: bus, Settings: settingsStore, Now: o.Now, Log: o.Log,
+		}),
+		Shop:     shop.NewService(shop.Deps{Pool: o.Pool, Queries: queries, Bus: bus, Now: o.Now, Log: o.Log}),
+		Realtime: realtime.NewService(tickets),
+		WS:       hub,
+		Origins:  o.PublicOrigins,
 	})
 	return &App{Handler: handler, Hub: hub, Bus: bus, Settings: settingsStore, disableWorkers: o.DisableWorkers}, nil
 }
