@@ -4,7 +4,7 @@ import { DEFAULT_LOOK } from "../avatar";
 import { fakes, resetFakes } from "../models/fake-character";
 import { LOBBY_ZONES, type LobbyZone } from "../zones";
 import { fakeEnvAssets } from "../env/fake-env-assets";
-import { buildInterior, preloadInterior } from "./interior";
+import { boardCanvasWidth, buildInterior, preloadInterior } from "./interior";
 
 vi.mock("../models/character-model", () => import("../models/fake-character"));
 
@@ -169,5 +169,22 @@ describe("buildInterior", () => {
       expect(before).toBeGreaterThan(5);
       room.dispose();
     });
+  });
+
+  it("sizes the board canvas by quality and pixel ratio", () => {
+    expect(boardCanvasWidth("low", 1)).toBe(1024);
+    expect(boardCanvasWidth("low", 3)).toBe(1536);
+    expect(boardCanvasWidth("high", 1)).toBe(1536);
+    expect(boardCanvasWidth("high", 2)).toBe(2048);
+  });
+
+  it("reports ACES for the kit room and no tone mapping for the flat-box room", async () => {
+    const assets = fakeEnvAssets();
+    env.load.mockResolvedValue(assets);
+    const room = buildInterior(ZONES[0] as LobbyZone, DEFAULT_LOOK, "high");
+    expect(room.toneMapping).toBe(0);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(room.toneMapping).toBe(4);
+    room.dispose();
   });
 });

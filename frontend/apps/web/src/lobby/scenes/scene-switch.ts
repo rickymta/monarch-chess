@@ -165,7 +165,19 @@ export function createSceneSwitch(deps: SceneSwitchDeps): SceneSwitch {
     draw(dt) {
       if (!interior) return;
       interior.update(dt, flyProgress(state));
-      deps.renderer.render(interior.scene, interior.camera);
+      // The hall and the room may be tuned for different tone mapping (each depends on whether its
+      // own kit loaded): draw the room with its own, then give the hall's back.
+      const r = deps.renderer;
+      const { toneMapping, toneMappingExposure } = interior;
+      const prev = { tm: r.toneMapping, ex: r.toneMappingExposure };
+      if (toneMapping !== undefined) r.toneMapping = toneMapping;
+      if (toneMappingExposure !== undefined) r.toneMappingExposure = toneMappingExposure;
+      try {
+        r.render(interior.scene, interior.camera);
+      } finally {
+        r.toneMapping = prev.tm;
+        r.toneMappingExposure = prev.ex;
+      }
     },
     resize() {
       if (interior) publish();

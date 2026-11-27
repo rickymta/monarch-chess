@@ -38,13 +38,33 @@ export function fakeEnvAssets(): EnvAssets & { disposed: boolean; tintedMade: nu
     }
     return m;
   };
-  const box = (name: string): Mesh => {
-    const [w, h, d] = SIZES[name] ?? [1, 1, 1];
-    const geo = new BoxGeometry(w, h, d);
-    geo.translate(0, h / 2, 0);
-    const mesh = new Mesh(geo, material(name === "Kit_PortalGate" ? "M_Veil" : "M_Plaster"));
-    mesh.name = name;
-    return mesh;
+  /** Real pieces have 2-3 primitives (one per material): so do the fakes. */
+  const PRIMS: Record<string, string[]> = {
+    Kit_Wall4: ["M_Wood", "M_Plaster", "M_Gold"],
+    Kit_PortalGate: ["M_Gold", "M_Veil"],
+    Prop_Banner_1_Cloth: ["MP_Banner", "MP_Banner"],
+  };
+  const prims = (name: string): Mesh[] =>
+    (PRIMS[name] ?? ["M_Plaster", "M_Gold"]).map((mat, i) => {
+      const [w, h, d] = SIZES[name] ?? [1, 1, 1];
+      const geo = new BoxGeometry(w, h, d);
+      geo.translate(0, h / 2, 0);
+      const m = new Mesh(
+        geo,
+        mat === "MP_Banner" ? bannerMaterial(i) : material(mat as KitMaterial),
+      );
+      m.name = `${name}_${i}`;
+      return m;
+    });
+  const banners: MeshStandardMaterial[] = [];
+  const bannerMaterial = (i: number) => {
+    let m = banners[i];
+    if (!m) {
+      m = new MeshStandardMaterial();
+      m.name = "MP_Banner";
+      banners[i] = m;
+    }
+    return m;
   };
   const self = {
     disposed: false,
@@ -60,16 +80,17 @@ export function fakeEnvAssets(): EnvAssets & { disposed: boolean; tintedMade: nu
         const panel = new Mesh(new PlaneGeometry(10, 5.6), material("M_Screen"));
         panel.position.set(0, 3.1, 0.2);
         g.add(frame, panel);
-      } else g.add(box(name));
+      } else g.add(...prims(name));
       return g;
     },
     instances(name: string, at: readonly Placement[]) {
       const g = new Group();
       g.name = `${name}×${at.length}`;
-      const src = box(name);
-      const im = new InstancedMesh(src.geometry, src.material, at.length);
-      at.forEach((p, i) => im.setMatrixAt(i, placementMatrix(p)));
-      g.add(im);
+      for (const src of prims(name)) {
+        const im = new InstancedMesh(src.geometry, src.material, at.length);
+        at.forEach((p, i) => im.setMatrixAt(i, placementMatrix(p)));
+        g.add(im);
+      }
       return g;
     },
     material,

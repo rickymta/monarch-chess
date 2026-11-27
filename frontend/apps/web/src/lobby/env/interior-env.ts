@@ -20,6 +20,7 @@ import {
   PointLight,
   SRGBColorSpace,
   Vector3,
+  type BufferGeometry,
   type Material,
   type Texture,
 } from "three";
@@ -358,7 +359,7 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
     return c;
   };
   const instancedPlane = (
-    geo: PlaneGeometry,
+    geo: BufferGeometry,
     mat: Material,
     at: readonly Placement[],
     shadows: boolean,
@@ -413,7 +414,9 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
   const bandGeo = new PlaneGeometry(halfWidth * 2, BAND_TOP - WALL_H);
   metricUv(bandGeo, halfWidth * 2, BAND_TOP - WALL_H, 3);
   ownedGeos.push(bandGeo);
-  const bandMat = assets.material("M_Plaster");
+  const bandMat = tint(assets.material("M_Plaster"), (c) => {
+    c.color = new Color(0xb4a994);
+  });
   const band = new Mesh(bandGeo, bandMat);
   band.position.set(0, (BAND_TOP + WALL_H) / 2, zBack - 0.3);
   group.add(band);
@@ -434,6 +437,43 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(0, BAND_TOP, (zBack + zFront) / 2);
   group.add(ceiling);
+  // Coffered look: dark wood beams in a grid over the band (one instanced mesh).
+  const beamGeo = new BoxGeometry(1, 1, 1);
+  beamGeo.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array(beamGeo.attributes.position!.count * 3).fill(1), 3),
+  );
+  ownedGeos.push(beamGeo);
+  const bandMid = (BAND_TOP + WALL_H) / 2;
+  const beams: Placement[] = [];
+  for (const y of [WALL_H + 0.35, bandMid + 0.5, BAND_TOP - 0.9]) {
+    beams.push({ x: 0, y, z: zBack - 0.22, scale: [halfWidth * 2, 0.32, 0.22] });
+    for (const s of [-1, 1])
+      beams.push({
+        x: s * (halfWidth - 0.05),
+        y,
+        z: (zBack + zFront) / 2 - 0.3,
+        yaw: Math.PI / 2,
+        scale: [zFront - zBack + 0.6, 0.32, 0.22],
+      });
+  }
+  for (let i = 0; i <= backModules; i++)
+    beams.push({
+      x: -halfWidth + i * backW,
+      y: bandMid,
+      z: zBack - 0.22,
+      scale: [0.3, BAND_TOP - WALL_H, 0.22],
+    });
+  for (const s of [-1, 1])
+    for (let i = 0; i <= sideModules; i++)
+      beams.push({
+        x: s * (halfWidth - 0.05),
+        y: bandMid,
+        z: zBack + i * sideW - 0.3,
+        yaw: Math.PI / 2,
+        scale: [0.3, BAND_TOP - WALL_H, 0.22],
+      });
+  instancedPlane(beamGeo, assets.material("M_Wood"), beams, false);
   // Gilded cornice along the top of the band.
   const corniceGeo = new BoxGeometry(halfWidth * 2, 0.35, 0.35);
   corniceGeo.setAttribute(
@@ -483,8 +523,9 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
   }
   if (plan.carpet) {
     const rug = add("Kit_Carpet", [{ x: 0, z: 0.9, scale: [9, 1, 7.4] }]);
-    const velvet = assets.tinted("M_Velvet", zoneColor.clone().multiplyScalar(0.7).getHex());
-    ownedMats.push(velvet);
+    const velvet = tint(assets.material("M_Velvet"), (c) => {
+      c.color = zoneColor.clone().multiplyScalar(0.7);
+    });
     eachMesh(rug, (m) => {
       if ((m.material as Material).name === "M_Velvet") m.material = velvet;
     });
@@ -510,7 +551,7 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
     color: zoneColor,
     map: glowTex,
     transparent: true,
-    opacity: 0.8,
+    opacity: 0.4,
     blending: AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -526,8 +567,9 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
   for (const item of decorPlan(zone.prop, quality)) {
     const g = add(item.piece, item.at, high);
     if (item.tint === "veil") {
-      const veil = assets.tinted("M_Veil", zone.color);
-      ownedMats.push(veil);
+      const veil = tint(assets.material("M_Veil"), (c) => {
+        c.color = zoneColor.clone();
+      });
       eachMesh(g, (m) => {
         if ((m.material as Material).name === "M_Veil") m.material = veil;
       });
@@ -563,7 +605,7 @@ export function buildInteriorEnv(o: InteriorEnvOptions): InteriorEnvBuild {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
   }
-  const accent = new PointLight(zone.color, 14, 14, 1.6);
+  const accent = new PointLight(zone.color, 6, 14, 1.6);
   accent.position.set(0, 4, -2.5);
   lights.add(hemi, amb, sun, sun.target, accent);
 

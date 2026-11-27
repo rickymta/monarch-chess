@@ -54,7 +54,7 @@ describe("buildInteriorEnv", () => {
     it(`${zone.id}: stays within the mesh budget, low is lighter`, () => {
       const high = build(zone, "high").build;
       const low = build(zone, "low").build;
-      expect(meshes(high.group)).toBeLessThanOrEqual(40);
+      expect(meshes(high.group)).toBeLessThanOrEqual(55);
       expect(meshes(low.group)).toBeLessThan(meshes(high.group));
       expect(meshes(low.group)).toBeGreaterThan(5);
       high.dispose();
@@ -62,19 +62,21 @@ describe("buildInteriorEnv", () => {
     });
   }
 
-  it("tints the portal veil and the banners with the zone colour", () => {
+  it("tints the portal veil and the banners with the zone colour, without the shared clone list", () => {
     const portal = ZONES.find((z) => z.prop === "portals")!;
     const { assets, build: b } = build(portal, "high");
-    expect(assets.tintedMade).toBeGreaterThan(0);
-    let tinted = 0;
+    // Tinted copies are the room's own: nothing is taken from the shared assets.
+    expect(assets.tintedMade).toBe(0);
+    const tinted: Record<string, number> = {};
     b.group.traverse((o) => {
-      const m = (o as InstancedMesh).material as { color?: { getHex(): number }; name?: string };
-      if ((o as InstancedMesh).isInstancedMesh && m.name === "M_Veil") {
-        tinted++;
+      const im = o as InstancedMesh;
+      const m = im.material as { color?: { getHex(): number }; name?: string };
+      if (im.isInstancedMesh && (m.name === "M_Veil" || m.name === "MP_Banner")) {
+        tinted[m.name] = (tinted[m.name] ?? 0) + 1;
         expect(m.color?.getHex()).toBe(portal.color);
       }
     });
-    expect(tinted).toBe(1);
+    expect(tinted).toEqual({ M_Veil: 1, MP_Banner: 2 });
     b.dispose();
   });
 

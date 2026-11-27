@@ -1,5 +1,8 @@
 import {
+  ACESFilmicToneMapping,
   AmbientLight,
+  NoToneMapping,
+  type ToneMapping,
   BoxGeometry,
   CanvasTexture,
   CapsuleGeometry,
@@ -67,6 +70,9 @@ export interface Interior {
   camera: PerspectiveCamera;
   /** World corners of the board's screen: top-left, top-right, bottom-right, bottom-left. */
   boardCorners: readonly [Vector3, Vector3, Vector3, Vector3];
+  /** Tone mapping to draw this scene with (the kit room is tuned for ACES, the flat-box room is not). */
+  readonly toneMapping: ToneMapping;
+  readonly toneMappingExposure: number;
   /** The NPC and the player stand here (for look-at). */
   playerAt: { x: number; z: number };
   setAspect(aspect: number): void;
@@ -95,14 +101,18 @@ const ENV_INTENSITY = 0.7;
 
 const dark = (hex: number, k: number) => new Color(hex).multiplyScalar(k);
 
-function boardTexture(zone: LobbyZone): CanvasTexture {
-  // 2048 px: crisp on a DPR 3 phone (about 12 MB with mipmaps).
-  const w = 2048;
+const TITLE_FONT = '"Cinzel", Georgia, serif';
+
+/** Canvas width: 1024 px on low (1536 on a DPR >= 2.5 phone), 1536 on high (2048 at DPR >= 2). */
+export function boardCanvasWidth(quality: Quality, dpr: number): number {
+  if (quality === "high") return dpr >= 2 ? 2048 : 1536;
+  return dpr >= 2.5 ? 1536 : 1024;
+}
+
+function drawBoard(c: HTMLCanvasElement, zone: LobbyZone): void {
+  const w = c.width;
+  const h = c.height;
   const k = w / 1024;
-  const h = Math.round((w * BOARD.h) / BOARD.w);
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
   const g = c.getContext("2d");
   if (g) {
     const hex = `#${zone.color.toString(16).padStart(6, "0")}`;
@@ -133,15 +143,30 @@ function boardTexture(zone: LobbyZone): CanvasTexture {
     g.fillStyle = "#f4efe3";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = `700 ${96 * k}px sans-serif`;
+    g.font = `700 ${88 * k}px ${TITLE_FONT}`;
     g.fillText(zone.title, w / 2, h * 0.4, w - 80 * k);
     g.fillStyle = "#e0b44c";
     g.font = `500 ${46 * k}px sans-serif`;
     g.fillText(zone.board?.headline ?? zone.summary, w / 2, h * 0.64, w - 80 * k);
   }
+}
+
+/** The board's canvas texture; the title is redrawn once the heading font has loaded. */
+function boardTexture(zone: LobbyZone, quality: Quality): CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = boardCanvasWidth(quality, window.devicePixelRatio || 1);
+  c.height = Math.round((c.width * BOARD.h) / BOARD.w);
+  drawBoard(c, zone);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
+  void document.fonts?.load(`700 48px ${TITLE_FONT}`).then(
+    () => {
+      drawBoard(c, zone);
+      t.needsUpdate = true;
+    },
+    () => undefined,
+  );
   return t;
 }
 
@@ -371,7 +396,8 @@ export function buildInterior(
   const scene = new Scene();
   scene.background = new Color(0x080e0f);
 
-  const boardTex = () => boardTexture(zone);
+  // One texture for the flat-box room and the kit room (the swap reuses it).
+  const boardTex = boardTexture(zone, quality);
   let disposed = false;
   const assets = retainEnvAssets(quality);
   let envMap = false;
@@ -386,38 +412,20 @@ export function buildInterior(
   }
 
   const mountLegacy = (): Room => {
-    const tex = boardTex();
-    const r = legacyRoom(zone, quality, tex);
-    return {
-      ...r,
-      dispose() {
-        r.dispose();
-        tex.dispose();
-      },
-    };
+    return legacyRoom(zone, quality, boardTex);
   };
   const mountEnv = (a: EnvAssets): Room => {
-    const tex = boardTex();
-    try {
-      const r = buildInteriorEnv({ assets: a, zone, quality, board: BOARD, boardTexture: tex });
-      return {
-        ...r,
-        dispose() {
-          r.dispose();
-          tex.dispose();
-        },
-      };
-    } catch (e) {
-      tex.dispose();
-      throw e;
-    }
+    return buildInteriorEnv({ assets: a, zone, quality, board: BOARD, boardTexture: boardTex });
   };
+  let kitRoom = !!assets.ready();
   let room: Room;
   const ready = assets.ready();
   try {
     room = ready ? mountEnv(ready) : mountLegacy();
+    kitRoom = !!ready;
   } catch {
     room = mountLegacy();
+    kitRoom = false;
   }
   scene.add(room.group, room.lights);
   scene.environmentIntensity = ENV_INTENSITY;
@@ -429,6 +437,7 @@ export function buildInterior(
           const next = mountEnv(a);
           room.dispose();
           room = next;
+          kitRoom = true;
           scene.add(room.group, room.lights);
         } catch {
           // keep the flat-box room
@@ -491,6 +500,10 @@ export function buildInterior(
     scene,
     camera,
     boardCorners,
+    get toneMapping() {
+      return kitRoom ? ACESFilmicToneMapping : NoToneMapping;
+    },
+    toneMappingExposure: 1,
     playerAt: PLAYER_AT,
     setAspect(aspect) {
       const a = Math.max(0.1, aspect);
@@ -545,6 +558,7 @@ export function buildInterior(
       npc?.dispose();
       player.dispose();
       room.dispose();
+      boardTex.dispose();
       assets.release();
       if (renderer && envMap) releaseEnvironmentMap(renderer);
       scene.clear();
